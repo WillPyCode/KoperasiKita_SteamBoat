@@ -1,9 +1,23 @@
-require('dotenv').config();
-const app = require('./src/app');
+require("dotenv").config();
+
+const app = require("./src/app");
+const pool = require("./src/config/db");
 
 const PORT = process.env.PORT || 3000;
 
-app.listen(PORT, () => {
-  console.log(`Server berjalan pada http://localhost:${PORT}`);
-  console.log(`GraphQL Sandbox aktif di http://localhost:${PORT}/graphql`);
-});
+async function start() {
+  try {
+    await pool.query("SELECT 1");
+    console.log("Database MySQL berhasil terhubung");
+
+    app.listen(PORT, () => {
+      console.log(`API KoperasiKita berjalan pada http://localhost:${PORT}`);
+      console.log(`Health check: http://localhost:${PORT}/api/health`);
+    });
+  } catch (error) {
+    console.error("Gagal menjalankan server:", error);
+    process.exit(1);
+  }
+}
+
+start();

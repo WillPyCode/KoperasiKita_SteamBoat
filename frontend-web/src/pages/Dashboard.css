@@ -1045,3 +1045,67 @@
     padding: 8px;
   }
 }
+/* Notifikasi nyata */
+.notification-button {
+  position: relative;
+}
+
+.notification-badge {
+  position: absolute;
+  top: -5px;
+  right: -5px;
+  min-width: 17px;
+  height: 17px;
+  padding: 0 4px;
+  border-radius: 999px;
+  background: #d64545;
+  color: #fff;
+  font-size: 0.62rem;
+  font-weight: 800;
+  display: grid;
+  place-items: center;
+  line-height: 1;
+}
+
+.notification-dropdown {
+  width: 310px;
+  max-height: 420px;
+  overflow-y: auto;
+}
+
+.notification-list {
+  display: flex;
+  flex-direction: column;
+  gap: 6px;
+  margin-top: 8px;
+}
+
+.notification-list-item {
+  display: flex;
+  flex-direction: column;
+  gap: 2px;
+  text-align: left;
+  border: 1px solid #e8efec;
+  background: #f9fcfb;
+  border-radius: 9px;
+  padding: 9px 11px;
+  cursor: pointer;
+  transition: background 0.15s ease, border-color 0.15s ease;
+}
+
+.notification-list-item:hover {
+  background: #eef7f3;
+  border-color: #cfe6dd;
+}
+
+.notification-list-item strong {
+  font-size: 0.78rem;
+  color: #1f2d3a;
+}
+
+.notification-list-item span {
+  font-size: 0.72rem;
+  color: #7b8794;
+  line-height: 1.4;
+}
+

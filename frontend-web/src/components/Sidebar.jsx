@@ -1,11 +1,11 @@
 import {
   House,
   Users,
-  Coins,
+  GraduationCap,
   Wallet,
   FileText,
   Store,
-  Clock,
+  CalendarDays,
   ShieldCheck,
   Settings
 } from "lucide-react";
@@ -14,12 +14,12 @@ export default function Sidebar({ active, onMenuClick }) {
 
   const menus = [
     { name: "Dashboard", icon: House },
-    { name: "Data Anggota & Verifikasi KYC", icon: Users },
-    { name: "Simpanan Anggota", icon: Coins },
-    { name: "KoperasiPay", icon: Wallet },
-    { name: "Pengajuan Pinjaman", icon: FileText },
-    { name: "Marketplace & Escrow", icon: Store },
-    { name: "Riwayat Transaksi", icon: Clock },
+    { name: "Verifikasi Anggota", icon: Users },
+    { name: "Master Mahasiswa", icon: GraduationCap },
+    { name: "Pesanan & Pembayaran", icon: Wallet },
+    { name: "Dana Darurat", icon: FileText },
+    { name: "Marketplace", icon: Store },
+    { name: "Event Tenant", icon: CalendarDays },
     { name: "Audit Log", icon: ShieldCheck },
     { name: "Pengaturan", icon: Settings }
   ];

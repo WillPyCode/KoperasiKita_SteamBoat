@@ -395,7 +395,7 @@
   font-weight: 600;
 }
 
-.register-demo-note {
+.register-info-note {
   margin: 0 0 15px;
 
   color: #62697b;
@@ -464,3 +464,74 @@
     height: 58px;
   }
 }
+/* =========================
+   TOMBOL KEMBALI KE STEP 1
+========================= */
+
+.register-back {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  gap: 7px;
+
+  width: 100%;
+  margin-top: 10px;
+  padding: 10px;
+
+  border: 0;
+  background: transparent;
+  color: #52606d;
+
+  font-size: 0.86rem;
+  font-weight: 600;
+  cursor: pointer;
+  transition: color 0.15s ease;
+}
+
+.register-back:hover {
+  color: #007f78;
+}
+
+.register-status-link {
+  display: block;
+  text-align: center;
+  margin-top: 14px;
+  color: #007f78;
+  font-size: 0.82rem;
+  font-weight: 600;
+  text-decoration: none;
+}
+
+.register-status-link:hover {
+  text-decoration: underline;
+}
+
+
+/* PERSETUJUAN PENDAFTARAN */
+.register-form .register-check {
+  display: flex;
+  align-items: flex-start;
+  gap: 9px;
+  background: #f7faf9;
+  border: 1px solid #dbe7e2;
+  border-radius: 10px;
+  padding: 10px 12px;
+  cursor: pointer;
+  font-size: 0.78rem;
+  line-height: 1.45;
+  color: #4c625b;
+}
+
+.register-form .register-check input {
+  width: 16px;
+  height: 16px;
+  min-height: 0;
+  padding: 0;
+  flex: none;
+  margin-top: 2px;
+}
+
+.register-form .register-check span {
+  flex: 1;
+}
+

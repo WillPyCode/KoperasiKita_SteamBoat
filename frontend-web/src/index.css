@@ -20,6 +20,51 @@ body {
 }
 
 button,
-input {
+input,
+select,
+textarea {
   font-family: inherit;
+}
+
+button:focus-visible,
+a:focus-visible,
+input:focus-visible,
+select:focus-visible,
+textarea:focus-visible {
+  outline: 3px solid rgba(0, 107, 83, 0.22);
+  outline-offset: 2px;
+}
+
+input[type="checkbox"],
+input[type="radio"] {
+  width: 16px;
+  height: 16px;
+  accent-color: #006b53;
+  cursor: pointer;
+  flex: none;
+}
+
+input:disabled,
+select:disabled,
+textarea:disabled {
+  cursor: not-allowed;
+  opacity: 0.7;
+}
+
+/* Validasi native: jangan menyalahkan field yang belum disentuh. */
+input:user-invalid,
+select:user-invalid,
+textarea:user-invalid {
+  border-color: #d97b74 !important;
+  box-shadow: 0 0 0 3px rgba(217, 123, 116, 0.12) !important;
+}
+
+input[type="checkbox"]:user-invalid,
+input[type="radio"]:user-invalid {
+  outline: 2px solid #d97b74;
+  outline-offset: 2px;
+}
+
+textarea {
+  resize: vertical;
 }

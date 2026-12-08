@@ -1,26 +1,28 @@
-import { useState } from "react";
+import { useState, useEffect } from "react";
 
 import {
   Users,
+  Store,
+  Package,
   Wallet,
-  Coins,
-  HandCoins,
   List,
   Hourglass,
   Clock,
   ArrowRight,
-  Inbox
+  Inbox,
+  FileText,
+  CalendarDays
 } from "lucide-react";
 
 import Sidebar from "../components/Sidebar";
 import Header from "../components/Header";
 
 import DataAnggota from "./DataAnggota";
-import SimpananAnggota from "./SimpananAnggota";
-import KoperasiPay from "./KoperasiPay";
-import PengajuanPinjaman from "./PengajuanPinjaman";
+import MasterMahasiswa from "./MasterMahasiswa";
+import Pesanan from "./Pesanan";
+import DanaDarurat from "./DanaDarurat";
 import Marketplace from "./Marketplace";
-import RiwayatTransaksi from "./RiwayatTransaksi";
+import EventTenant from "./EventTenant";
 import AuditLog from "./AuditLog";
 import Pengaturan from "./Pengaturan";
 
@@ -35,64 +37,39 @@ const rupiah = (value) =>
     style: "currency",
     currency: "IDR",
     maximumFractionDigits: 0
-  }).format(value);
+  }).format(Number(value || 0));
 
 /* FORMAT WAKTU */
 
-const formatWaktu = (value) =>
-  new Date(value).toLocaleString("id-ID", {
+const formatWaktu = (value) => {
+  if (!value) return "-";
+  const date = new Date(value);
+  if (Number.isNaN(date.getTime())) return "-";
+
+  return date.toLocaleString("id-ID", {
     dateStyle: "medium",
     timeStyle: "short"
   });
+};
 
 /* DAFTAR HALAMAN ADMIN */
 
 const adminPages = [
-  {
-    name: "Data Anggota & Verifikasi KYC",
-    component: DataAnggota
-  },
-  {
-    name: "Simpanan Anggota",
-    component: SimpananAnggota
-  },
-  {
-    name: "KoperasiPay",
-    component: KoperasiPay
-  },
-  {
-    name: "Pengajuan Pinjaman",
-    component: PengajuanPinjaman
-  },
-  {
-    name: "Marketplace & Escrow",
-    component: Marketplace
-  },
-  {
-    name: "Riwayat Transaksi",
-    component: RiwayatTransaksi
-  },
-  {
-    name: "Audit Log",
-    component: AuditLog
-  },
-  {
-    name: "Pengaturan",
-    component: Pengaturan
-  }
+  { name: "Verifikasi Anggota", component: DataAnggota },
+  { name: "Master Mahasiswa", component: MasterMahasiswa },
+  { name: "Pesanan & Pembayaran", component: Pesanan },
+  { name: "Dana Darurat", component: DanaDarurat },
+  { name: "Marketplace", component: Marketplace },
+  { name: "Event Tenant", component: EventTenant },
+  { name: "Audit Log", component: AuditLog },
+  { name: "Pengaturan", component: Pengaturan }
 ];
 
 /* KARTU RINGKASAN */
 
-function SummaryCard({
-  title,
-  value,
-  icon: Icon,
-  color
-}) {
+function SummaryCard({ title, value, icon: Icon, color }) {
   return (
     <div className={`summary-card ${color}`}>
-
       <div className="summary-icon">
         <Icon size={31} strokeWidth={1.9} />
       </div>
@@ -101,7 +78,6 @@ function SummaryCard({
         <h3>{title}</h3>
         <strong>{value}</strong>
       </div>
-
     </div>
   );
 }
@@ -119,89 +95,51 @@ function DashboardTable({
 }) {
   return (
     <section className="dashboard-table-card">
-
       <div className="table-card-heading">
-
         <div className="table-title">
           <Icon size={25} />
           <h2>{title}</h2>
         </div>
 
-        <button
-          className="view-all"
-          onClick={onViewAll}
-        >
+        <button className="view-all" onClick={onViewAll}>
           Lihat Semua
           <ArrowRight size={17} />
         </button>
-
       </div>
 
       <div className="table-scroll">
-
         <table className="admin-table">
-
           <thead>
             <tr>
               {columns.map((column) => (
-                <th key={column}>
-                  {column}
-                </th>
+                <th key={column}>{column}</th>
               ))}
             </tr>
           </thead>
 
           <tbody>
-
             {rows.length === 0 ? (
-
               <tr>
-
                 <td colSpan={columns.length}>
-
                   <div className="empty-state">
-
-                    <Inbox
-                      size={38}
-                      strokeWidth={1.5}
-                    />
-
+                    <Inbox size={38} strokeWidth={1.5} />
                     <h3>{message}</h3>
                     <p>{description}</p>
-
                   </div>
-
                 </td>
-
               </tr>
-
             ) : (
-
               rows.map((row) => (
-
-                <tr
-                  key={row.id}
-                  className="dashboard-data-row"
-                >
-
+                <tr key={row.id} className="dashboard-data-row">
                   {row.cells.map((cell, index) => (
-                    <td key={index}>
-                      {cell}
-                    </td>
+                    <td key={index}>{cell}</td>
                   ))}
-
                 </tr>
-
               ))
-
             )}
-
           </tbody>
-
         </table>
-
       </div>
-
     </section>
   );
 }
@@ -209,386 +147,287 @@ function DashboardTable({
 /* HALAMAN UTAMA ADMIN */
 
 export default function Dashboard() {
-
-  const [activeMenu, setActiveMenu] =
-    useState("Dashboard");
-
-  /* DATA TERHUBUNG DENGAN CONTEXT */
+  const [activeMenu, setActiveMenu] = useState("Dashboard");
 
   const {
-    anggota,
-    transaksiPay,
-    pinjaman,
+    members,
+    orders,
+    emergencyLoans,
+    eventTenants,
+    products,
+    lapaks,
     logs,
-    riwayat,
-
-    totalAnggota,
-    totalSimpanan,
-    saldoKoperasiPay,
-    pinjamanAktif,
-
-    pendingKYC,
-    pendingPay,
-    pendingPinjaman
+    stats
   } = useKoperasi();
-
-  /* NAVIGASI HALAMAN */
 
   const handleMenuClick = (name) => {
     setActiveMenu(name);
     window.scrollTo(0, 0);
   };
 
+  useEffect(() => {
+    const handleNavigate = (event) => {
+      if (event?.detail) {
+        setActiveMenu(event.detail);
+        window.scrollTo(0, 0);
+      }
+    };
+
+    window.addEventListener("koperasi:navigate", handleNavigate);
+    return () => window.removeEventListener("koperasi:navigate", handleNavigate);
+  }, []);
+
   /* AKTIVITAS TERBARU */
 
-  const aktivitasRows = logs
-    .slice(0, 5)
-    .map((item, index) => ({
-
-      id: item.id,
-
-      cells: [
-        index + 1,
-        item.aktivitas,
-        formatWaktu(item.waktu)
-      ]
-
-    }));
+  const aktivitasRows = (logs || []).slice(0, 5).map((item, index) => ({
+    id: item.id,
+    cells: [index + 1, item.aktivitas, formatWaktu(item.waktu)]
+  }));
 
   /* MENUNGGU PERSETUJUAN */
 
   const pendingItems = [
-
-    ...anggota
-      .filter(
-        (item) => item.status === "Menunggu"
-      )
+    ...(members || [])
+      .filter((item) => item.status === "pending")
       .map((item) => ({
-
-        id: `kyc-${item.id}`,
-        jenis: "Verifikasi KYC",
+        id: `member-${item.id}`,
+        jenis: "Verifikasi Anggota",
         nama: item.nama,
         nominal: "-",
-        menu: "Data Anggota & Verifikasi KYC"
-
+        menu: "Verifikasi Anggota"
       })),
 
-    ...transaksiPay
-      .filter(
-        (item) => item.status === "Menunggu"
-      )
+    ...(orders || [])
+      .filter((item) => item.status === "waiting_verification")
       .map((item) => ({
-
-        id: `pay-${item.id}`,
-        jenis: item.jenis,
-        nama: item.nama,
-        nominal: rupiah(item.nominal),
-        menu: "KoperasiPay"
-
+        id: `order-${item.id}`,
+        jenis: "Bukti Pembayaran",
+        nama: item.pembeli,
+        nominal: rupiah(item.total),
+        menu: "Pesanan & Pembayaran"
       })),
 
-    ...pinjaman
-      .filter(
-        (item) => item.status === "Menunggu"
-      )
+    ...(emergencyLoans || [])
+      .filter((item) => item.status === "pending")
       .map((item) => ({
-
         id: `loan-${item.id}`,
-        jenis: item.jenis || "Pinjaman",
+        jenis: "Dana Darurat",
         nama: item.nama,
-        nominal: rupiah(item.nominal),
-        menu: "Pengajuan Pinjaman"
+        nominal: rupiah(item.principal),
+        menu: "Dana Darurat"
+      })),
 
+    ...(eventTenants || [])
+      .filter((item) => item.status === "pending")
+      .map((item) => ({
+        id: `tenant-${item.id}`,
+        jenis: "Event Tenant",
+        nama: item.nama,
+        nominal: "-",
+        menu: "Event Tenant"
       }))
-
   ];
 
-  const pendingRows = pendingItems
-    .slice(0, 5)
-    .map((item, index) => ({
+  const pendingRows = pendingItems.slice(0, 5).map((item, index) => ({
+    id: item.id,
+    cells: [
+      index + 1,
+      item.jenis,
+      item.nama,
+      item.nominal,
+      <button
+        key="review"
+        className="dashboard-review"
+        onClick={() => handleMenuClick(item.menu)}
+      >
+        Tinjau
+      </button>
+    ]
+  }));
 
-      id: item.id,
+  /* PESANAN TERBARU */
 
-      cells: [
-        index + 1,
-        item.jenis,
-        item.nama,
-        item.nominal,
-
-        <button
-          className="dashboard-review"
-          onClick={() =>
-            handleMenuClick(item.menu)
-          }
-        >
-          Tinjau
-        </button>
-      ]
-
-    }));
-
-  /* TRANSAKSI TERBARU */
-
-  const transaksiRows = riwayat
-    .slice(0, 5)
-    .map((item, index) => ({
-
-      id: item.id,
-
-      cells: [
-        index + 1,
-        item.tanggal,
-        item.nama,
-        item.jenis,
-        rupiah(item.nominal),
-
-        <span
-          className={`dashboard-status ${
-            item.status.toLowerCase()
-          }`}
-        >
-          {item.status}
-        </span>
-      ]
-
-    }));
+  const transaksiRows = (orders || []).slice(0, 5).map((item, index) => ({
+    id: item.id,
+    cells: [
+      index + 1,
+      item.kode,
+      item.pembeli,
+      item.produk || "-",
+      rupiah(item.total),
+      <span
+        key="status"
+        className={`dashboard-status ${String(item.status).toLowerCase()}`}
+      >
+        {item.statusLabel}
+      </span>
+    ]
+  }));
 
   return (
     <div className="admin-layout">
-
-      {/* SIDEBAR */}
-
-      <Sidebar
-        active={activeMenu}
-        onMenuClick={handleMenuClick}
-      />
+      <Sidebar active={activeMenu} onMenuClick={handleMenuClick} />
 
       <div className="admin-main">
-
-        {/* HEADER */}
-
         <Header />
 
         <main className="dashboard-content">
-
-          {/* DASHBOARD ADMIN */}
-
           {activeMenu === "Dashboard" && (
-
             <>
-
               <div className="dashboard-heading">
-
                 <h1>Dashboard Admin</h1>
-
                 <p>
-                  Ringkasan aktivitas dan informasi utama
-                  KoperasiKita.
+                  Ringkasan ekosistem koperasi mahasiswa: keanggotaan,
+                  marketplace, event, dan dana darurat.
                 </p>
-
               </div>
 
-              {/* EMPAT KARTU RINGKASAN DINAMIS */}
-
               <div className="summary-grid">
-
                 <SummaryCard
-                  title="Total Anggota"
-                  value={totalAnggota}
+                  title="Anggota Terverifikasi"
+                  value={stats?.totalMembers ?? members.length}
                   icon={Users}
                   color="green"
                 />
 
                 <SummaryCard
-                  title="Saldo KoperasiPay"
-                  value={rupiah(saldoKoperasiPay)}
-                  icon={Wallet}
+                  title="Lapak Aktif"
+                  value={stats?.totalLapaks ?? lapaks.length}
+                  icon={Store}
                   color="purple"
                 />
 
                 <SummaryCard
-                  title="Total Simpanan"
-                  value={rupiah(totalSimpanan)}
-                  icon={Coins}
+                  title="Produk & Jasa"
+                  value={stats?.totalProducts ?? products.length}
+                  icon={Package}
                   color="green"
                 />
 
                 <SummaryCard
-                  title="Pinjaman Aktif"
-                  value={pinjamanAktif}
-                  icon={HandCoins}
+                  title="Menunggu Verifikasi"
+                  value={
+                    (stats?.pendingMembers || 0) +
+                    (stats?.pendingOrders || 0) +
+                    (stats?.pendingTenants || 0) +
+                    (stats?.pendingLoans || 0)
+                  }
+                  icon={Wallet}
                   color="purple"
                 />
-
               </div>
 
-              {/* AKTIVITAS DAN PERSETUJUAN */}
-
               <div className="dashboard-middle-grid">
-
                 <DashboardTable
                   title="Aktivitas Terbaru"
                   icon={List}
-                  columns={[
-                    "No",
-                    "Aktivitas",
-                    "Waktu"
-                  ]}
+                  columns={["No", "Aktivitas", "Waktu"]}
                   rows={aktivitasRows}
                   message="Belum ada aktivitas"
                   description="Aktivitas akan muncul di sini setelah ada data."
-                  onViewAll={() =>
-                    handleMenuClick("Audit Log")
-                  }
+                  onViewAll={() => handleMenuClick("Audit Log")}
                 />
 
                 <DashboardTable
                   title="Menunggu Persetujuan"
                   icon={Hourglass}
-                  columns={[
-                    "No",
-                    "Jenis Pengajuan",
-                    "Nama Anggota",
-                    "Nominal",
-                    "Aksi"
-                  ]}
+                  columns={["No", "Jenis Pengajuan", "Nama", "Nominal", "Aksi"]}
                   rows={pendingRows}
                   message="Belum ada pengajuan"
                   description="Pengajuan yang menunggu persetujuan akan muncul di sini."
-                  onViewAll={() =>
-                    handleMenuClick(
-                      "Menunggu Persetujuan"
-                    )
-                  }
+                  onViewAll={() => handleMenuClick("Menunggu Persetujuan")}
                 />
-
               </div>
 
-              {/* TRANSAKSI TERBARU */}
-
               <DashboardTable
-                title="Transaksi Terbaru"
+                title="Pesanan Terbaru"
                 icon={Clock}
                 columns={[
                   "No",
-                  "Tanggal",
-                  "Nama Anggota",
-                  "Jenis Transaksi",
+                  "Kode",
+                  "Pembeli",
+                  "Produk",
                   "Nominal",
                   "Status"
                 ]}
                 rows={transaksiRows}
-                message="Belum ada transaksi"
-                description="Data transaksi akan muncul di sini setelah ada aktivitas keuangan."
-                onViewAll={() =>
-                  handleMenuClick("Riwayat Transaksi")
-                }
+                message="Belum ada pesanan"
+                description="Pesanan marketplace akan muncul di sini setelah ada transaksi."
+                onViewAll={() => handleMenuClick("Pesanan & Pembayaran")}
               />
-
             </>
-
           )}
 
-          {/* SELURUH HALAMAN ADMIN */}
-
           {adminPages.map((page) => {
-
             const Page = page.component;
 
             return (
-              <div
-                key={page.name}
-                hidden={activeMenu !== page.name}
-              >
+              <div key={page.name} hidden={activeMenu !== page.name}>
                 <Page />
               </div>
             );
-
           })}
 
-          {/* MENU PERSETUJUAN */}
-
           {activeMenu === "Menunggu Persetujuan" && (
-
             <>
-
               <div className="dashboard-heading">
-
                 <h1>Menunggu Persetujuan</h1>
-
-                <p>
-                  Pilih jenis pengajuan yang ingin ditinjau.
-                </p>
-
+                <p>Pilih jenis pengajuan yang ingin ditinjau.</p>
               </div>
 
               <div className="summary-grid">
-
                 {[
                   {
-                    name: "Verifikasi KYC",
-                    menu: "Data Anggota & Verifikasi KYC",
+                    name: "Verifikasi Anggota",
+                    menu: "Verifikasi Anggota",
                     icon: Users,
-                    count: pendingKYC
+                    count: stats?.pendingMembers || 0
                   },
                   {
-                    name: "Top Up & Tarik Saldo",
-                    menu: "KoperasiPay",
+                    name: "Bukti Pembayaran",
+                    menu: "Pesanan & Pembayaran",
                     icon: Wallet,
-                    count: pendingPay
+                    count: stats?.pendingOrders || 0
                   },
                   {
-                    name: "Pengajuan Pinjaman",
-                    menu: "Pengajuan Pinjaman",
-                    icon: HandCoins,
-                    count: pendingPinjaman
+                    name: "Dana Darurat",
+                    menu: "Dana Darurat",
+                    icon: FileText,
+                    count: stats?.pendingLoans || 0
+                  },
+                  {
+                    name: "Event Tenant",
+                    menu: "Event Tenant",
+                    icon: CalendarDays,
+                    count: stats?.pendingTenants || 0
                   }
                 ].map((item) => {
-
                   const Icon = item.icon;
 
                   return (
                     <button
                       key={item.name}
                       className="approval-card"
-                      onClick={() =>
-                        handleMenuClick(item.menu)
-                      }
+                      onClick={() => handleMenuClick(item.menu)}
                     >
-
                       <div className="approval-icon">
                         <Icon size={28} />
                       </div>
 
                       <div className="approval-info">
-
-                        <strong>
-                          {item.name}
-                        </strong>
-
-                        <p>
-                          {item.count} pengajuan
-                        </p>
-
+                        <strong>{item.name}</strong>
+                        <p>{item.count} pengajuan</p>
                       </div>
 
                       <ArrowRight size={19} />
-
                     </button>
                   );
-
                 })}
-
               </div>
-
             </>
-
           )}
-
         </main>
-
       </div>
-
     </div>
   );
 }

@@ -9,12 +9,16 @@ import {
   ArrowLeft,
   ShieldCheck,
   KeyRound,
-  CheckCircle
+  CheckCircle,
+  Phone
 } from "lucide-react";
 
 import { useNavigate } from "react-router-dom";
 
 import RegisterModal from "../components/RegisterModal";
+
+import { apiRequest } from "../api/client";
+import { loginAdmin } from "../utils/auth";
 
 import "./Login.css";
 
@@ -29,6 +33,22 @@ export default function Login() {
   const [email, setEmail] = useState("");
   const [password, setPassword] = useState("");
   const [showPassword, setShowPassword] = useState(false);
+  const [rememberMe, setRememberMe] = useState(false);
+  const [isSubmitting, setIsSubmitting] = useState(false);
+
+  /* Muat email yang pernah diingat. */
+  useEffect(() => {
+    try {
+      const saved = localStorage.getItem("koperasiRememberedEmail");
+
+      if (saved) {
+        setEmail(saved);
+        setRememberMe(true);
+      }
+    } catch {
+      /* localStorage tidak tersedia */
+    }
+  }, []);
 
   /* =========================
      STATE REGISTRASI
@@ -44,7 +64,10 @@ export default function Login() {
   const [forgotStep, setForgotStep] = useState(1);
 
   const [resetEmail, setResetEmail] = useState("");
+  const [resetMode, setResetMode] = useState("email");
+  const [resetPhone, setResetPhone] = useState("");
   const [otp, setOtp] = useState("");
+  const [devOtp, setDevOtp] = useState("");
   const [newPassword, setNewPassword] = useState("");
   const [confirmPassword, setConfirmPassword] = useState("");
 
@@ -58,27 +81,53 @@ export default function Login() {
   const [message, setMessage] = useState("");
 
   /* =========================
-     LOGIN ADMIN DEMO
+     LOGIN ADMIN
   ========================= */
 
-  const handleLogin = (e) => {
+  const handleLogin = async (e) => {
 
     e.preventDefault();
 
-    if (
-      email === "admin@koperasikita.id" &&
-      password === "admin123"
-    ) {
+    if (isSubmitting) return;
 
-      sessionStorage.setItem("adminDemo", "true");
+    setIsSubmitting(true);
 
-      navigate("/dashboard", { replace: true });
+    try {
 
-    } else {
+      const result = await loginAdmin(email, password);
 
-      alert("Email atau kata sandi salah.");
+      if (result.ok) {
+
+        try {
+          if (rememberMe) {
+            localStorage.setItem("koperasiRememberedEmail", email.trim());
+          } else {
+            localStorage.removeItem("koperasiRememberedEmail");
+          }
+        } catch {
+          /* abaikan bila localStorage diblokir */
+        }
+
+        navigate("/admin/dashboard", { replace: true });
+
+      } else {
+
+        alert(result.message);
+
+      }
+
+    } catch (error) {
+
+      console.error("Gagal login:", error);
+
+      alert("Terjadi kesalahan saat login. Coba lagi.");
+
+    } finally {
+
+      setIsSubmitting(false);
 
     }
+
   };
 
   /* =========================
@@ -109,7 +158,10 @@ export default function Login() {
     setShowRegister(false);
     setForgotStep(1);
     setResetEmail(email);
+    setResetMode("email");
+    setResetPhone("");
     setOtp("");
+    setDevOtp("");
     setNewPassword("");
     setConfirmPassword("");
     setShowNewPassword(false);
@@ -128,6 +180,7 @@ export default function Login() {
     setForgotStep(1);
     setResetEmail("");
     setOtp("");
+    setDevOtp("");
     setNewPassword("");
     setConfirmPassword("");
     setShowNewPassword(false);
@@ -164,33 +217,48 @@ export default function Login() {
   }, [showForgot]);
 
   /* =========================
-     STEP 1: EMAIL DEMO
+     STEP 1: MINTA KODE RESET
   ========================= */
 
-  const handleSendOtp = (e) => {
+  const handleSendOtp = async (e) => {
 
     e.preventDefault();
 
     setError("");
     setMessage("");
 
-    if (
-      resetEmail.trim().toLowerCase() !==
-      "admin@koperasikita.id"
-    ) {
+    const pakaiWhatsApp = resetMode === "whatsapp";
 
-      setError("Gunakan alamat email admin demo.");
+    if (pakaiWhatsApp ? !resetPhone.trim() : !resetEmail.trim()) {
+      setError(
+        pakaiWhatsApp
+          ? "Masukkan nomor WhatsApp akun Anda."
+          : "Masukkan alamat email akun Anda."
+      );
       return;
-
     }
 
-    setOtp("");
-    setForgotStep(2);
+    try {
+      const data = await apiRequest("/v2/public/password-reset/request", {
+        method: "POST",
+        auth: false,
+        body: pakaiWhatsApp
+          ? { telepon: resetPhone.trim() }
+          : { email: resetEmail.trim().toLowerCase() }
+      });
+
+      setDevOtp(data.devOtp || "");
+      setMessage(data.message || "Kode verifikasi dibuat.");
+      setOtp("");
+      setForgotStep(2);
+    } catch (err) {
+      setError(err?.message || "Gagal membuat kode verifikasi.");
+    }
 
   };
 
   /* =========================
-     STEP 2: VERIFIKASI OTP
+     STEP 2: VERIFIKASI FORMAT OTP
   ========================= */
 
   const handleVerifyOtp = (e) => {
@@ -207,32 +275,41 @@ export default function Login() {
 
     }
 
-    if (otp !== "123456") {
-
-      setError("Kode verifikasi demo tidak sesuai.");
-      return;
-
-    }
-
     setForgotStep(3);
 
   };
 
   /* KIRIM ULANG OTP */
 
-  const handleResendOtp = () => {
+  const handleResendOtp = async () => {
 
     setOtp("");
     setError("");
-    setMessage("Kode simulasi tersedia kembali: 123456.");
+    setMessage("");
+
+    try {
+      const data = await apiRequest("/v2/public/password-reset/request", {
+        method: "POST",
+        auth: false,
+        body:
+          resetMode === "whatsapp"
+            ? { telepon: resetPhone.trim() }
+            : { email: resetEmail.trim().toLowerCase() }
+      });
+
+      setDevOtp(data.devOtp || "");
+      setMessage(data.message || "Kode verifikasi baru dibuat.");
+    } catch (err) {
+      setError(err?.message || "Gagal mengirim ulang kode.");
+    }
 
   };
 
   /* =========================
-     STEP 3: RESET PASSWORD
+     STEP 3: RESET PASSWORD (KE BACKEND)
   ========================= */
 
-  const handleResetPassword = (e) => {
+  const handleResetPassword = async (e) => {
 
     e.preventDefault();
 
@@ -252,15 +329,25 @@ export default function Login() {
 
     }
 
-    /*
-      SIMULASI FRONTEND.
-      Kata sandi tidak disimpan ke localStorage.
-      Reset sebenarnya membutuhkan backend.
-    */
+    try {
+      await apiRequest("/v2/public/password-reset/confirm", {
+        method: "POST",
+        auth: false,
+        body: {
+          ...(resetMode === "whatsapp"
+            ? { telepon: resetPhone.trim() }
+            : { email: resetEmail.trim().toLowerCase() }),
+          otp,
+          password: newPassword
+        }
+      });
 
-    setNewPassword("");
-    setConfirmPassword("");
-    setForgotStep(4);
+      setNewPassword("");
+      setConfirmPassword("");
+      setForgotStep(4);
+    } catch (err) {
+      setError(err?.message || "Gagal mengubah kata sandi.");
+    }
 
   };
 
@@ -440,6 +527,9 @@ export default function Login() {
                 setEmail(e.target.value)
               }
               autoComplete="username"
+              inputMode="email"
+              maxLength={150}
+              spellCheck={false}
               required
             />
 
@@ -498,7 +588,12 @@ export default function Login() {
 
               <label className="remember-me">
 
-                <input type="checkbox" />
+                <input
+                  type="checkbox"
+                  name="rememberMe"
+                  checked={rememberMe}
+                  onChange={(e) => setRememberMe(e.target.checked)}
+                />
 
                 Ingat saya
 
@@ -521,9 +616,10 @@ export default function Login() {
             <button
               type="submit"
               className="login-button"
+              disabled={isSubmitting}
             >
 
-              Masuk
+              {isSubmitting ? "Memproses..." : "Masuk"}
 
             </button>
 
@@ -545,6 +641,10 @@ export default function Login() {
               </button>
 
             </div>
+
+            <a className="student-login-link" href="/mahasiswa">
+              Masuk sebagai Mahasiswa
+            </a>
 
           </form>
 
@@ -637,28 +737,98 @@ export default function Login() {
                   onSubmit={handleSendOtp}
                 >
 
-                  <label htmlFor="reset-email">
+                  <div
+                    className="forgot-channel"
+                    role="radiogroup"
+                    aria-label="Kanal verifikasi"
+                  >
+                    <label className={resetMode === "email" ? "active" : ""}>
+                      <input
+                        type="radio"
+                        name="resetMode"
+                        value="email"
+                        checked={resetMode === "email"}
+                        onChange={() => {
+                          setResetMode("email");
+                          setError("");
+                          setMessage("");
+                        }}
+                      />
+                      <Mail size={16} />
+                      Email
+                    </label>
 
-                    <Mail size={18} />
+                    <label
+                      className={resetMode === "whatsapp" ? "active" : ""}
+                    >
+                      <input
+                        type="radio"
+                        name="resetMode"
+                        value="whatsapp"
+                        checked={resetMode === "whatsapp"}
+                        onChange={() => {
+                          setResetMode("whatsapp");
+                          setError("");
+                          setMessage("");
+                        }}
+                      />
+                      <Phone size={16} />
+                      WhatsApp
+                    </label>
+                  </div>
 
-                    Alamat Email
+                  {resetMode === "email" ? (
+                    <>
+                      <label htmlFor="reset-email">
+                        <Mail size={18} />
+                        Alamat Email
+                      </label>
 
-                  </label>
+                      <input
+                        id="reset-email"
+                        type="email"
+                        placeholder="admin@koperasikita.id"
+                        value={resetEmail}
+                        onChange={(e) => {
+                          setResetEmail(e.target.value);
+                          setError("");
+                        }}
+                        autoComplete="email"
+                        inputMode="email"
+                        autoFocus
+                        required
+                      />
+                    </>
+                  ) : (
+                    <>
+                      <label htmlFor="reset-phone">
+                        <Phone size={18} />
+                        Nomor WhatsApp
+                      </label>
 
-                  <input
-                    id="reset-email"
-                    type="email"
-                    placeholder="admin@koperasikita.id"
-                    value={resetEmail}
-                    onChange={(e) => {
+                      <input
+                        id="reset-phone"
+                        type="tel"
+                        placeholder="08xxxxxxxxxx"
+                        value={resetPhone}
+                        onChange={(e) => {
+                          setResetPhone(e.target.value);
+                          setError("");
+                        }}
+                        autoComplete="tel"
+                        inputMode="tel"
+                        pattern="\+?[0-9]{8,16}"
+                        maxLength={17}
+                        autoFocus
+                        required
+                      />
 
-                      setResetEmail(e.target.value);
-                      setError("");
-
-                    }}
-                    autoFocus
-                    required
-                  />
+                      <p className="module-hint">
+                        Nomor harus sama dengan nomor WhatsApp yang tersimpan
+                        pada akun koperasi.
+                      </p>
+                    </>
+                  )}
 
                   {error && (
 
@@ -717,17 +887,25 @@ export default function Login() {
 
                 <p className="forgot-email">
 
-                  {resetEmail}
+                  {resetMode === "whatsapp" ? resetPhone : resetEmail}
 
                 </p>
 
-                <div className="forgot-demo-note">
+                <div className="forgot-info-note">
 
-                  Kode OTP demo: <strong>123456</strong>
-
-                  <br />
-
-                  Tidak ada email yang benar-benar dikirim.
+                  {devOtp ? (
+                    <>
+                      Kode verifikasi: <strong>{devOtp}</strong>
+                      <br />
+                      Kode berlaku 10 menit. Pada lingkungan produksi, kode
+                      dikirim ke email atau WhatsApp terdaftar.
+                    </>
+                  ) : (
+                    <>
+                      Kode verifikasi berlaku 10 menit dan hanya dapat dipakai
+                      sekali. Periksa email atau WhatsApp terdaftar Anda.
+                    </>
+                  )}
 
                 </div>
 
@@ -747,6 +925,7 @@ export default function Login() {
                     className="forgot-otp"
                     type="text"
                     inputMode="numeric"
+                    pattern="[0-9]{6}"
                     maxLength={6}
                     placeholder="000000"
                     value={otp}
@@ -759,6 +938,7 @@ export default function Login() {
                       setError("");
 
                     }}
+                    autoComplete="one-time-code"
                     autoFocus
                     required
                   />
@@ -873,6 +1053,7 @@ export default function Login() {
                       }}
                       autoComplete="new-password"
                       autoFocus
+                      minLength={8}
                       required
                     />
 
@@ -926,6 +1107,7 @@ export default function Login() {
 
                       }}
                       autoComplete="new-password"
+                      minLength={8}
                       required
                     />
 
@@ -997,22 +1179,21 @@ export default function Login() {
 
                 <h2 id="forgot-title">
 
-                  Simulasi Berhasil!
+                  Kata Sandi Berhasil Diubah
 
                 </h2>
 
                 <p className="forgot-subtitle">
 
-                  Alur pengaturan ulang kata sandi
-                  berhasil diselesaikan.
+                  Kata sandi akun Anda sudah diperbarui
+                  di database. Silakan login dengan kata sandi baru.
 
                 </p>
 
-                <div className="forgot-demo-note">
+                <div className="forgot-info-note">
 
-                  Kata sandi login sebenarnya belum
-                  berubah karena backend autentikasi
-                  belum terhubung.
+                  Semua sesi lama otomatis tidak berlaku. Gunakan kata sandi
+                  baru pada perangkat Anda.
 
                 </div>
 

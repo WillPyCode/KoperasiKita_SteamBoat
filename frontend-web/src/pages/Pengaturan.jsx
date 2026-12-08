@@ -13,10 +13,12 @@ import {
   Inbox,
   Building2,
   CheckCircle,
-  Info
+  Info,
+  Trash2
 } from "lucide-react";
 
 import { useKoperasi } from "../context/KoperasiContext";
+import { changePassword } from "../utils/auth";
 
 import "./Pengaturan.css";
 
@@ -26,7 +28,8 @@ const initialAdmin = {
   nama: "",
   email: "",
   role: "Bendahara",
-  status: "Aktif"
+  status: "Aktif",
+  password: ""
 };
 
 /* MENU PENGATURAN */
@@ -37,15 +40,6 @@ const menus = [
   { name: "Pengaturan Sistem", icon: Settings },
   { name: "Keamanan & Akses", icon: ShieldCheck }
 ];
-
-/* FORMAT RUPIAH */
-
-const rupiah = (value) =>
-  new Intl.NumberFormat("id-ID", {
-    style: "currency",
-    currency: "IDR",
-    maximumFractionDigits: 0
-  }).format(Number(value || 0));
 
 /* HALAMAN PENGATURAN */
 
@@ -76,6 +70,18 @@ export default function Pengaturan() {
   const [selected, setSelected] = useState(null);
   const [form, setForm] = useState({});
   const [message, setMessage] = useState("");
+
+  /* STATE UBAH KATA SANDI */
+
+  const [passwordForm, setPasswordForm] = useState({
+    current: "",
+    next: "",
+    confirm: ""
+  });
+
+  const [passwordError, setPasswordError] = useState("");
+  const [passwordSubmitting, setPasswordSubmitting] =
+    useState(false);
 
   /* NAVIGASI TAB */
 
@@ -108,12 +114,15 @@ export default function Pengaturan() {
 
   const openEditAdmin = (item) => {
 
-    if (item.id === "admin-001") {
+    if (
+      item.email?.toLowerCase() ===
+      profile.email?.toLowerCase()
+    ) {
       openProfile();
       return;
     }
 
-    setForm({ ...item });
+    setForm({ ...item, password: "" });
     setSelected(item);
     setModal("admin");
   };
@@ -124,6 +133,31 @@ export default function Pengaturan() {
     setModal(null);
     setSelected(null);
     setForm({});
+  };
+
+  /* HAPUS ADMIN (TIDAK UNTUK AKUN SENDIRI / KETUA) */
+
+  const removeAdmin = (item) => {
+    if (item.id === profile.id) {
+      alert("Anda tidak dapat menghapus akun yang sedang digunakan.");
+      return;
+    }
+
+    if (item.role === "Ketua Koperasi") {
+      alert("Akun ketua koperasi tidak dapat dihapus.");
+      return;
+    }
+
+    if (!window.confirm(`Hapus admin ${item.nama}?`)) return;
+
+    setAdmins((prev) => prev.filter((row) => row.id !== item.id));
+    setMessage(`Admin ${item.nama} dihapus.`);
+    tambahLog({
+      modul: "Pengaturan",
+      aktivitas: "Hapus Admin",
+      keterangan: `Menghapus admin ${item.nama} (${item.email}).`,
+      status: "Berhasil"
+    });
   };
 
   /* PERUBAHAN INPUT */
@@ -153,7 +187,7 @@ export default function Pengaturan() {
 
     const duplicate = admins.some(
       (item) =>
-        item.id !== "admin-001" &&
+        item.id !== profile.id &&
         item.email.toLowerCase() ===
           form.email.trim().toLowerCase()
     );
@@ -199,9 +233,6 @@ export default function Pengaturan() {
     /*
       Admin utama otomatis mengikuti profile
       melalui KoperasiContext.
-
-      Tidak perlu menggunakan setAdmins
-      untuk memperbarui admin-001.
     */
 
     /* AUDIT LOG EDIT PROFIL */
@@ -212,7 +243,7 @@ export default function Pengaturan() {
       aktivitas: "Edit Profil Admin",
 
       keterangan:
-        `Memperbarui profil admin demo. ` +
+        `Memperbarui profil admin. ` +
         `Informasi yang diperbarui: ` +
         `${perubahan.join(", ")}. ` +
         (
@@ -221,12 +252,12 @@ export default function Pengaturan() {
               `Nama terbaru: ${data.nama}. `
             : ""
         ) +
-        `Admin ID: admin-001.`,
+        `Admin ID: ${profile.id || "-"}.`,
 
       status: "Berhasil"
     });
 
-    setMessage("Profil demo berhasil diperbarui.");
+    setMessage("Profil berhasil diperbarui.");
 
     closeModal();
   };
@@ -255,6 +286,18 @@ export default function Pengaturan() {
       return;
     }
 
+    const password = String(form.password || "");
+
+    if (!selected && password.length < 8) {
+      alert("Kata sandi admin minimal 8 karakter.");
+      return;
+    }
+
+    if (password && password.length < 8) {
+      alert("Kata sandi baru minimal 8 karakter.");
+      return;
+    }
+
     /* AMBIL DATA ADMIN TERBARU */
 
     const current = selected
@@ -266,10 +309,10 @@ export default function Pengaturan() {
       return;
     }
 
-    /* LINDUNGI ADMIN UTAMA */
+    /* LINDUNGI ADMIN YANG SEDANG LOGIN */
 
-    if (current?.id === "admin-001") {
-      alert("Gunakan menu Profil Admin.");
+    if (current?.id === profile.id) {
+      alert("Gunakan menu Profil Admin untuk akun Anda.");
       return;
     }
 
@@ -294,6 +337,7 @@ export default function Pengaturan() {
       ...form,
       nama: form.nama.trim(),
       email: form.email.trim(),
+      password,
       id: current?.id || crypto.randomUUID()
     };
 
@@ -333,13 +377,13 @@ export default function Pengaturan() {
         : "Tambah Admin",
 
       keterangan: current
-        ? `Memperbarui data admin demo ${current.nama}. ` +
+        ? `Memperbarui data admin ${current.nama}. ` +
           `Nama terbaru: ${data.nama}. ` +
           `Peran: ${data.role}. ` +
           `Status: ${data.status}. ` +
           `Admin ID: ${data.id}.`
 
-        : `Menambahkan admin demo ${data.nama}. ` +
+        : `Menambahkan admin ${data.nama}. ` +
           `Peran: ${data.role}. ` +
           `Status: ${data.status}. ` +
           `Admin ID: ${data.id}.`,
@@ -357,7 +401,7 @@ export default function Pengaturan() {
         aktivitas: "Perubahan Peran Admin",
 
         keterangan:
-          `Peran admin demo ${data.nama} berubah ` +
+          `Peran admin ${data.nama} berubah ` +
           `dari ${current.role} menjadi ${data.role}. ` +
           `Admin ID: ${data.id}.`,
 
@@ -376,7 +420,7 @@ export default function Pengaturan() {
         aktivitas: "Perubahan Status Admin",
 
         keterangan:
-          `Status admin demo ${data.nama} berubah ` +
+          `Status admin ${data.nama} berubah ` +
           `dari ${current.status} menjadi ${data.status}. ` +
           `Admin ID: ${data.id}.`,
 
@@ -385,7 +429,7 @@ export default function Pengaturan() {
 
     }
 
-    setMessage("Data admin demo berhasil disimpan.");
+    setMessage("Data admin berhasil disimpan.");
 
     closeModal();
   };
@@ -425,24 +469,6 @@ export default function Pengaturan() {
       return;
     }
 
-    const nominalPokok =
-      Number(systemDraft.simpananPokok || 0);
-
-    const nominalWajib =
-      Number(systemDraft.simpananWajib || 0);
-
-    /* VALIDASI NOMINAL SIMPANAN */
-
-    if (
-      !Number.isSafeInteger(nominalPokok) ||
-      nominalPokok < 0 ||
-      !Number.isSafeInteger(nominalWajib) ||
-      nominalWajib < 0
-    ) {
-      alert("Nominal simpanan tidak valid.");
-      return;
-    }
-
     const data = {
       ...systemDraft,
 
@@ -450,20 +476,16 @@ export default function Pengaturan() {
         systemDraft.namaKoperasi.trim(),
 
       institusi:
-        systemDraft.institusi.trim(),
+        String(systemDraft.institusi || "").trim(),
 
       email:
-        systemDraft.email.trim(),
+        String(systemDraft.email || "").trim(),
 
       telepon:
-        systemDraft.telepon.trim(),
+        String(systemDraft.telepon || "").trim(),
 
       alamat:
-        systemDraft.alamat.trim(),
-
-      simpananPokok: String(nominalPokok),
-
-      simpananWajib: String(nominalWajib)
+        String(systemDraft.alamat || "").trim()
     };
 
     /* CEK INFORMASI YANG BERUBAH */
@@ -473,25 +495,11 @@ export default function Pengaturan() {
       institusi: "Nama Institusi",
       email: "Email Koperasi",
       telepon: "Nomor Telepon",
-      alamat: "Alamat Koperasi",
-      simpananPokok: "Simpanan Pokok",
-      simpananWajib: "Simpanan Wajib Bulanan"
+      alamat: "Alamat Koperasi"
     };
 
     const perubahan = Object.keys(labels).filter(
-      (key) => {
-
-        if (
-          key === "simpananPokok" ||
-          key === "simpananWajib"
-        ) {
-          return Number(system[key] || 0) !==
-            Number(data[key] || 0);
-        }
-
-        return system[key] !== data[key];
-
-      }
+      (key) => system[key] !== data[key]
     );
 
     if (perubahan.length === 0) {
@@ -513,43 +521,93 @@ export default function Pengaturan() {
       aktivitas: "Simpan Pengaturan Sistem",
 
       keterangan:
-        `Memperbarui pengaturan sistem demo. ` +
+        `Memperbarui pengaturan sistem koperasi. ` +
         `Informasi yang diperbarui: ` +
         `${perubahan.map((key) => labels[key]).join(", ")}.`,
 
       status: "Berhasil"
     });
 
-    /* AUDIT LOG PERUBAHAN NOMINAL SIMPANAN */
+    setMessage(
+      "Pengaturan sistem berhasil disimpan."
+    );
+  };
 
-    if (
-      perubahan.includes("simpananPokok") ||
-      perubahan.includes("simpananWajib")
-    ) {
+  /* =========================
+     UBAH KATA SANDI
+  ========================= */
 
-      tambahLog({
-        modul: "Pengaturan",
+  const openPassword = () => {
+    setPasswordForm({
+      current: "",
+      next: "",
+      confirm: ""
+    });
 
-        aktivitas: "Perubahan Pengaturan Simpanan",
+    setPasswordError("");
+    setModal("password");
+  };
 
-        keterangan:
-          `Simpanan Pokok sebelumnya: ` +
-          `${rupiah(system.simpananPokok)}. ` +
-          `Simpanan Pokok terbaru: ` +
-          `${rupiah(data.simpananPokok)}. ` +
-          `Simpanan Wajib sebelumnya: ` +
-          `${rupiah(system.simpananWajib)}. ` +
-          `Simpanan Wajib terbaru: ` +
-          `${rupiah(data.simpananWajib)}.`,
+  const handlePasswordChange = (e) => {
+    const { name, value } = e.target;
 
-        status: "Berhasil"
-      });
+    setPasswordForm((prev) => ({
+      ...prev,
+      [name]: value
+    }));
 
+    setPasswordError("");
+  };
+
+  const savePassword = async (e) => {
+    e.preventDefault();
+
+    if (passwordSubmitting) return;
+
+    if (passwordForm.next.length < 8) {
+      setPasswordError("Kata sandi baru minimal 8 karakter.");
+      return;
     }
 
-    setMessage(
-      "Pengaturan sistem demo berhasil disimpan."
-    );
+    if (passwordForm.next !== passwordForm.confirm) {
+      setPasswordError("Konfirmasi kata sandi tidak sesuai.");
+      return;
+    }
+
+    setPasswordSubmitting(true);
+
+    try {
+      const result = await changePassword(
+        passwordForm.current,
+        passwordForm.next
+      );
+
+      if (!result.ok) {
+        setPasswordError(result.message);
+        return;
+      }
+
+      setModal(null);
+
+      setMessage(
+        "Kata sandi berhasil diperbarui. Gunakan kata sandi baru saat login berikutnya."
+      );
+
+      tambahLog({
+        modul: "Keamanan",
+        aktivitas: "Ubah Kata Sandi",
+        keterangan:
+          `Admin ${profile.nama} memperbarui kata sandi akun.`,
+        status: "Berhasil"
+      });
+    } catch (error) {
+      console.error("Gagal mengubah kata sandi:", error);
+      setPasswordError(
+        "Terjadi kesalahan saat mengubah kata sandi."
+      );
+    } finally {
+      setPasswordSubmitting(false);
+    }
   };
 
   return (
@@ -783,15 +841,31 @@ export default function Pengaturan() {
 
                           <td>
 
-                            <button
-                              className="settings-outline"
-                              onClick={() =>
-                                openEditAdmin(item)
-                              }
-                            >
-                              <Pencil size={15} />
-                              Edit
-                            </button>
+                            <div className="settings-row-actions">
+
+                              <button
+                                className="settings-outline"
+                                onClick={() =>
+                                  openEditAdmin(item)
+                                }
+                              >
+                                <Pencil size={15} />
+                                Edit
+                              </button>
+
+                              <button
+                                className="settings-outline danger"
+                                disabled={
+                                  item.id === profile.id ||
+                                  item.role === "Ketua Koperasi"
+                                }
+                                onClick={() => removeAdmin(item)}
+                              >
+                                <Trash2 size={15} />
+                                Hapus
+                              </button>
+
+                            </div>
 
                           </td>
 
@@ -818,9 +892,9 @@ export default function Pengaturan() {
                 <Info size={19} />
 
                 <p>
-                  Akun tambahan masih berupa data demo,
-                  tersimpan di browser, dan belum dapat
-                  digunakan untuk login.
+                  Akun admin tersimpan di database.
+                  Kata sandi yang dibuat dapat langsung
+                  digunakan untuk login setelah akun aktif.
                 </p>
 
               </div>
@@ -869,6 +943,7 @@ export default function Pengaturan() {
                       name="namaKoperasi"
                       value={systemDraft.namaKoperasi}
                       onChange={handleSystemChange}
+                      autoComplete="organization"
                       required
                     />
 
@@ -883,6 +958,7 @@ export default function Pengaturan() {
                       value={systemDraft.institusi}
                       onChange={handleSystemChange}
                       placeholder="Nama kampus"
+                      autoComplete="organization"
                     />
 
                   </label>
@@ -897,6 +973,8 @@ export default function Pengaturan() {
                       value={systemDraft.email}
                       onChange={handleSystemChange}
                       placeholder="Email koperasi"
+                      autoComplete="email"
+                      inputMode="email"
                     />
 
                   </label>
@@ -911,6 +989,8 @@ export default function Pengaturan() {
                       value={systemDraft.telepon}
                       onChange={handleSystemChange}
                       placeholder="Nomor telepon"
+                      inputMode="tel"
+                      autoComplete="tel"
                     />
 
                   </label>
@@ -930,48 +1010,6 @@ export default function Pengaturan() {
                   />
 
                 </label>
-
-                <div className="settings-section-title">
-
-                  Pengaturan Simpanan
-
-                </div>
-
-                <div className="settings-form-grid">
-
-                  <label>
-
-                    Simpanan Pokok (Rp)
-
-                    <input
-                      type="number"
-                      min="0"
-                      step="1"
-                      name="simpananPokok"
-                      value={systemDraft.simpananPokok}
-                      onChange={handleSystemChange}
-                      placeholder="Masukkan nominal"
-                    />
-
-                  </label>
-
-                  <label>
-
-                    Simpanan Wajib Bulanan (Rp)
-
-                    <input
-                      type="number"
-                      min="0"
-                      step="1"
-                      name="simpananWajib"
-                      value={systemDraft.simpananWajib}
-                      onChange={handleSystemChange}
-                      placeholder="Masukkan nominal"
-                    />
-
-                  </label>
-
-                </div>
 
                 <div className="settings-modal-footer">
 
@@ -1042,9 +1080,7 @@ export default function Pengaturan() {
 
                 <button
                   className="settings-outline"
-                  onClick={() =>
-                    setModal("password")
-                  }
+                  onClick={openPassword}
                 >
                   Ubah
                 </button>
@@ -1112,7 +1148,7 @@ export default function Pengaturan() {
                 </div>
 
                 <span className="settings-status aktif">
-                  Demo
+                  Sistem
                 </span>
 
               </div>
@@ -1122,9 +1158,9 @@ export default function Pengaturan() {
                 <Info size={20} />
 
                 <p>
-                  Keamanan dan hak akses sebenarnya
-                  akan dihubungkan melalui backend
-                  autentikasi.
+                  Kata sandi disimpan dalam bentuk hash
+                  di database dan perubahan langsung
+                  berlaku untuk login berikutnya.
                 </p>
 
               </div>
@@ -1171,6 +1207,7 @@ export default function Pengaturan() {
                   name="nama"
                   value={form.nama}
                   onChange={handleChange}
+                  autoComplete="name"
                   required
                 />
 
@@ -1185,6 +1222,8 @@ export default function Pengaturan() {
                   name="email"
                   value={form.email}
                   onChange={handleChange}
+                  autoComplete="email"
+                  inputMode="email"
                   required
                 />
 
@@ -1200,6 +1239,8 @@ export default function Pengaturan() {
                   value={form.telepon || ""}
                   onChange={handleChange}
                   placeholder="Masukkan nomor HP"
+                  inputMode="tel"
+                  autoComplete="tel"
                 />
 
               </label>
@@ -1220,9 +1261,9 @@ export default function Pengaturan() {
                 <Info size={18} />
 
                 <p>
-                  Perubahan profil hanya berlaku untuk
-                  tampilan akun demo dan tidak mengubah
-                  email atau kata sandi login.
+                  Perubahan nama dan email disimpan ke
+                  database. Gunakan menu Keamanan &amp; Akses
+                  untuk mengganti kata sandi.
                 </p>
 
               </div>
@@ -1294,6 +1335,7 @@ export default function Pengaturan() {
                   value={form.nama}
                   onChange={handleChange}
                   placeholder="Nama lengkap admin"
+                  autoComplete="name"
                   required
                 />
 
@@ -1309,7 +1351,31 @@ export default function Pengaturan() {
                   value={form.email}
                   onChange={handleChange}
                   placeholder="Email admin"
+                  autoComplete="email"
+                  inputMode="email"
                   required
+                />
+
+              </label>
+
+              <label>
+
+                Kata Sandi{" "}
+                {selected ? "(kosongkan jika tetap)" : ""}
+
+                <input
+                  type="password"
+                  name="password"
+                  value={form.password || ""}
+                  onChange={handleChange}
+                  placeholder={
+                    selected
+                      ? "Kosongkan jika tidak diubah"
+                      : "Minimal 8 karakter"
+                  }
+                  minLength={selected ? undefined : 8}
+                  required={!selected}
+                  autoComplete="new-password"
                 />
 
               </label>
@@ -1359,8 +1425,9 @@ export default function Pengaturan() {
                 <Info size={18} />
 
                 <p>
-                  Ini hanya akun simulasi frontend.
-                  Gunakan informasi fiktif.
+                  Akun disimpan di database. Kata sandi
+                  minimal 8 karakter dan dapat digunakan
+                  untuk login setelah akun berstatus Aktif.
                 </p>
 
               </div>
@@ -1393,7 +1460,7 @@ export default function Pengaturan() {
 
       )}
 
-      {/* MODAL KEAMANAN */}
+      {/* MODAL UBAH KATA SANDI */}
 
       {modal === "password" && (
 
@@ -1414,30 +1481,94 @@ export default function Pengaturan() {
 
             </div>
 
-            <div className="settings-avatar">
-
-              <LockKeyhole size={40} />
-
-            </div>
-
-            <div className="settings-note">
-
-              <Info size={20} />
-
-              <p>
-                Fitur perubahan kata sandi belum
-                tersedia karena autentikasi backend
-                belum terhubung.
-              </p>
-
-            </div>
-
-            <button
-              className="settings-primary settings-full"
-              onClick={closeModal}
+            <form
+              className="settings-form"
+              onSubmit={savePassword}
             >
-              Tutup
-            </button>
+
+              <label>
+
+                Kata Sandi Saat Ini
+
+                <input
+                  type="password"
+                  name="current"
+                  value={passwordForm.current}
+                  onChange={handlePasswordChange}
+                  placeholder="Masukkan kata sandi saat ini"
+                  autoComplete="current-password"
+                  required
+                />
+
+              </label>
+
+              <label>
+
+                Kata Sandi Baru
+
+                <input
+                  type="password"
+                  name="next"
+                  value={passwordForm.next}
+                  onChange={handlePasswordChange}
+                  placeholder="Minimal 8 karakter"
+                  minLength={8}
+                  autoComplete="new-password"
+                  required
+                />
+
+              </label>
+
+              <label>
+
+                Konfirmasi Kata Sandi Baru
+
+                <input
+                  type="password"
+                  name="confirm"
+                  value={passwordForm.confirm}
+                  onChange={handlePasswordChange}
+                  placeholder="Ulangi kata sandi baru"
+                  minLength={8}
+                  autoComplete="new-password"
+                  required
+                />
+
+              </label>
+
+              {passwordError && (
+
+                <p className="settings-error" role="alert">
+                  {passwordError}
+                </p>
+
+              )}
+
+              <div className="settings-modal-footer">
+
+                <button
+                  type="button"
+                  className="settings-cancel"
+                  onClick={closeModal}
+                >
+                  Batal
+                </button>
+
+                <button
+                  type="submit"
+                  className="settings-primary"
+                  disabled={passwordSubmitting}
+                >
+                  <Save size={17} />
+                  {passwordSubmitting
+                    ? "Menyimpan..."
+                    : "Simpan Kata Sandi"
+                  }
+                </button>
+
+              </div>
+
+            </form>
 
           </div>
 

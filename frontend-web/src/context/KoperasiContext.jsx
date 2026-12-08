@@ -1,506 +1,493 @@
 import {
   createContext,
+  useCallback,
   useContext,
-  useState,
-  useEffect
+  useEffect,
+  useRef,
+  useState
 } from "react";
 
-/* CONTEXT UTAMA */
+import { apiRequest, clearSession } from "../api/client";
+
+/* =========================================================
+   CONTEXT ADMIN KOPERASI — KONSEP TERBARU
+   Semua data berasal dari /api/v2 (MySQL).
+   ========================================================= */
 
 const KoperasiContext = createContext(null);
 
-/* PREFIX PENYIMPANAN */
-
-const STORAGE_PREFIX = "koperasikita_demo_";
-
-/* DATA AWAL PROFIL ADMIN */
-
 const initialProfile = {
-  nama: "Admin Koperasi",
-  email: "admin@koperasikita.id",
+  id: "",
+  nama: "",
+  email: "",
   telepon: "",
-  role: "Ketua Koperasi",
+  role: "Administrator",
   status: "Aktif"
 };
-
-/* DATA AWAL PENGATURAN SISTEM */
 
 const initialSystem = {
   namaKoperasi: "KoperasiKita",
   institusi: "",
   email: "",
   telepon: "",
-  alamat: "",
-  simpananPokok: "",
-  simpananWajib: ""
+  alamat: ""
 };
 
-/* CUSTOM HOOK LOCAL STORAGE */
-
-function useLocalStorage(key, initialValue) {
-
-  const storageKey = STORAGE_PREFIX + key;
-
-  const [value, setValue] = useState(() => {
-
-    try {
-
-      const savedData = localStorage.getItem(storageKey);
-
-      if (savedData === null) {
-        return initialValue;
-      }
-
-      const parsedData = JSON.parse(savedData);
-
-      if (Array.isArray(initialValue)) {
-        return Array.isArray(parsedData)
-          ? parsedData
-          : initialValue;
-      }
-
-      if (
-        initialValue !== null &&
-        typeof initialValue === "object"
-      ) {
-        return parsedData &&
-          typeof parsedData === "object" &&
-          !Array.isArray(parsedData)
-          ? { ...initialValue, ...parsedData }
-          : initialValue;
-      }
-
-      return parsedData;
-
-    } catch (error) {
-
-      console.error(
-        "Gagal membaca localStorage:",
-        storageKey,
-        error
-      );
-
-      return initialValue;
-
-    }
-
-  });
-
-  useEffect(() => {
-
-    try {
-
-      localStorage.setItem(
-        storageKey,
-        JSON.stringify(value)
-      );
-
-    } catch (error) {
-
-      console.error(
-        "Gagal menyimpan localStorage:",
-        storageKey,
-        error
-      );
-
-    }
-
-  }, [storageKey, value]);
-
-  return [value, setValue];
-}
-
-/* PROVIDER DATA */
+const initialData = {
+  members: [],
+  masterStudents: [],
+  lapaks: [],
+  products: [],
+  orders: [],
+  events: [],
+  eventTenants: [],
+  emergencyLoans: [],
+  logs: [],
+  admins: [],
+  profile: initialProfile,
+  system: initialSystem,
+  stats: {}
+};
 
 export function KoperasiProvider({ children }) {
+  const [data, setData] = useState(initialData);
+  const [loading, setLoading] = useState(true);
+  const [error, setError] = useState("");
+  const startedRef = useRef(false);
+  const dataRef = useRef(initialData);
+  const lastErrorRef = useRef(0);
 
-  /* DATA ANGGOTA */
+  dataRef.current = data;
 
-  const [anggota, setAnggota] =
-    useLocalStorage("anggota", []);
+  const reportError = useCallback((err) => {
+    console.error("API error:", err);
 
-  /* DATA SIMPANAN */
+    if (err?.status === 401) {
+      clearSession();
+      window.location.replace("/");
+      return;
+    }
 
-  const [simpanan, setSimpanan] =
-    useLocalStorage("simpanan", []);
+    const now = Date.now();
 
-  /* DATA KOPERASIPAY */
+    if (now - lastErrorRef.current > 1200) {
+      lastErrorRef.current = now;
+      alert(err?.message || "Gagal terhubung ke server. Silakan coba lagi.");
+    }
+  }, []);
 
-  const [transaksiPay, setTransaksiPay] =
-    useLocalStorage("transaksiPay", []);
+  const refresh = useCallback(async () => {
+    try {
+      setError("");
+      const payload = await apiRequest("/v2/bootstrap");
 
-  /* DATA PINJAMAN */
+      setData((prev) => ({
+        ...prev,
+        ...payload,
+        stats: payload.stats || {}
+      }));
 
-  const [pinjaman, setPinjaman] =
-    useLocalStorage("pinjaman", []);
-
-  /* DATA MARKETPLACE */
-
-  const [produk, setProduk] =
-    useLocalStorage("produk", []);
-
-  const [lapak, setLapak] =
-    useLocalStorage("lapak", []);
-
-  const [pesanan, setPesanan] =
-    useLocalStorage("pesanan", []);
-
-  /* RIWAYAT TRANSAKSI */
-
-  const [riwayat, setRiwayat] =
-    useLocalStorage("riwayat", []);
-
-  /* AUDIT LOG */
-
-  const [logs, setLogs] =
-    useLocalStorage("logs", []);
-
-  /* PROFIL ADMIN */
-
-  const [profile, setProfile] =
-    useLocalStorage("profile", initialProfile);
-
-  /* MANAJEMEN ADMIN */
-
-  const [adminTambahan, setAdminTambahan] =
-    useLocalStorage("admins", []);
-
-  /* SINKRONISASI ADMIN UTAMA DENGAN PROFIL */
-
-  const adminUtama = {
-    ...profile,
-    id: "admin-001"
-  };
-
-  const admins = [
-    adminUtama,
-
-    ...adminTambahan.filter(
-      (item) => item.id !== "admin-001"
-    )
-  ];
-
-  /* UPDATE DAFTAR ADMIN */
-
-  const setAdmins = (nextValue) => {
-
-    setAdminTambahan((prev) => {
-
-      const daftarAdmin = [
-        {
-          ...profile,
-          id: "admin-001"
-        },
-
-        ...prev.filter(
-          (item) => item.id !== "admin-001"
-        )
-      ];
-
-      const updatedAdmins =
-        typeof nextValue === "function"
-          ? nextValue(daftarAdmin)
-          : nextValue;
-
-      if (!Array.isArray(updatedAdmins)) {
-        return prev;
+      return payload;
+    } catch (err) {
+      if (err?.status === 401) {
+        clearSession();
+        window.location.replace("/");
+        return null;
       }
 
-      return updatedAdmins.filter(
-        (item) =>
-          item &&
-          item.id &&
-          item.id !== "admin-001"
-      );
+      setError(err?.message || "Gagal memuat data dari server.");
+      throw err;
+    }
+  }, []);
 
-    });
+  useEffect(() => {
+    if (startedRef.current) return;
+    startedRef.current = true;
 
-  };
+    refresh()
+      .catch(() => {})
+      .finally(() => setLoading(false));
+  }, [refresh]);
 
-  /* PENGATURAN SISTEM */
-
-  const [system, setSystem] =
-    useLocalStorage("system", initialSystem);
-
-  /* TOTAL ANGGOTA */
-
-  const totalAnggota = anggota.length;
-
-  const anggotaAktif = anggota.filter(
-    (item) => item.status === "Aktif"
-  ).length;
-
-  const pendingKYC = anggota.filter(
-    (item) => item.status === "Menunggu"
-  ).length;
-
-  /* TOTAL SIMPANAN */
-
-  const totalSimpanan = simpanan.reduce(
-    (total, item) =>
-      total + Number(item.nominal || 0),
-    0
+  /* Aksi umum: jalankan request lalu muat ulang data. */
+  const run = useCallback(
+    async (path, options) => {
+      try {
+        const result = await apiRequest(path, options);
+        await refresh().catch(() => {});
+        return result;
+      } catch (err) {
+        reportError(err);
+        throw err;
+      }
+    },
+    [refresh, reportError]
   );
 
-  /* TOTAL KOPERASIPAY */
+  /* ---------------- ANGGOTA / HUMAS ---------------- */
 
-  const totalTopUp = transaksiPay
-    .filter(
-      (item) =>
-        item.jenis === "Top Up" &&
-        item.status === "Berhasil"
-    )
-    .reduce(
-      (total, item) =>
-        total + Number(item.nominal || 0),
-      0
-    );
+  const verifyMember = useCallback(
+    (id, action, reason = "") =>
+      run(`/v2/members/${id}/verify`, {
+        method: "PUT",
+        body: { action, reason }
+      }),
+    [run]
+  );
 
-  const totalTarik = transaksiPay
-    .filter(
-      (item) =>
-        item.jenis === "Tarik Saldo" &&
-        item.status === "Berhasil"
-    )
-    .reduce(
-      (total, item) =>
-        total + Number(item.nominal || 0),
-      0
-    );
+  const deleteMember = useCallback(
+    (id) => run(`/v2/members/${id}`, { method: "DELETE" }),
+    [run]
+  );
 
-  const saldoKoperasiPay =
-    totalTopUp - totalTarik;
+  /* ---------------- MASTER MAHASISWA ---------------- */
 
-  const pendingPay = transaksiPay.filter(
-    (item) => item.status === "Menunggu"
-  ).length;
+  const saveMasterStudent = useCallback(
+    (item) =>
+      item.id
+        ? run(`/v2/master-students/${item.id}`, { method: "PUT", body: item })
+        : run("/v2/master-students", { method: "POST", body: item }),
+    [run]
+  );
 
-  /* TOTAL PINJAMAN */
+  const deleteMasterStudent = useCallback(
+    (id) => run(`/v2/master-students/${id}`, { method: "DELETE" }),
+    [run]
+  );
 
-  const pinjamanAktif = pinjaman.filter(
-    (item) => item.status === "Aktif"
-  ).length;
+  /* ---------------- LAPAK & PRODUK ---------------- */
 
-  const pendingPinjaman = pinjaman.filter(
-    (item) => item.status === "Menunggu"
-  ).length;
+  const saveLapak = useCallback(
+    (item) =>
+      item.id
+        ? run(`/v2/lapaks/${item.id}`, { method: "PUT", body: item })
+        : run("/v2/lapaks", { method: "POST", body: item }),
+    [run]
+  );
 
-  /* TOTAL MARKETPLACE */
+  const deleteLapak = useCallback(
+    (id) => run(`/v2/lapaks/${id}`, { method: "DELETE" }),
+    [run]
+  );
 
-  const totalProduk = produk.length;
+  const saveProduct = useCallback(
+    (item) =>
+      item.id
+        ? run(`/v2/products/${item.id}`, { method: "PUT", body: item })
+        : run("/v2/products", { method: "POST", body: item }),
+    [run]
+  );
 
-  const totalLapak = lapak.length;
+  const deleteProduct = useCallback(
+    (id) => run(`/v2/products/${id}`, { method: "DELETE" }),
+    [run]
+  );
 
-  const totalEscrow = pesanan
-    .filter(
-      (item) => item.escrow === "Ditahan"
-    )
-    .reduce(
-      (total, item) =>
-        total + Number(item.total || 0),
-      0
-    );
+  /* ---------------- PESANAN ---------------- */
 
-  /* TOTAL ADMIN */
+  const saveOrder = useCallback(
+    (item) => run("/v2/orders", { method: "POST", body: item }),
+    [run]
+  );
 
-  const totalAdmin = admins.length;
+  const updateOrderStatus = useCallback(
+    (id, status) =>
+      run(`/v2/orders/${id}/status`, { method: "PUT", body: { status } }),
+    [run]
+  );
 
-  const totalAdminAktif = admins.filter(
-    (item) => item.status === "Aktif"
-  ).length;
+  const updateOrder = useCallback(
+    (id, item) => run(`/v2/orders/${id}`, { method: "PUT", body: item }),
+    [run]
+  );
 
-  const totalAdminNonaktif = admins.filter(
-    (item) => item.status === "Nonaktif"
-  ).length;
+  const deleteOrder = useCallback(
+    (id) => run(`/v2/orders/${id}`, { method: "DELETE" }),
+    [run]
+  );
 
-  /* TOTAL MENUNGGU PERSETUJUAN */
+  /* ---------------- EVENT & TENANT ---------------- */
 
-  const totalPending =
-    pendingKYC +
-    pendingPay +
-    pendingPinjaman;
+  const saveEvent = useCallback(
+    (item) =>
+      item.id
+        ? run(`/v2/events/${item.id}`, { method: "PUT", body: item })
+        : run("/v2/events", { method: "POST", body: item }),
+    [run]
+  );
 
-  /* TAMBAH AUDIT LOG */
+  const deleteEvent = useCallback(
+    (id) => run(`/v2/events/${id}`, { method: "DELETE" }),
+    [run]
+  );
 
-  const tambahLog = ({
-    modul,
-    aktivitas,
-    keterangan = "",
-    status = "Berhasil"
-  }) => {
+  const createTenant = useCallback(
+    (item) => run("/v2/event-tenants", { method: "POST", body: item }),
+    [run]
+  );
 
-    const data = {
+  const updateTenantStatus = useCallback(
+    (id, action, note = "") =>
+      run(`/v2/event-tenants/${id}/status`, {
+        method: "PUT",
+        body: { action, note }
+      }),
+    [run]
+  );
 
-      id: "LOG-" + crypto.randomUUID()
-        .slice(0, 8)
-        .toUpperCase(),
+  const deleteTenant = useCallback(
+    (id) => run(`/v2/event-tenants/${id}`, { method: "DELETE" }),
+    [run]
+  );
 
-      admin: profile.nama,
-      role: profile.role,
+  /* ---------------- DANA DARURAT ---------------- */
 
-      waktu: new Date().toISOString(),
+  const saveLoan = useCallback(
+    (item) => run("/v2/emergency-loans", { method: "POST", body: item }),
+    [run]
+  );
 
-      modul,
-      aktivitas,
-      keterangan,
-      status
-    };
+  const updateLoanStatus = useCallback(
+    (id, status, note = "") =>
+      run(`/v2/emergency-loans/${id}/status`, {
+        method: "PUT",
+        body: { status, note }
+      }),
+    [run]
+  );
 
-    setLogs((prev) => [
-      data,
-      ...prev
-    ]);
+  const deleteLoan = useCallback(
+    (id) => run(`/v2/emergency-loans/${id}`, { method: "DELETE" }),
+    [run]
+  );
 
-  };
+  /* ---------------- PROFIL ---------------- */
 
-  /* TAMBAH RIWAYAT TRANSAKSI */
+  const setProfile = useCallback(
+    (nextOrUpdater) => {
+      const prev = dataRef.current.profile;
+      const next =
+        typeof nextOrUpdater === "function"
+          ? nextOrUpdater(prev)
+          : nextOrUpdater;
 
-  const tambahRiwayat = ({
-    nama,
-    nim,
-    jenis,
-    nominal,
-    tanggal,
-    status = "Berhasil",
-    keterangan = ""
-  }) => {
+      if (!next) return;
 
-    const now = new Date();
+      setData((current) => ({ ...current, profile: next }));
 
-    const localDate = [
-      now.getFullYear(),
-      String(now.getMonth() + 1).padStart(2, "0"),
-      String(now.getDate()).padStart(2, "0")
-    ].join("-");
+      apiRequest("/v2/profile", { method: "PUT", body: next })
+        .then((saved) => {
+          setData((current) => ({
+            ...current,
+            profile: {
+              ...current.profile,
+              ...saved
+            }
+          }));
+        })
+        .catch(reportError);
+    },
+    [reportError]
+  );
 
-    const data = {
+  /* ---------------- PENGATURAN SISTEM ---------------- */
 
-      id: "TRX-" + crypto.randomUUID()
-        .slice(0, 8)
-        .toUpperCase(),
+  const setSystem = useCallback(
+    (nextOrUpdater) => {
+      const prev = dataRef.current.system;
+      const next =
+        typeof nextOrUpdater === "function"
+          ? nextOrUpdater(prev)
+          : nextOrUpdater;
 
-      nama,
-      nim,
-      jenis,
+      if (!next) return;
 
-      nominal: Number(nominal),
+      setData((current) => ({ ...current, system: next }));
 
-      tanggal: tanggal || localDate,
+      apiRequest("/v2/system", { method: "PUT", body: next })
+        .then((saved) => {
+          setData((current) => ({ ...current, system: saved }));
+        })
+        .catch(reportError);
+    },
+    [reportError]
+  );
 
-      status,
-      keterangan
-    };
+  /* ---------------- ADMIN (kompatibel halaman Pengaturan) ---------------- */
 
-    setRiwayat((prev) => [
-      data,
-      ...prev
-    ]);
+  const setAdmins = useCallback(
+    (nextOrUpdater) => {
+      const prev = dataRef.current.admins;
+      const next =
+        typeof nextOrUpdater === "function"
+          ? nextOrUpdater(prev)
+          : nextOrUpdater;
 
-  };
+      if (!Array.isArray(next)) return;
 
-  /* DATA YANG BISA DIAKSES SEMUA HALAMAN */
+      setData((current) => ({ ...current, admins: next }));
+
+      (async () => {
+        try {
+          const nextMap = new Map(next.map((item) => [item.id, item]));
+
+          for (const item of next) {
+            const before = prev.find((row) => row.id === item.id);
+
+            if (!before) {
+              await apiRequest("/v2/admins", { method: "POST", body: item });
+            } else if (JSON.stringify(before) !== JSON.stringify(item)) {
+              await apiRequest(`/v2/admins/${item.id}`, {
+                method: "PUT",
+                body: item
+              });
+            }
+          }
+
+          for (const before of prev) {
+            if (!nextMap.has(before.id)) {
+              await apiRequest(`/v2/admins/${before.id}`, { method: "DELETE" });
+            }
+          }
+
+          await refresh().catch(() => {});
+        } catch (err) {
+          reportError(err);
+        }
+      })();
+    },
+    [refresh, reportError]
+  );
+
+  /* ---------------- LOG ---------------- */
+
+  const setLogs = useCallback((nextOrUpdater) => {
+    setData((current) => {
+      const next =
+        typeof nextOrUpdater === "function"
+          ? nextOrUpdater(current.logs)
+          : nextOrUpdater;
+
+      return Array.isArray(next) ? { ...current, logs: next } : current;
+    });
+  }, []);
+
+  const tambahLog = useCallback(
+    ({ modul, aktivitas, keterangan = "", status = "Berhasil" }) => {
+      apiRequest("/v2/logs", {
+        method: "POST",
+        body: { modul, aktivitas, keterangan, status }
+      })
+        .then(() => refresh().catch(() => {}))
+        .catch(() => {});
+    },
+    [refresh]
+  );
 
   const value = {
+    ...data,
 
-    /* DATA ANGGOTA */
+    loading,
+    error,
+    refresh,
 
-    anggota,
-    setAnggota,
+    verifyMember,
+    deleteMember,
 
-    /* DATA SIMPANAN */
+    saveMasterStudent,
+    deleteMasterStudent,
 
-    simpanan,
-    setSimpanan,
+    saveLapak,
+    deleteLapak,
+    saveProduct,
+    deleteProduct,
 
-    /* DATA KOPERASIPAY */
+    saveOrder,
+    updateOrder,
+    updateOrderStatus,
+    deleteOrder,
 
-    transaksiPay,
-    setTransaksiPay,
+    saveEvent,
+    deleteEvent,
+    createTenant,
+    updateTenantStatus,
+    deleteTenant,
 
-    /* DATA PINJAMAN */
+    saveLoan,
+    updateLoanStatus,
+    deleteLoan,
 
-    pinjaman,
-    setPinjaman,
-
-    /* DATA MARKETPLACE */
-
-    produk,
-    setProduk,
-
-    lapak,
-    setLapak,
-
-    pesanan,
-    setPesanan,
-
-    /* RIWAYAT TRANSAKSI */
-
-    riwayat,
-    setRiwayat,
-
-    /* AUDIT LOG */
-
-    logs,
-    setLogs,
-
-    /* PROFIL ADMIN */
-
-    profile,
     setProfile,
-
-    /* MANAJEMEN ADMIN */
-
-    admins,
-    setAdmins,
-
-    /* PENGATURAN SISTEM */
-
-    system,
     setSystem,
-
-    /* RINGKASAN ANGGOTA */
-
-    totalAnggota,
-    anggotaAktif,
-    pendingKYC,
-
-    /* RINGKASAN SIMPANAN */
-
-    totalSimpanan,
-
-    /* RINGKASAN KOPERASIPAY */
-
-    totalTopUp,
-    totalTarik,
-    saldoKoperasiPay,
-    pendingPay,
-
-    /* RINGKASAN PINJAMAN */
-
-    pinjamanAktif,
-    pendingPinjaman,
-
-    /* RINGKASAN MARKETPLACE */
-
-    totalProduk,
-    totalLapak,
-    totalEscrow,
-
-    /* RINGKASAN ADMIN */
-
-    totalAdmin,
-    totalAdminAktif,
-    totalAdminNonaktif,
-
-    /* TOTAL PERSETUJUAN */
-
-    totalPending,
-
-    /* FUNGSI OTOMATIS */
-
-    tambahLog,
-    tambahRiwayat
+    setAdmins,
+    setLogs,
+    tambahLog
   };
+
+  if (loading) {
+    return (
+      <div
+        style={{
+          minHeight: "100vh",
+          display: "grid",
+          placeItems: "center",
+          background: "#f4f7f6",
+          color: "#006B53",
+          fontFamily: "inherit",
+          fontWeight: 600
+        }}
+      >
+        Memuat data koperasi...
+      </div>
+    );
+  }
+
+  if (error) {
+    return (
+      <div
+        style={{
+          minHeight: "100vh",
+          display: "grid",
+          placeItems: "center",
+          background: "#f4f7f6",
+          padding: "24px"
+        }}
+      >
+        <div
+          style={{
+            background: "white",
+            padding: "32px",
+            borderRadius: "18px",
+            maxWidth: "440px",
+            textAlign: "center",
+            boxShadow: "0 18px 50px rgba(0,0,0,0.08)"
+          }}
+        >
+          <h2 style={{ marginTop: 0 }}>Gagal Memuat Data</h2>
+          <p style={{ color: "#64748b" }}>{error}</p>
+          <button
+            onClick={() => {
+              setLoading(true);
+              refresh()
+                .catch(() => {})
+                .finally(() => setLoading(false));
+            }}
+            style={{
+              background: "#006B53",
+              color: "white",
+              border: 0,
+              borderRadius: "10px",
+              padding: "12px 22px",
+              cursor: "pointer",
+              fontWeight: 600
+            }}
+          >
+            Coba Lagi
+          </button>
+        </div>
+      </div>
+    );
+  }
 
   return (
     <KoperasiContext.Provider value={value}>
@@ -509,16 +496,11 @@ export function KoperasiProvider({ children }) {
   );
 }
 
-/* HOOK UNTUK MENGAKSES CONTEXT */
-
 export function useKoperasi() {
-
   const context = useContext(KoperasiContext);
 
   if (!context) {
-    throw new Error(
-      "useKoperasi harus digunakan dalam KoperasiProvider"
-    );
+    throw new Error("useKoperasi harus digunakan dalam KoperasiProvider");
   }
 
   return context;

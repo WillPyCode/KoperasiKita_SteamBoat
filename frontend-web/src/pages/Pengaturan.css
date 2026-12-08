@@ -411,6 +411,16 @@
   flex-shrink: 0;
 }
 
+.settings-error {
+  padding: 11px 14px;
+  border: 1px solid #f3c2c2;
+  border-radius: 8px;
+  background: #fdecec;
+  color: #b42323;
+  font-size: 12px;
+  line-height: 1.5;
+}
+
 /* PESAN BERHASIL */
 
 .settings-message {
@@ -561,3 +571,24 @@
   }
 
 }
+
+.settings-row-actions {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 7px;
+}
+
+.settings-outline.danger {
+  color: #c0392b;
+  border-color: #f1c9c5;
+}
+
+.settings-outline.danger:hover:not(:disabled) {
+  background: #fdecec;
+}
+
+.settings-outline:disabled {
+  opacity: 0.45;
+  cursor: not-allowed;
+}
+

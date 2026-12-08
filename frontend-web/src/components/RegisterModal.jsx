@@ -1,7 +1,6 @@
 import { useState, useEffect } from "react";
 import {
   UserPlus,
-  User,
   Mail,
   Phone,
   LockKeyhole,
@@ -9,90 +8,98 @@ import {
   EyeOff,
   X,
   Clock,
-  ArrowLeft
+  ArrowLeft,
+  GraduationCap,
+  BadgeCheck,
+  Search
 } from "lucide-react";
+
+import { apiRequest } from "../api/client";
 
 import "./RegisterModal.css";
 
 export default function RegisterModal({ onClose }) {
+  const [step, setStep] = useState(1);
 
   const [form, setForm] = useState({
-    nama: "",
-    email: "",
+    nim: "",
+    campusEmail: "",
     telepon: "",
     password: "",
     confirmPassword: ""
   });
 
-  const [showPassword, setShowPassword] =
-    useState(false);
-
-  const [showConfirmPassword, setShowConfirmPassword] =
-    useState(false);
-
+  const [student, setStudent] = useState(null);
+  const [checking, setChecking] = useState(false);
+  const [showPassword, setShowPassword] = useState(false);
+  const [showConfirmPassword, setShowConfirmPassword] = useState(false);
   const [error, setError] = useState("");
   const [success, setSuccess] = useState(false);
-
-  /* TUTUP POP-UP DENGAN ESC */
+  const [isSubmitting, setIsSubmitting] = useState(false);
+  const [agree, setAgree] = useState(false);
 
   useEffect(() => {
-
     const handleEscape = (e) => {
-      if (e.key === "Escape") {
-        onClose();
-      }
+      if (e.key === "Escape") onClose();
     };
 
     window.addEventListener("keydown", handleEscape);
-
-    return () => {
-      window.removeEventListener("keydown", handleEscape);
-    };
-
+    return () => window.removeEventListener("keydown", handleEscape);
   }, [onClose]);
 
-  /* INPUT FORM */
-
   const handleChange = (e) => {
-
     const { name, value } = e.target;
-
-    setForm((prev) => ({
-      ...prev,
-      [name]: value
-    }));
-
+    setForm((prev) => ({ ...prev, [name]: value }));
     setError("");
-
   };
 
-  /* REGISTRASI DEMO */
+  /* STEP 1: COCOKKAN NIM + EMAIL KAMPUS KE MASTER MAHASISWA */
 
-  const handleRegister = (e) => {
-
+  const handleLookup = async (e) => {
     e.preventDefault();
     setError("");
 
-    if (!form.nama.trim()) {
-      setError("Nama lengkap wajib diisi.");
+    if (!form.nim.trim() || !form.campusEmail.trim()) {
+      setError("NIM dan email kampus wajib diisi.");
       return;
     }
 
-    if (!form.email.trim()) {
-      setError("Alamat email wajib diisi.");
-      return;
-    }
+    setChecking(true);
 
-    if (
-      form.email.trim().toLowerCase() ===
-      "admin@koperasikita.id"
-    ) {
-      setError("Email tersebut sudah digunakan.");
-      return;
-    }
+    try {
+      const result = await apiRequest(
+        `/v2/public/student-lookup?nim=${encodeURIComponent(
+          form.nim.trim()
+        )}&campus_email=${encodeURIComponent(form.campusEmail.trim().toLowerCase())}`,
+        { auth: false }
+      );
 
-    if (!/^\+?[0-9]{8,15}$/.test(form.telepon.trim())) {
-      setError("Nomor telepon tidak valid.");
+      if (!result.found) {
+        setError(
+          result.message ||
+            "NIM dan email kampus tidak cocok dengan data mahasiswa kampus."
+        );
+        setStudent(null);
+        return;
+      }
+
+      setStudent(result.student);
+      setStep(2);
+    } catch (err) {
+      setError(err?.message || "Gagal memeriksa data mahasiswa.");
+    } finally {
+      setChecking(false);
+    }
+  };
+
+  /* STEP 2: KIRIM PENDAFTARAN */
+
+  const handleRegister = async (e) => {
+    e.preventDefault();
+    setError("");
+
+    if (!student) {
+      setStep(1);
       return;
     }
 
@@ -106,31 +113,41 @@ export default function RegisterModal({ onClose }) {
       return;
     }
 
-    /*
-      REGISTRASI SIMULASI FRONTEND.
+    if (form.telepon && !/^\+?[0-9]{8,15}$/.test(form.telepon.trim())) {
+      setError("Nomor telepon tidak valid.");
+      return;
+    }
 
-      Tidak membuat akun admin sebenarnya.
-      Tidak menyimpan kata sandi ke localStorage.
-      Tidak memberikan akses ke dashboard.
-    */
+    if (!agree) {
+      setError("Centang pernyataan persetujuan sebelum mendaftar.");
+      return;
+    }
 
-    setForm((prev) => ({
-      ...prev,
-      password: "",
-      confirmPassword: ""
-    }));
+    setIsSubmitting(true);
 
-    setSuccess(true);
+    try {
+      const result = await apiRequest("/v2/public/register-student", {
+        method: "POST",
+        auth: false,
+        body: {
+          nim: student.nim,
+          campus_email: student.campusEmail,
+          telepon: form.telepon.trim(),
+          password: form.password
+        }
+      });
 
+      setStudent({ ...student, status: result.account?.status });
+      setSuccess(true);
+    } catch (err) {
+      setError(err?.message || "Gagal mendaftar. Silakan coba lagi.");
+    } finally {
+      setIsSubmitting(false);
+    }
   };
 
   return (
-
-    <div
-      className="register-overlay"
-      onClick={onClose}
-    >
-
+    <div className="register-overlay" onClick={onClose}>
       <section
         className="register-modal"
         role="dialog"
@@ -138,9 +155,6 @@ export default function RegisterModal({ onClose }) {
         aria-labelledby="register-title"
         onClick={(e) => e.stopPropagation()}
       >
-
-        {/* TOMBOL TUTUP */}
-
         <button
           type="button"
           className="register-close"
@@ -151,255 +165,285 @@ export default function RegisterModal({ onClose }) {
         </button>
 
         {!success ? (
-
           <>
-
-            {/* JUDUL REGISTRASI */}
-
             <div className="register-icon">
               <UserPlus size={32} />
             </div>
 
-            <h2 id="register-title">
-              Buat Akun
-            </h2>
+            <h2 id="register-title">Daftar Akun Mahasiswa</h2>
 
             <p className="register-subtitle">
-              Ajukan pendaftaran akun untuk
-              mengakses KoperasiKita.
+              Gunakan NIM dan email kampus yang terdaftar. Data nama dan
+              jurusan akan terisi otomatis dari master mahasiswa.
             </p>
 
-            <form
-              className="register-form"
-              onSubmit={handleRegister}
-            >
-
-              {/* NAMA LENGKAP */}
-
-              <label htmlFor="register-name">
-                <User size={17} />
-                Nama Lengkap
-              </label>
-
-              <input
-                id="register-name"
-                name="nama"
-                type="text"
-                placeholder="Masukkan nama lengkap"
-                value={form.nama}
-                onChange={handleChange}
-                autoComplete="name"
-                autoFocus
-                required
-              />
-
-              {/* EMAIL */}
-
-              <label htmlFor="register-email">
-                <Mail size={17} />
-                Alamat Email
-              </label>
-
-              <input
-                id="register-email"
-                name="email"
-                type="email"
-                placeholder="Masukkan alamat email"
-                value={form.email}
-                onChange={handleChange}
-                autoComplete="email"
-                required
-              />
-
-              {/* NOMOR TELEPON */}
-
-              <label htmlFor="register-phone">
-                <Phone size={17} />
-                Nomor Telepon
-              </label>
-
-              <input
-                id="register-phone"
-                name="telepon"
-                type="tel"
-                placeholder="08xxxxxxxxxx"
-                value={form.telepon}
-                onChange={handleChange}
-                autoComplete="tel"
-                required
-              />
-
-              {/* KATA SANDI */}
-
-              <label htmlFor="register-password">
-                <LockKeyhole size={17} />
-                Kata Sandi
-              </label>
-
-              <div className="register-password-wrapper">
+            {step === 1 && (
+              <form className="register-form" onSubmit={handleLookup}>
+                <label htmlFor="register-nim">
+                  <GraduationCap size={17} />
+                  NIM
+                </label>
 
                 <input
-                  id="register-password"
-                  name="password"
-                  type={showPassword ? "text" : "password"}
-                  placeholder="Minimal 8 karakter"
-                  value={form.password}
+                  id="register-nim"
+                  name="nim"
+                  type="text"
+                  inputMode="numeric"
+                  pattern="[0-9]+"
+                  maxLength={30}
+                  placeholder="Contoh: 2532001"
+                  value={form.nim}
                   onChange={handleChange}
-                  autoComplete="new-password"
+                  autoComplete="username"
+                  spellCheck={false}
+                  autoFocus
                   required
                 />
 
-                <button
-                  type="button"
-                  className="register-eye"
-                  aria-label={
-                    showPassword
-                      ? "Sembunyikan kata sandi"
-                      : "Tampilkan kata sandi"
-                  }
-                  onClick={() =>
-                    setShowPassword(!showPassword)
-                  }
-                >
-                  {showPassword
-                    ? <EyeOff size={20} />
-                    : <Eye size={20} />
-                  }
-                </button>
-
-              </div>
-
-              {/* KONFIRMASI KATA SANDI */}
-
-              <label htmlFor="register-confirm-password">
-                <LockKeyhole size={17} />
-                Konfirmasi Kata Sandi
-              </label>
-
-              <div className="register-password-wrapper">
+                <label htmlFor="register-campus-email">
+                  <Mail size={17} />
+                  Email Kampus
+                </label>
 
                 <input
-                  id="register-confirm-password"
-                  name="confirmPassword"
-                  type={
-                    showConfirmPassword
-                      ? "text"
-                      : "password"
-                  }
-                  placeholder="Ulangi kata sandi"
-                  value={form.confirmPassword}
+                  id="register-campus-email"
+                  name="campusEmail"
+                  type="email"
+                  placeholder="nama@student.univ.ac.id"
+                  value={form.campusEmail}
                   onChange={handleChange}
-                  autoComplete="new-password"
+                  autoComplete="email"
+                  inputMode="email"
+                  maxLength={150}
+                  spellCheck={false}
                   required
                 />
 
+                {error && (
+                  <p className="register-error" role="alert">
+                    {error}
+                  </p>
+                )}
+
+                <div className="register-notice">
+                  <Search size={19} />
+                  <p>
+                    Sistem mencocokkan NIM &amp; email dengan data kampus
+                    sebelum akun dapat dibuat.
+                  </p>
+                </div>
+
                 <button
-                  type="button"
-                  className="register-eye"
-                  aria-label={
-                    showConfirmPassword
-                      ? "Sembunyikan kata sandi"
-                      : "Tampilkan kata sandi"
-                  }
-                  onClick={() =>
-                    setShowConfirmPassword(
-                      !showConfirmPassword
-                    )
-                  }
+                  type="submit"
+                  className="register-primary"
+                  disabled={checking}
                 >
-                  {showConfirmPassword
-                    ? <EyeOff size={20} />
-                    : <Eye size={20} />
-                  }
+                  {checking ? "Memeriksa data..." : "Lanjutkan"}
                 </button>
 
-              </div>
+                <a className="register-status-link" href="/mahasiswa">
+                  Sudah mendaftar? Cek status &amp; masuk portal mahasiswa
+                </a>
+              </form>
+            )}
 
-              {/* PESAN ERROR */}
+            {step === 2 && student && (
+              <form className="register-form" onSubmit={handleRegister}>
+                <div className="register-account-info">
+                  <span>Nama Lengkap</span>
+                  <strong>{student.fullName}</strong>
 
-              {error && (
-                <p className="register-error" role="alert">
-                  {error}
-                </p>
-              )}
+                  <span>Program Studi</span>
+                  <strong>{student.major}</strong>
 
-              {/* INFORMASI PERSETUJUAN */}
+                  <span>NIM / Angkatan</span>
+                  <strong>
+                    {student.nim} · {student.angkatan}
+                  </strong>
+                </div>
 
-              <div className="register-notice">
+                <label htmlFor="register-phone">
+                  <Phone size={17} />
+                  Nomor WhatsApp (opsional)
+                </label>
 
-                <Clock size={19} />
+                <input
+                  id="register-phone"
+                  name="telepon"
+                  type="tel"
+                  placeholder="08xxxxxxxxxx"
+                  value={form.telepon}
+                  onChange={handleChange}
+                  autoComplete="tel"
+                  inputMode="tel"
+                  pattern="\+?[0-9]{8,15}"
+                  maxLength={16}
+                />
 
-                <p>
-                  Akun pengurus memerlukan persetujuan
-                  sebelum dapat mengakses sistem.
-                </p>
+                <label htmlFor="register-password">
+                  <LockKeyhole size={17} />
+                  Kata Sandi
+                </label>
 
-              </div>
+                <div className="register-password-wrapper">
+                  <input
+                    id="register-password"
+                    name="password"
+                    type={showPassword ? "text" : "password"}
+                    placeholder="Minimal 8 karakter"
+                    value={form.password}
+                    onChange={handleChange}
+                    autoComplete="new-password"
+                    minLength={8}
+                    required
+                  />
 
-              {/* TOMBOL DAFTAR */}
+                  <button
+                    type="button"
+                    className="register-eye"
+                    aria-label={
+                      showPassword
+                        ? "Sembunyikan kata sandi"
+                        : "Tampilkan kata sandi"
+                    }
+                    onClick={() => setShowPassword(!showPassword)}
+                  >
+                    {showPassword ? <EyeOff size={20} /> : <Eye size={20} />}
+                  </button>
+                </div>
 
-              <button
-                type="submit"
-                className="register-primary"
-              >
-                Buat Akun
-              </button>
+                <label htmlFor="register-confirm-password">
+                  <LockKeyhole size={17} />
+                  Konfirmasi Kata Sandi
+                </label>
 
-            </form>
+                <div className="register-password-wrapper">
+                  <input
+                    id="register-confirm-password"
+                    name="confirmPassword"
+                    type={showConfirmPassword ? "text" : "password"}
+                    placeholder="Ulangi kata sandi"
+                    value={form.confirmPassword}
+                    onChange={handleChange}
+                    autoComplete="new-password"
+                    minLength={8}
+                    required
+                  />
+
+                  <button
+                    type="button"
+                    className="register-eye"
+                    aria-label={
+                      showConfirmPassword
+                        ? "Sembunyikan kata sandi"
+                        : "Tampilkan kata sandi"
+                    }
+                    onClick={() =>
+                      setShowConfirmPassword(!showConfirmPassword)
+                    }
+                  >
+                    {showConfirmPassword ? (
+                      <EyeOff size={20} />
+                    ) : (
+                      <Eye size={20} />
+                    )}
+                  </button>
+                </div>
+
+                <label className="register-check">
+                  <input
+                    type="checkbox"
+                    checked={agree}
+                    onChange={(e) => {
+                      setAgree(e.target.checked);
+                      setError("");
+                    }}
+                    required
+                  />
+                  <span>
+                    Saya menyetujui data NIM dan email kampus digunakan untuk
+                    verifikasi keanggotaan koperasi.
+                  </span>
+                </label>
+
+                {error && (
+                  <p className="register-error" role="alert">
+                    {error}
+                  </p>
+                )}
+
+                <div className="register-notice">
+                  <Clock size={19} />
+                  <p>
+                    Setelah mendaftar, akun berstatus <strong>menunggu</strong>{" "}
+                    hingga disetujui tim Humas. Setelah disetujui, mahasiswa
+                    dapat bertransaksi, membuka lapak, dan mengajukan dana
+                    darurat.
+                  </p>
+                </div>
+
+                <button
+                  type="submit"
+                  className="register-primary"
+                  disabled={isSubmitting}
+                >
+                  {isSubmitting ? "Mengirim..." : "Daftar Sekarang"}
+                </button>
+
+                <button
+                  type="button"
+                  className="register-back"
+                  onClick={() => {
+                    setStep(1);
+                    setError("");
+                  }}
+                >
+                  <ArrowLeft size={17} />
+                  Ubah NIM / Email
+                </button>
+              </form>
+            )}
 
             <div className="register-footer">
-
               <span>Sudah punya akun?</span>
-
-              <button
-                type="button"
-                onClick={onClose}
-              >
+              <button type="button" onClick={onClose}>
                 Masuk
               </button>
-
             </div>
-
           </>
-
         ) : (
-
-          /* KONFIRMASI REGISTRASI */
-
           <div className="register-success">
-
             <div className="register-icon pending">
               <Clock size={40} />
             </div>
 
-            <h2 id="register-title">
-              Menunggu Persetujuan
-            </h2>
+            <h2 id="register-title">Menunggu ACC Humas</h2>
 
             <p className="register-subtitle">
-              Simulasi pendaftaran berhasil diselesaikan.
+              Pendaftaran berhasil dikirim ke server koperasi.
             </p>
 
             <div className="register-account-info">
-
               <span>Nama Lengkap</span>
-              <strong>{form.nama}</strong>
+              <strong>{student?.fullName}</strong>
 
-              <span>Alamat Email</span>
-              <strong>{form.email}</strong>
+              <span>NIM</span>
+              <strong>{student?.nim}</strong>
+
+              <span>Email Kampus</span>
+              <strong>{student?.campusEmail}</strong>
+
+              <span>Program Studi</span>
+              <strong>{student?.major}</strong>
 
               <span>Status</span>
-
-              <div className="register-status">
-                Menunggu Persetujuan
-              </div>
-
+              <div className="register-status">Menunggu Persetujuan</div>
             </div>
 
-            <p className="register-demo-note">
-              Ini merupakan simulasi frontend.
-              Akun belum dikirim ke server dan belum
-              dapat digunakan untuk login.
+            <p className="register-info-note">
+              <BadgeCheck size={17} style={{ verticalAlign: "-3px" }} /> Akun
+              tersimpan di database. Tim Humas akan memverifikasi pendaftaran
+              sebelum akun dapat digunakan.
             </p>
 
             <button
@@ -411,13 +455,12 @@ export default function RegisterModal({ onClose }) {
               Kembali ke Login
             </button>
 
+            <a className="register-status-link" href="/mahasiswa">
+              Buka Portal Mahasiswa
+            </a>
           </div>
-
         )}
-
       </section>
-
     </div>
-
   );
 }

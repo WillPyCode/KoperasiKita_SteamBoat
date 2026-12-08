@@ -7,21 +7,33 @@ import {
 
 import Login from "./pages/Login";
 import Dashboard from "./pages/Dashboard";
+import StudentPortal from "./pages/StudentPortal";
+import PublicPayment from "./pages/PublicPayment";
 
 import {
   KoperasiProvider
 } from "./context/KoperasiContext";
 
-/* PROTEKSI HALAMAN ADMIN DEMO */
+import { cekLogin } from "./utils/auth";
+
+/* PROTEKSI HALAMAN ADMIN */
 
 function ProtectedRoute({ children }) {
 
-  const isLoggedIn =
-    sessionStorage.getItem("adminDemo") === "true";
-
-  return isLoggedIn
+  return cekLogin()
     ? children
-    : <Navigate to="/" replace />;
+    : <Navigate to="/admin" replace />;
+
+}
+
+/* JIKA SUDAH LOGIN, /admin LANGSUNG KE DASHBOARD */
+
+function AdminEntry() {
+
+  return cekLogin()
+    ? <Navigate to="/admin/dashboard" replace />
+    : <Login />;
+
 }
 
 /* HALAMAN UTAMA */
@@ -33,13 +45,30 @@ function App() {
 
       <Routes>
 
+        {/* Portal mahasiswa adalah halaman utama publik. */}
         <Route
           path="/"
-          element={<Login />}
+          element={<Navigate to="/mahasiswa" replace />}
         />
 
         <Route
-          path="/dashboard"
+          path="/mahasiswa"
+          element={<StudentPortal />}
+        />
+
+        <Route
+          path="/bayar/:token"
+          element={<PublicPayment />}
+        />
+
+        {/* Area admin hanya lewat /admin. */}
+        <Route
+          path="/admin"
+          element={<AdminEntry />}
+        />
+
+        <Route
+          path="/admin/dashboard"
           element={
             <ProtectedRoute>
 
@@ -53,15 +82,22 @@ function App() {
           }
         />
 
+        {/* Alias lama agar tautan /dashboard tidak rusak. */}
+        <Route
+          path="/dashboard"
+          element={<Navigate to="/admin/dashboard" replace />}
+        />
+
         <Route
           path="*"
-          element={<Navigate to="/" replace />}
+          element={<Navigate to="/mahasiswa" replace />}
         />
 
       </Routes>
 
     </BrowserRouter>
   );
+
 }
 
 export default App;

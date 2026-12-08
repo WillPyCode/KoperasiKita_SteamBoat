@@ -658,7 +658,7 @@
   line-height: 1.5;
 }
 
-.forgot-demo-note {
+.forgot-info-note {
   background: #e9f5f0;
 
   border: 1px solid #cee9dd;
@@ -674,7 +674,7 @@
   text-align: center;
 }
 
-.forgot-demo-note strong {
+.forgot-info-note strong {
   font-weight: 700;
 }
 
@@ -844,3 +844,70 @@
 .login-register button:hover {
   text-decoration: underline;
 }
+/* Tautan portal mahasiswa */
+.student-login-link {
+  display: block;
+  margin-top: 16px;
+  text-align: center;
+  color: #007f78;
+  font-size: 0.86rem;
+  font-weight: 600;
+  text-decoration: none;
+}
+
+.student-login-link:hover {
+  text-decoration: underline;
+}
+
+
+/* KANAL RESET: EMAIL / WHATSAPP */
+.forgot-channel {
+  display: grid;
+  grid-template-columns: 1fr 1fr;
+  gap: 6px;
+  background: #f1f2f8;
+  padding: 5px;
+  border-radius: 10px;
+}
+
+.forgot-channel label {
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  gap: 6px;
+  padding: 9px 8px;
+  border-radius: 8px;
+  color: #5c6478;
+  font-size: 13px;
+  font-weight: 600;
+  cursor: pointer;
+  transition: background 0.15s ease, color 0.15s ease, box-shadow 0.15s ease;
+}
+
+.forgot-channel input {
+  position: absolute;
+  opacity: 0;
+  pointer-events: none;
+}
+
+.forgot-channel label.active {
+  background: #ffffff;
+  color: #7825ae;
+  box-shadow: 0 4px 12px rgba(24, 20, 48, 0.08);
+}
+
+.forgot-channel label:has(input:focus-visible) {
+  outline: 2px solid rgba(120, 37, 174, 0.28);
+  outline-offset: 1px;
+}
+
+.forgot-form .module-hint {
+  margin: 0;
+  padding: 8px 10px;
+  border-radius: 8px;
+  background: #f7f8fc;
+  color: #6b7280;
+  font-size: 12px;
+  line-height: 1.5;
+}
+

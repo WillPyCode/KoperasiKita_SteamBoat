@@ -10,7 +10,6 @@ import {
   RotateCcw,
   Inbox,
   Eye,
-  Plus,
   X
 } from "lucide-react";
 
@@ -19,15 +18,16 @@ import { useKoperasi } from "../context/KoperasiContext";
 import "./AuditLog.css";
 
 const modules = [
-  "Autentikasi",
-  "Data Anggota",
-  "Verifikasi KYC",
-  "Simpanan Anggota",
-  "KoperasiPay",
-  "Pengajuan Pinjaman",
-  "Marketplace",
-  "Escrow",
-  "Pengaturan"
+  "pengguna",
+  "master_students",
+  "lapak",
+  "produk_marketplace",
+  "pesanan_marketplace",
+  "events",
+  "event_tenants",
+  "emergency_loans",
+  "pengaturan_sistem",
+  "Sistem"
 ];
 
 /* FORMAT TANGGAL DAN WAKTU */
@@ -66,7 +66,7 @@ export default function AuditLog() {
 
   /* DATA TERHUBUNG DENGAN CONTEXT */
 
-  const { logs, setLogs } = useKoperasi();
+  const { logs, refresh } = useKoperasi();
 
   const [search, setSearch] = useState("");
   const [moduleFilter, setModuleFilter] =
@@ -138,75 +138,14 @@ export default function AuditLog() {
     setDateFilter("");
   };
 
-  /* SIMULASI AKTIVITAS */
+  /* MUAT ULANG LOG DARI SERVER */
 
-  const handleDemo = () => {
-    const demoActivities = [
-      {
-        modul: "Autentikasi",
-        aktivitas: "Login Admin",
-        keterangan: "Admin berhasil masuk ke sistem.",
-        status: "Berhasil"
-      },
-      {
-        modul: "Data Anggota",
-        aktivitas: "Tambah Anggota",
-        keterangan: "Admin menambahkan anggota demo.",
-        status: "Berhasil"
-      },
-      {
-        modul: "Verifikasi KYC",
-        aktivitas: "Persetujuan KYC",
-        keterangan: "Admin menyetujui verifikasi demo.",
-        status: "Berhasil"
-      },
-      {
-        modul: "Simpanan Anggota",
-        aktivitas: "Catat Simpanan",
-        keterangan: "Admin mencatat simpanan demo.",
-        status: "Berhasil"
-      },
-      {
-        modul: "KoperasiPay",
-        aktivitas: "Persetujuan Top Up",
-        keterangan: "Admin menyetujui top up demo.",
-        status: "Berhasil"
-      },
-      {
-        modul: "Pengajuan Pinjaman",
-        aktivitas: "Persetujuan Pinjaman",
-        keterangan: "Admin menyetujui pengajuan demo.",
-        status: "Berhasil"
-      },
-      {
-        modul: "Marketplace",
-        aktivitas: "Edit Produk",
-        keterangan: "Admin memperbarui produk demo.",
-        status: "Berhasil"
-      },
-      {
-        modul: "Autentikasi",
-        aktivitas: "Percobaan Login",
-        keterangan: "Kata sandi demo tidak sesuai.",
-        status: "Gagal"
-      }
-    ];
-
-    const activity =
-      demoActivities[
-        logs.length % demoActivities.length
-      ];
-
-    const data = {
-      ...activity,
-      id: "LOG-" + crypto.randomUUID()
-        .slice(0, 8).toUpperCase(),
-      admin: "Admin Demo",
-      role: "Ketua Koperasi",
-      waktu: new Date().toISOString()
-    };
-
-    setLogs((prev) => [data, ...prev]);
+  const handleRefresh = async () => {
+    try {
+      await refresh();
+    } catch {
+      /* error sudah ditangani context */
+    }
   };
 
   /* EXPORT CSV */
@@ -394,10 +333,10 @@ export default function AuditLog() {
 
         <button
           className="audit-outline"
-          onClick={handleDemo}
+          onClick={handleRefresh}
         >
-          <Plus size={18} />
-          Simulasi Aktivitas
+          <RotateCcw size={18} />
+          Muat Ulang Log
         </button>
 
         <button

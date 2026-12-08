@@ -525,3 +525,164 @@
     padding: 20px;
   }
 }
+
+/* DETAIL MAHASISWA - LEBIH JELAS */
+.anggota-modal-subtitle {
+  margin: 4px 0 0;
+  color: #7b8794;
+  font-size: 0.78rem;
+  font-weight: 500;
+}
+
+.anggota-detail-profile {
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  gap: 8px;
+  padding: 8px 0 16px;
+}
+
+.anggota-detail-avatar {
+  width: 84px;
+  height: 84px;
+  border-radius: 28px;
+  background: linear-gradient(135deg, #e5f7ef, #d5f0e6);
+  color: #00876a;
+  display: grid;
+  place-items: center;
+  border: 3px solid #ffffff;
+  box-shadow: 0 8px 22px rgba(13, 63, 54, 0.12);
+}
+
+.anggota-detail-name {
+  margin: 0;
+  font-size: 1.2rem;
+  color: #1f2d3a;
+  text-align: center;
+}
+
+.anggota-detail-badge {
+  display: inline-flex;
+  align-items: center;
+  border-radius: 999px;
+  padding: 5px 11px;
+  background: #fff8e8;
+  color: #8a6100;
+  font-size: 0.72rem;
+  font-weight: 800;
+}
+
+.anggota-detail-badge.verified {
+  background: #e5f7ef;
+  color: #067a52;
+}
+
+.anggota-detail-badge.rejected {
+  background: #fdecec;
+  color: #c0392b;
+}
+
+.anggota-detail-list {
+  border: 1px solid #e8efec;
+  border-radius: 14px;
+  overflow: hidden;
+}
+
+.anggota-detail-list > div {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 18px;
+  padding: 11px 14px;
+  border-bottom: 1px solid #eef3f1;
+}
+
+.anggota-detail-list > div:last-child {
+  border-bottom: 0;
+}
+
+.anggota-detail-list span {
+  color: #7b8794;
+  font-size: 0.78rem;
+  font-weight: 600;
+}
+
+.anggota-detail-list strong {
+  color: #1f2d3a;
+  font-size: 0.82rem;
+  text-align: right;
+  word-break: break-word;
+}
+
+.anggota-detail-note {
+  display: flex;
+  gap: 9px;
+  align-items: flex-start;
+  margin-top: 12px;
+  border: 1px solid #cfe6dd;
+  background: #f2faf6;
+  border-radius: 11px;
+  padding: 11px 13px;
+  color: #2f6a5a;
+}
+
+.anggota-detail-note p {
+  margin: 0;
+  font-size: 0.78rem;
+  line-height: 1.5;
+}
+
+.anggota-detail-actions {
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+  margin-top: 16px;
+}
+
+.anggota-detail-approve,
+.anggota-detail-reject,
+.anggota-detail-close {
+  width: 100%;
+  min-height: 44px;
+  border-radius: 11px;
+  border: 0;
+  font-family: inherit;
+  font-size: 0.86rem;
+  font-weight: 800;
+  cursor: pointer;
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  gap: 8px;
+  transition: transform 0.15s ease, box-shadow 0.15s ease, opacity 0.15s ease;
+}
+
+.anggota-detail-approve {
+  background: linear-gradient(135deg, #00876a, #006b53);
+  color: #ffffff;
+  box-shadow: 0 10px 24px rgba(0, 107, 83, 0.24);
+}
+
+.anggota-detail-reject {
+  background: #ffffff;
+  color: #c0392b;
+  border: 1.5px solid #efc5c1;
+}
+
+.anggota-detail-close {
+  background: #f1f5f3;
+  color: #5c6a75;
+}
+
+.anggota-detail-approve:hover,
+.anggota-detail-reject:hover,
+.anggota-detail-close:hover {
+  transform: translateY(-1px);
+}
+
+.anggota-detail-approve:disabled,
+.anggota-detail-reject:disabled {
+  opacity: 0.55;
+  cursor: not-allowed;
+  transform: none;
+}
