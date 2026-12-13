@@ -4,9 +4,7 @@ import {
   ChevronLeft,
   ChevronRight,
   Plus,
-  Trash2,
-  X,
-  CheckCircle2
+  Trash2,  CheckCircle2
 } from "lucide-react";
 
 import "./ProfileCalendar.css";
@@ -93,6 +91,7 @@ export default function ProfileCalendar({ studentId, systemEvents = [] }) {
       cells.push({
         day,
         key: tanggalKey(date),
+        weekend: date.getDay() === 0 || date.getDay() === 6,
         isToday: tanggalKey(date) === tanggalKey(hariIni)
       });
     }
@@ -145,6 +144,13 @@ export default function ProfileCalendar({ studentId, systemEvents = [] }) {
     setForm({ title: "", category: "Pembayaran", note: "" });
   };
 
+  const keHariIni = () => {
+    const now = new Date();
+    setBulan(now.getMonth());
+    setTahun(now.getFullYear());
+    setSelectedDate(tanggalKey(now));
+  };
+
   const tambahAgenda = (e) => {
     e.preventDefault();
 
@@ -176,15 +182,32 @@ export default function ProfileCalendar({ studentId, systemEvents = [] }) {
         <div>
           <span className="calendar-eyebrow">Agenda Penting</span>
           <h2>Kalender Pembayaran</h2>
-          <p>Catat pajak aplikasi, iuran, pembayaran, dan agenda penting lain.</p>
+          <p>
+            Pantau pajak aplikasi, iuran, dan agenda kampus dalam satu kalender.
+          </p>
         </div>
-        <CalendarDays size={30} />
+        <div className="calendar-head-meta">
+          <span className="calendar-head-badge">
+            {agendaBulanIni.length} agenda bulan ini
+          </span>
+          <button
+            type="button"
+            className="calendar-today-btn"
+            onClick={keHariIni}
+          >
+            Hari ini
+          </button>
+        </div>
       </div>
 
       <div className="profile-calendar-layout">
         <div className="calendar-panel">
           <div className="calendar-toolbar">
-            <button type="button" onClick={() => gantiBulan(-1)} aria-label="Bulan sebelumnya">
+            <button
+              type="button"
+              onClick={() => gantiBulan(-1)}
+              aria-label="Bulan sebelumnya"
+            >
               <ChevronLeft size={18} />
             </button>
 
@@ -214,21 +237,29 @@ export default function ProfileCalendar({ studentId, systemEvents = [] }) {
               </select>
             </div>
 
-            <button type="button" onClick={() => gantiBulan(1)} aria-label="Bulan berikutnya">
+            <button
+              type="button"
+              onClick={() => gantiBulan(1)}
+              aria-label="Bulan berikutnya"
+            >
               <ChevronRight size={18} />
             </button>
           </div>
 
           <div className="calendar-weekdays">
-            {HARI.map((hari) => (
-              <span key={hari}>{hari}</span>
+            {HARI.map((hari, index) => (
+              <span key={hari} className={index > 4 ? "weekend" : ""}>
+                {hari}
+              </span>
             ))}
           </div>
 
           <div className="calendar-grid">
             {calendarDays.map((cell, index) => {
               if (!cell) {
-                return <span key={`empty-${index}`} className="calendar-empty" />;
+                return (
+                  <span key={`empty-${index}`} className="calendar-empty" />
+                );
               }
 
               const daftar = eventsByDate.get(cell.key) || [];
@@ -239,12 +270,24 @@ export default function ProfileCalendar({ studentId, systemEvents = [] }) {
                   type="button"
                   className={`calendar-day ${cell.isToday ? "today" : ""} ${
                     selectedDate === cell.key ? "selected" : ""
-                  } ${daftar.length > 0 ? "has-event" : ""}`}
+                  } ${cell.weekend ? "weekend" : ""} ${
+                    daftar.length > 0 ? "has-event" : ""
+                  }`}
                   onClick={() => pilihTanggal(cell.key)}
+                  aria-label={`${cell.day} ${BULAN[bulan]} ${tahun}`}
                 >
-                  <span>{cell.day}</span>
+                  <span className="calendar-day-num">{cell.day}</span>
                   {daftar.length > 0 && (
-                    <small>{daftar.length > 2 ? "2+" : daftar.length}</small>
+                    <span className="calendar-dots">
+                      {daftar.slice(0, 3).map((item, dotIndex) => (
+                        <i
+                          key={`${item.id}-${dotIndex}`}
+                          className={String(
+                            item.category || ""
+                          ).toLowerCase()}
+                        />
+                      ))}
+                    </span>
                   )}
                 </button>
               );
@@ -252,7 +295,7 @@ export default function ProfileCalendar({ studentId, systemEvents = [] }) {
           </div>
         </div>
 
-        <div className="calendar-agenda-panel">
+        <div className="calendar-side">
           <div className="calendar-agenda-head">
             <div>
               <span>Tanggal dipilih</span>
@@ -313,41 +356,65 @@ export default function ProfileCalendar({ studentId, systemEvents = [] }) {
               <Plus size={16} /> Simpan Agenda
             </button>
           </form>
+        </div>
+      </div>
 
-          <div className="calendar-agenda-list">
-            <div className="calendar-agenda-list-head">
-              <strong>Agenda bulan ini</strong>
-              <span>{agendaBulanIni.length} agenda</span>
-            </div>
+      <div className="calendar-agenda-section">
+        <div className="calendar-agenda-list-head">
+          <div>
+            <strong>Agenda bulan ini</strong>
+            <span>
+              {agendaBulanIni.length} agenda • {BULAN[bulan]} {tahun}
+            </span>
+          </div>
+          <CalendarDays size={18} />
+        </div>
 
-            {agendaBulanIni.length === 0 && (
-              <div className="calendar-empty-state">
-                <CalendarDays size={28} />
-                <p>Belum ada agenda bulan ini.</p>
-              </div>
-            )}
+        {agendaBulanIni.length === 0 && (
+          <div className="calendar-empty-state">
+            <CalendarDays size={28} />
+            <p>Belum ada agenda bulan ini. Tambahkan lewat formulir di atas.</p>
+          </div>
+        )}
 
+        {agendaBulanIni.length > 0 && (
+          <div className="calendar-agenda-grid">
             {agendaBulanIni.map((event) => (
-              <article className="calendar-agenda-item" key={event.id}>
-                <span className={`calendar-agenda-icon ${event.category.toLowerCase()}`}>
+              <article
+                className={`calendar-agenda-card ${String(
+                  event.category || ""
+                ).toLowerCase()}`}
+                key={event.id}
+              >
+                <span
+                  className={`calendar-agenda-icon ${String(
+                    event.category || ""
+                  ).toLowerCase()}`}
+                >
                   <CheckCircle2 size={15} />
                 </span>
-                <div>
+
+                <div className="calendar-agenda-copy">
                   <strong>{event.title}</strong>
                   <span>
                     {formatTanggal(event.date)} • {event.category}
                   </span>
                   {event.note && <p>{event.note}</p>}
                 </div>
+
                 {!event.system && (
-                  <button type="button" onClick={() => hapusAgenda(event.id)} aria-label="Hapus agenda">
+                  <button
+                    type="button"
+                    onClick={() => hapusAgenda(event.id)}
+                    aria-label="Hapus agenda"
+                  >
                     <Trash2 size={15} />
                   </button>
                 )}
               </article>
             ))}
           </div>
-        </div>
+        )}
       </div>
     </section>
   );

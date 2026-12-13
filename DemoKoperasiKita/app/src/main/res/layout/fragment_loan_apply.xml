@@ -90,12 +90,14 @@
             android:layout_marginTop="24dp"
             android:layout_marginBottom="12dp"
             android:text="Pilih Tier Pinjaman"
+            android:visibility="gone"
             android:textColor="@color/kk_text_primary"
             android:textSize="18sp"
             android:textStyle="bold" />
 
         <RadioGroup
             android:id="@+id/rgLoanTier"
+            android:visibility="gone"
             android:layout_width="match_parent"
             android:layout_height="wrap_content"
             android:orientation="vertical"
@@ -216,12 +218,14 @@
             android:layout_marginTop="24dp"
             android:layout_marginBottom="12dp"
             android:text="Pilih Tenor Cicilan"
+            android:visibility="gone"
             android:textColor="@color/kk_text_primary"
             android:textSize="18sp"
             android:textStyle="bold" />
 
         <RadioGroup
             android:id="@+id/rgLoanTenor"
+            android:visibility="gone"
             android:layout_width="match_parent"
             android:layout_height="wrap_content"
             android:orientation="horizontal"
@@ -326,7 +330,7 @@
                     android:layout_width="0dp"
                     android:layout_height="wrap_content"
                     android:layout_weight="1"
-                    android:text="Bunga per Bulan"
+                    android:text="Biaya Admin"
                     android:textColor="@color/kk_text_secondary"
                     android:textSize="13sp" />
 
@@ -353,7 +357,7 @@
                     android:layout_width="0dp"
                     android:layout_height="wrap_content"
                     android:layout_weight="1"
-                    android:text="Total Bunga"
+                    android:text="Total Biaya Admin"
                     android:textColor="@color/kk_text_secondary"
                     android:textSize="13sp" />
 
@@ -415,7 +419,7 @@
                 <TextView
                     android:layout_width="match_parent"
                     android:layout_height="wrap_content"
-                    android:text="Estimasi Cicilan per Bulan"
+                    android:text="Dana Diterima"
                     android:textColor="@color/kk_teal"
                     android:textSize="13sp" />
 
@@ -450,7 +454,7 @@
             android:layout_marginTop="18dp"
             android:background="@drawable/bg_kk_info"
             android:padding="14dp"
-            android:text="Mode simulasi. Estimasi belum termasuk denda keterlambatan. Tidak ada transaksi uang sungguhan."
+            android:text="Biaya admin 5% (Rp1.000 - Rp15.000) dipotong dari dana yang dicairkan. Pengembalian sesuai pokok pinjaman."
             android:textColor="@color/kk_teal"
             android:textSize="12sp"
             android:lineSpacingExtra="4dp" />
@@ -463,7 +467,7 @@
             android:layout_height="wrap_content"
             android:layout_marginTop="16dp"
             android:buttonTint="@color/kk_teal"
-            android:text="Saya telah membaca rincian simulasi pinjaman, bunga, dan tenor."
+            android:text="Saya telah membaca rincian pinjaman dan biaya admin."
             android:textColor="@color/kk_text_primary"
             android:textSize="12sp" />
 
@@ -476,7 +480,7 @@
             android:minHeight="56dp"
             android:layout_marginTop="14dp"
             android:backgroundTint="@color/kk_purple"
-            android:text="Ajukan Pinjaman Demo"
+            android:text="Ajukan Pinjaman"
             android:textAllCaps="false"
             android:textColor="@color/kk_white"
             android:textSize="15sp"
@@ -505,7 +509,7 @@
             android:layout_marginTop="18dp"
             android:layout_marginBottom="12dp"
             android:gravity="center"
-            android:text="KoperasiKita • Mode Simulasi"
+            android:text="KoperasiKita"
             android:textColor="@color/kk_text_secondary"
             android:textSize="11sp" />
 

@@ -10,18 +10,16 @@ import {
   Package
 } from "lucide-react";
 
+import { formatRibuan, rupiah } from "../utils/format";
+
 import { useKoperasi } from "../context/KoperasiContext";
 import { uploadFile } from "../api/client";
 
+import { konfirmasi } from "../components/Confirm";
 import "./DataAnggota.css";
 import "./Modules.css";
 
-const rupiah = (value) =>
-  new Intl.NumberFormat("id-ID", {
-    style: "currency",
-    currency: "IDR",
-    maximumFractionDigits: 0
-  }).format(Number(value || 0));
+
 
 const KATEGORI = ["Makanan", "Minuman", "Alat Tulis", "Jasa", "Lainnya"];
 
@@ -65,6 +63,7 @@ export default function Marketplace() {
   const [imageFile, setImageFile] = useState(null);
   const [saving, setSaving] = useState(false);
   const [error, setError] = useState("");
+  const [pageError, setPageError] = useState("");
 
   const verifiedMembers = members.filter((m) => m.status === "verified");
   const keyword = search.toLowerCase().trim();
@@ -194,14 +193,21 @@ export default function Marketplace() {
   };
 
   const remove = async (type, item) => {
-    const label = type === "lapak" ? item.nama : item.nama;
-    if (!window.confirm(`Hapus ${label}?`)) return;
+    const label = type === "lapak" ? "lapak" : "produk";
+    const setuju = await konfirmasi({
+      title: type === "lapak" ? "Hapus Lapak" : "Hapus Produk",
+      message: `Hapus ${label} ${item.nama}? Tindakan ini tidak dapat dibatalkan.`,
+      confirmLabel: "Ya, hapus",
+      danger: true
+    });
+
+    if (!setuju) return;
 
     try {
       if (type === "lapak") await deleteLapak(item.id);
       else await deleteProduct(item.id);
     } catch (err) {
-      alert(err?.message || "Gagal menghapus data.");
+      setPageError(err?.message || "Gagal menghapus data.");
     }
   };
 
@@ -217,6 +223,7 @@ export default function Marketplace() {
 
   return (
     <div className="anggota-page">
+      {pageError && <p className="module-error">{pageError}</p>}
       <div className="dashboard-heading">
         <h1>Marketplace Lapak Kampus</h1>
         <p>
@@ -562,12 +569,17 @@ export default function Marketplace() {
               <label>Harga (Rp)</label>
               <input
                 name="harga"
-                type="number"
-                min="1000"
-                step="500"
+                type="text"
                 inputMode="numeric"
-                value={produkForm.harga}
-                onChange={changeProduk}
+                maxLength={13}
+                placeholder="Contoh: 15000"
+                value={formatRibuan(produkForm.harga)}
+                onChange={(e) =>
+                  setProdukForm((prev) => ({
+                    ...prev,
+                    harga: e.target.value.replace(/\D/g, "")
+                  }))
+                }
                 required
               />
 

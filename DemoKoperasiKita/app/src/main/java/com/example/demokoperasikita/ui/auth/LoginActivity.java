@@ -25,8 +25,7 @@ import android.widget.Toast;
 import androidx.appcompat.app.AlertDialog;
 import androidx.appcompat.app.AppCompatActivity;
 
-import com.example.demokoperasikita.MainActivity;
-import com.example.demokoperasikita.R;
+import com.example.demokoperasikita.MainActivity;import com.example.demokoperasikita.R;
 import com.example.demokoperasikita.repository.KoperasiDemoRepository;
 import com.example.demokoperasikita.utils.WindowInsetsHelper;
 
@@ -40,9 +39,8 @@ public class LoginActivity extends AppCompatActivity {
 
     private static final String PREF_NAME = "KoperasiLogin";
     private static final String KEY_EMAIL = "saved_email";
+    private static final String KEY_PASSWORD = "saved_password";
     private static final String KEY_REMEMBER = "remember_me";
-
-    private static final String DEMO_OTP = "123456";
 
     // =========================================
     // ON CREATE
@@ -94,6 +92,7 @@ public class LoginActivity extends AppCompatActivity {
 
                         preferences.edit()
                                 .remove(KEY_EMAIL)
+                                .remove(KEY_PASSWORD)
                                 .remove(KEY_REMEMBER)
                                 .apply();
                     }
@@ -150,18 +149,24 @@ public class LoginActivity extends AppCompatActivity {
     }
 
     private void saveRememberedEmail(String email) {
+        saveRememberedEmail(email, "");
+    }
+
+    private void saveRememberedEmail(String email, String currentPassword) {
 
         if (cbRememberMe.isChecked()) {
 
             preferences.edit()
                     .putBoolean(KEY_REMEMBER, true)
                     .putString(KEY_EMAIL, email)
+                    .putString(KEY_PASSWORD, currentPassword)
                     .apply();
 
         } else {
 
             preferences.edit()
                     .remove(KEY_EMAIL)
+                                .remove(KEY_PASSWORD)
                     .remove(KEY_REMEMBER)
                     .apply();
         }
@@ -200,9 +205,46 @@ public class LoginActivity extends AppCompatActivity {
             return;
         }
 
-        if (repository.login(email, pass)) {
+        final String emailFinal = email;
 
-            saveRememberedEmail(email);
+        View loginButton = findViewById(R.id.btnLogin);
+        loginButton.setEnabled(false);
+
+        repository.login(email, pass, (error, info) -> {
+
+            loginButton.setEnabled(true);
+
+            if (error != null) {
+
+                if ("PAJAK_BULANAN".equals(error)) {
+                    openTaxPaywall();
+                    return;
+                }
+
+                // Akun pengurus memakai halaman login yang sama.
+                repository.loginAdmin(emailFinal, pass, (adminError, adminInfo) -> {
+
+                    if (adminError == null) {
+                        saveRememberedEmail(emailFinal, pass);
+                        startActivity(new Intent(
+                                LoginActivity.this,
+                                com.example.demokoperasikita.AdminActivity.class
+                        ));
+                        finish();
+                        return;
+                    }
+
+                    Toast.makeText(
+                            LoginActivity.this,
+                            error,
+                            Toast.LENGTH_LONG
+                    ).show();
+                });
+
+                return;
+            }
+
+            saveRememberedEmail(emailFinal, pass);
 
             Toast.makeText(
                     this,
@@ -211,15 +253,7 @@ public class LoginActivity extends AppCompatActivity {
             ).show();
 
             openMainActivity();
-
-        } else {
-
-            Toast.makeText(
-                    this,
-                    "Email atau kata sandi salah.",
-                    Toast.LENGTH_SHORT
-            ).show();
-        }
+        });
     }
 
     // =========================================
@@ -231,6 +265,17 @@ public class LoginActivity extends AppCompatActivity {
         Intent intent = new Intent(
                 LoginActivity.this,
                 MainActivity.class
+        );
+
+        startActivity(intent);
+        finish();
+    }
+
+    private void openTaxPaywall() {
+
+        Intent intent = new Intent(
+                LoginActivity.this,
+                com.example.demokoperasikita.ui.tax.TaxPaywallActivity.class
         );
 
         startActivity(intent);
@@ -344,15 +389,29 @@ public class LoginActivity extends AppCompatActivity {
                         return;
                     }
 
-                    dialog.dismiss();
+                    repository.requestPasswordReset(email, (error, info) -> {
 
-                    Toast.makeText(
-                            this,
-                            "Simulasi OTP siap. Tidak ada email yang dikirim.",
-                            Toast.LENGTH_SHORT
-                    ).show();
+                        if (error != null) {
 
-                    showOtpDialog(email);
+                            Toast.makeText(
+                                    this,
+                                    error,
+                                    Toast.LENGTH_LONG
+                            ).show();
+
+                            return;
+                        }
+
+                        dialog.dismiss();
+
+                        Toast.makeText(
+                                this,
+                                info,
+                                Toast.LENGTH_LONG
+                        ).show();
+
+                        showOtpDialog(email);
+                    });
                 });
 
         dialog.show();
@@ -421,11 +480,14 @@ public class LoginActivity extends AppCompatActivity {
 
                     otpFields[0].requestFocus();
 
-                    Toast.makeText(
-                            this,
-                            "Kode simulasi: 123456",
-                            Toast.LENGTH_SHORT
-                    ).show();
+                    repository.requestPasswordReset(email, (error, info) -> {
+
+                        Toast.makeText(
+                                this,
+                                error != null ? error : info,
+                                Toast.LENGTH_LONG
+                        ).show();
+                    });
                 });
 
         // VERIFIKASI OTP
@@ -456,26 +518,9 @@ public class LoginActivity extends AppCompatActivity {
 
                     String otp = otpBuilder.toString();
 
-                    if (!DEMO_OTP.equals(otp)) {
-
-                        Toast.makeText(
-                                this,
-                                "Kode OTP simulasi salah.",
-                                Toast.LENGTH_SHORT
-                        ).show();
-
-                        return;
-                    }
-
                     dialog.dismiss();
 
-                    Toast.makeText(
-                            this,
-                            "Verifikasi simulasi berhasil!",
-                            Toast.LENGTH_SHORT
-                    ).show();
-
-                    showResetPasswordDialog(email);
+                    showResetPasswordDialog(email, otp);
                 });
 
         dialog.show();
@@ -560,7 +605,7 @@ public class LoginActivity extends AppCompatActivity {
     // STEP 3 : KATA SANDI BARU
     // =========================================
 
-    private void showResetPasswordDialog(String email) {
+    private void showResetPasswordDialog(String email, String otp) {
 
         View dialogView = LayoutInflater.from(this)
                 .inflate(
@@ -594,10 +639,10 @@ public class LoginActivity extends AppCompatActivity {
                     String confirmPassword =
                             etConfirmPassword.getText().toString();
 
-                    if (newPassword.trim().length() < 6) {
+                    if (newPassword.trim().length() < 8) {
 
                         etNewPassword.setError(
-                                "Kata sandi minimal 6 karakter"
+                                "Kata sandi minimal 8 karakter"
                         );
 
                         etNewPassword.requestFocus();
@@ -624,15 +669,28 @@ public class LoginActivity extends AppCompatActivity {
                         return;
                     }
 
-                    // TIDAK MENGUBAH PASSWORD REPOSITORY
-                    // TIDAK MENYIMPAN PASSWORD KE DATABASE
+                    repository.confirmPasswordReset(
+                            email,
+                            otp,
+                            newPassword,
+                            (error, info) -> {
 
-                    etNewPassword.setText("");
-                    etConfirmPassword.setText("");
+                                if (error != null) {
 
-                    dialog.dismiss();
+                                    Toast.makeText(
+                                            this,
+                                            error,
+                                            Toast.LENGTH_LONG
+                                    ).show();
 
-                    showResetSuccessDialog(email);
+                                    return;
+                                }
+
+                                dialog.dismiss();
+
+                                showResetSuccessDialog(email);
+                            }
+                    );
                 });
 
         dialog.show();
@@ -647,11 +705,10 @@ public class LoginActivity extends AppCompatActivity {
     private void showResetSuccessDialog(String email) {
 
         new AlertDialog.Builder(this)
-                .setTitle("Simulasi Berhasil")
+                .setTitle("Kata Sandi Diperbarui")
                 .setMessage(
-                        "Alur pemulihan kata sandi telah selesai.\n\n"
-                                + "Ini masih versi simulasi. "
-                                + "Kata sandi akun belum diubah."
+                        "Kata sandi akun Anda berhasil diubah.\n\n"
+                                + "Silakan masuk kembali menggunakan kata sandi baru."
                 )
                 .setCancelable(false)
                 .setPositiveButton(
@@ -679,20 +736,17 @@ public class LoginActivity extends AppCompatActivity {
                 .setView(dialogView)
                 .create();
 
-        EditText etRegNama =
-                dialogView.findViewById(R.id.etRegNama);
+        EditText etRegNim =
+                dialogView.findViewById(R.id.etRegNim);
 
         EditText etRegEmail =
                 dialogView.findViewById(R.id.etRegEmail);
 
+        EditText etRegTelepon =
+                dialogView.findViewById(R.id.etRegTelepon);
+
         EditText etRegPassword =
                 dialogView.findViewById(R.id.etRegPassword);
-
-        RadioGroup rgKategori =
-                dialogView.findViewById(R.id.rgKategori);
-
-        TextView tvKategoriInfo =
-                dialogView.findViewById(R.id.tvKategoriInfo);
 
         CheckBox cbTerms =
                 dialogView.findViewById(R.id.cbTerms);
@@ -707,51 +761,37 @@ public class LoginActivity extends AppCompatActivity {
         dialogView.findViewById(R.id.tvBackToLogin)
                 .setOnClickListener(v -> dialog.dismiss());
 
-        // KATEGORI DEFAULT
-
-        rgKategori.check(R.id.rbMahasiswa);
-
-        updateKategoriInfo(
-                R.id.rbMahasiswa,
-                tvKategoriInfo
-        );
-
-        rgKategori.setOnCheckedChangeListener(
-                (group, checkedId) ->
-                        updateKategoriInfo(
-                                checkedId,
-                                tvKategoriInfo
-                        )
-        );
-
         // TOMBOL DAFTAR
 
         dialogView.findViewById(R.id.btnSubmitReg)
                 .setOnClickListener(v -> {
 
-                    String nama = etRegNama.getText()
+                    String nim = etRegNim.getText()
                             .toString().trim();
 
                     String email = etRegEmail.getText()
                             .toString().trim();
 
+                    String telepon = etRegTelepon.getText()
+                            .toString().trim();
+
                     String pass = etRegPassword.getText()
                             .toString().trim();
 
-                    if (nama.isEmpty()) {
+                    if (nim.isEmpty()) {
 
-                        etRegNama.setError(
-                                "Nama lengkap wajib diisi"
+                        etRegNim.setError(
+                                "NIM wajib diisi"
                         );
 
-                        etRegNama.requestFocus();
+                        etRegNim.requestFocus();
                         return;
                     }
 
                     if (email.isEmpty()) {
 
                         etRegEmail.setError(
-                                "Email wajib diisi"
+                                "Email kampus wajib diisi"
                         );
 
                         etRegEmail.requestFocus();
@@ -769,27 +809,23 @@ public class LoginActivity extends AppCompatActivity {
                         return;
                     }
 
-                    if (pass.length() < 6) {
+                    if (telepon.isEmpty()) {
 
-                        etRegPassword.setError(
-                                "Kata sandi minimal 6 karakter"
+                        etRegTelepon.setError(
+                                "Nomor WhatsApp wajib diisi"
                         );
 
-                        etRegPassword.requestFocus();
+                        etRegTelepon.requestFocus();
                         return;
                     }
 
-                    int checkedId =
-                            rgKategori.getCheckedRadioButtonId();
+                    if (pass.length() < 8) {
 
-                    if (checkedId == -1) {
+                        etRegPassword.setError(
+                                "Kata sandi minimal 8 karakter"
+                        );
 
-                        Toast.makeText(
-                                this,
-                                "Silakan pilih kategori anggota.",
-                                Toast.LENGTH_SHORT
-                        ).show();
-
+                        etRegPassword.requestFocus();
                         return;
                     }
 
@@ -818,90 +854,58 @@ public class LoginActivity extends AppCompatActivity {
                         return;
                     }
 
-                    String kategori = "mahasiswa";
+                    // PENDAFTARAN KE BACKEND
 
-                    if (checkedId == R.id.rbDosen) {
+                    View submitButton = dialogView.findViewById(R.id.btnSubmitReg);
+                    submitButton.setEnabled(false);
 
-                        kategori = "dosen";
-
-                    } else if (checkedId == R.id.rbUmum) {
-
-                        kategori = "umum";
-                    }
-
-                    // REGISTRASI REPOSITORY ASLI
-
-                    if (repository.register(
-                            nama,
+                    repository.registerStudent(
+                            nim,
                             email,
+                            telepon,
                             pass,
-                            kategori
-                    )) {
+                            (error, info) -> {
 
-                        Toast.makeText(
-                                this,
-                                "Registrasi berhasil! Selamat datang.",
-                                Toast.LENGTH_SHORT
-                        ).show();
+                                submitButton.setEnabled(true);
 
-                        dialog.dismiss();
+                                if (error != null) {
 
-                        openMainActivity();
+                                    Toast.makeText(
+                                            this,
+                                            error,
+                                            Toast.LENGTH_LONG
+                                    ).show();
 
-                    } else {
+                                    return;
+                                }
 
-                        etRegEmail.setError(
-                                "Email sudah terdaftar"
-                        );
+                                dialog.dismiss();
 
-                        etRegEmail.requestFocus();
+                                new AlertDialog.Builder(this)
+                                        .setTitle("Pendaftaran Terkirim")
+                                        .setMessage(
+                                                info
+                                                        + "\n\nAkun Anda akan aktif setelah "
+                                                        + "disetujui oleh tim Humas. "
+                                                        + "Silakan masuk kembali setelah itu."
+                                        )
+                                        .setPositiveButton(
+                                                "Mengerti",
+                                                (d, which) -> {
 
-                        Toast.makeText(
-                                this,
-                                "Gunakan alamat email lain.",
-                                Toast.LENGTH_SHORT
-                        ).show();
-                    }
+                                                    etEmail.setText(email);
+                                                    etPassword.setText("");
+                                                    etPassword.requestFocus();
+                                                }
+                                        )
+                                        .show();
+                            }
+                    );
                 });
 
         dialog.show();
 
         configureDialog(dialog);
-    }
-
-    // =========================================
-    // INFORMASI KATEGORI ANGGOTA
-    // =========================================
-
-    private void updateKategoriInfo(
-            int checkedId,
-            TextView tvKategoriInfo
-    ) {
-
-        if (checkedId == R.id.rbMahasiswa) {
-
-            tvKategoriInfo.setText(
-                    "Persyaratan Mahasiswa\n"
-                            + "KTP + KTM + Jaminan Rp25.000\n"
-                            + "Iuran wajib Rp11.000/bulan"
-            );
-
-        } else if (checkedId == R.id.rbDosen) {
-
-            tvKategoriInfo.setText(
-                    "Persyaratan Dosen\n"
-                            + "KTP + Jaminan Rp25.000\n"
-                            + "Bebas iuran wajib"
-            );
-
-        } else if (checkedId == R.id.rbUmum) {
-
-            tvKategoriInfo.setText(
-                    "Persyaratan Umum / Alumni\n"
-                            + "KTP + Jaminan Rp25.000\n"
-                            + "Bebas iuran wajib"
-            );
-        }
     }
 
     // =========================================
@@ -938,16 +942,14 @@ public class LoginActivity extends AppCompatActivity {
 
                 "BR-01, BR-02, BR-03",
 
-                "• Pendaftaran awal berstatus BELUM_VERIF. "
-                        + "Pembelian, Top-Up, dan Pinjaman "
-                        + "memerlukan Verifikasi KYC."
+                "Pendaftaran mahasiswa memakai NIM dan email kampus. "
+                        + "Pengurus memverifikasi data keanggotaan sebelum akun aktif."
 
-                        + "\n\n• Mahasiswa wajib mengunggah NIK, "
-                        + "Foto KTP, NIM, Foto KTM, dan Bukti "
-                        + "Transfer Jaminan awal Rp25.000."
+                        + "\n\nAkun yang sudah aktif dapat menggunakan "
+                        + "KoperasiPay, marketplace, dan layanan koperasi lainnya."
 
-                        + "\n\n• Dosen & Umum wajib NIK, "
-                        + "Foto KTP, dan Bukti Jaminan Rp25.000."
+                        + "\n\nData keanggotaan dikelola oleh pengurus koperasi "
+                        + "melalui panel admin."
         );
 
         // =====================================

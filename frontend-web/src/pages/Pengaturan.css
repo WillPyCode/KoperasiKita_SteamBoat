@@ -106,19 +106,19 @@
 }
 
 .settings-primary {
-  background: #9168b6;
-  border: 1px solid #9168b6;
+  background: #159b78;
+  border: 1px solid #159b78;
   color: white;
 }
 
 .settings-primary:hover {
-  background: #8054a9;
+  background: #159b78;
 }
 
 .settings-outline {
   background: transparent;
-  border: 1px solid #9168b6;
-  color: #8054a9;
+  border: 1px solid #159b78;
+  color: #159b78;
 }
 
 .settings-outline:hover {
@@ -337,7 +337,7 @@
 .settings-form input:focus,
 .settings-form select:focus,
 .settings-form textarea:focus {
-  border-color: #9168b6;
+  border-color: #159b78;
 }
 
 .settings-form input:disabled {
@@ -402,7 +402,7 @@
   background: #f0eaf8;
   border-radius: 9px;
   margin-top: 20px;
-  color: #8054a9;
+  color: #159b78;
   font-size: 12px;
   line-height: 1.6;
 }

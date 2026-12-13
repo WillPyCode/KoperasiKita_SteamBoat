@@ -72,14 +72,14 @@
             android:textColor="@color/kk_text_secondary"
             android:textSize="13sp" />
 
-        <!-- NAMA LENGKAP -->
+        <!-- NOMOR INDUK MAHASISWA -->
 
         <TextView
             android:layout_width="wrap_content"
             android:layout_height="wrap_content"
             android:layout_marginTop="22dp"
-            android:labelFor="@id/etRegNama"
-            android:text="Nama Lengkap"
+            android:labelFor="@id/etRegNim"
+            android:text="NIM"
             android:textColor="@color/kk_text_primary"
             android:textSize="13sp"
             android:textStyle="bold" />
@@ -92,16 +92,15 @@
             app:hintEnabled="false">
 
             <com.google.android.material.textfield.TextInputEditText
-                android:id="@+id/etRegNama"
+                android:id="@+id/etRegNim"
                 android:layout_width="match_parent"
                 android:layout_height="50dp"
                 android:background="@drawable/bg_kk_input"
                 android:backgroundTint="@null"
                 android:paddingStart="14dp"
                 android:paddingEnd="14dp"
-                android:hint="Nama lengkap sesuai KTP"
-                android:inputType="textPersonName|textCapWords"
-                android:autofillHints="name"
+                android:hint="Contoh: 2532001"
+                android:inputType="number"
                 android:textColor="@color/kk_text_primary"
                 android:textColorHint="@color/kk_placeholder"
                 android:textSize="13sp"
@@ -117,7 +116,7 @@
             android:layout_height="wrap_content"
             android:layout_marginTop="16dp"
             android:labelFor="@id/etRegEmail"
-            android:text="Alamat Email"
+            android:text="Email Kampus"
             android:textColor="@color/kk_text_primary"
             android:textSize="13sp"
             android:textStyle="bold" />
@@ -140,6 +139,44 @@
                 android:hint="Masukkan alamat email"
                 android:inputType="textEmailAddress"
                 android:autofillHints="emailAddress"
+                android:textColor="@color/kk_text_primary"
+                android:textColorHint="@color/kk_placeholder"
+                android:textSize="13sp"
+                android:singleLine="true"
+                android:imeOptions="actionNext" />
+
+        </com.google.android.material.textfield.TextInputLayout>
+
+        <!-- NOMOR WHATSAPP -->
+
+        <TextView
+            android:layout_width="wrap_content"
+            android:layout_height="wrap_content"
+            android:layout_marginTop="16dp"
+            android:labelFor="@id/etRegTelepon"
+            android:text="Nomor WhatsApp"
+            android:textColor="@color/kk_text_primary"
+            android:textSize="13sp"
+            android:textStyle="bold" />
+
+        <com.google.android.material.textfield.TextInputLayout
+            android:layout_width="match_parent"
+            android:layout_height="wrap_content"
+            android:layout_marginTop="8dp"
+            app:boxBackgroundMode="none"
+            app:hintEnabled="false">
+
+            <com.google.android.material.textfield.TextInputEditText
+                android:id="@+id/etRegTelepon"
+                android:layout_width="match_parent"
+                android:layout_height="50dp"
+                android:background="@drawable/bg_kk_input"
+                android:backgroundTint="@null"
+                android:paddingStart="14dp"
+                android:paddingEnd="14dp"
+                android:hint="Contoh: 081234567890"
+                android:inputType="phone"
+                android:autofillHints="phone"
                 android:textColor="@color/kk_text_primary"
                 android:textColorHint="@color/kk_placeholder"
                 android:textSize="13sp"
@@ -177,7 +214,7 @@
                 android:background="@null"
                 android:paddingStart="14dp"
                 android:paddingEnd="14dp"
-                android:hint="Minimal 6 karakter"
+                android:hint="Minimal 8 karakter"
                 android:inputType="textPassword"
                 android:autofillHints="newPassword"
                 android:textColor="@color/kk_text_primary"
@@ -188,84 +225,16 @@
 
         </com.google.android.material.textfield.TextInputLayout>
 
-        <!-- KATEGORI ANGGOTA -->
-
-        <TextView
-            android:layout_width="wrap_content"
-            android:layout_height="wrap_content"
-            android:layout_marginTop="20dp"
-            android:text="Kategori Anggota"
-            android:textColor="@color/kk_text_primary"
-            android:textSize="13sp"
-            android:textStyle="bold" />
-
-        <RadioGroup
-            android:id="@+id/rgKategori"
-            android:layout_width="match_parent"
-            android:layout_height="wrap_content"
-            android:layout_marginTop="10dp"
-            android:checkedButton="@id/rbMahasiswa"
-            android:orientation="horizontal">
-
-            <RadioButton
-                android:id="@+id/rbMahasiswa"
-                android:layout_width="0dp"
-                android:layout_height="48dp"
-                android:layout_weight="1"
-                android:layout_marginEnd="6dp"
-                android:background="@drawable/bg_kk_category"
-                android:backgroundTint="@null"
-                android:button="@null"
-                android:gravity="center"
-                android:padding="4dp"
-                android:text="Mahasiswa"
-                android:textColor="@color/kk_teal"
-                android:textSize="12sp"
-                android:textStyle="bold" />
-
-            <RadioButton
-                android:id="@+id/rbDosen"
-                android:layout_width="0dp"
-                android:layout_height="48dp"
-                android:layout_weight="1"
-                android:layout_marginEnd="6dp"
-                android:background="@drawable/bg_kk_category"
-                android:backgroundTint="@null"
-                android:button="@null"
-                android:gravity="center"
-                android:padding="4dp"
-                android:text="Dosen"
-                android:textColor="@color/kk_teal"
-                android:textSize="12sp"
-                android:textStyle="bold" />
-
-            <RadioButton
-                android:id="@+id/rbUmum"
-                android:layout_width="0dp"
-                android:layout_height="48dp"
-                android:layout_weight="1"
-                android:background="@drawable/bg_kk_category"
-                android:backgroundTint="@null"
-                android:button="@null"
-                android:gravity="center"
-                android:padding="4dp"
-                android:text="Umum"
-                android:textColor="@color/kk_teal"
-                android:textSize="12sp"
-                android:textStyle="bold" />
-
-        </RadioGroup>
-
-        <!-- INFORMASI KATEGORI -->
+        <!-- INFORMASI PENDAFTARAN -->
 
         <TextView
             android:id="@+id/tvKategoriInfo"
             android:layout_width="match_parent"
             android:layout_height="wrap_content"
-            android:layout_marginTop="10dp"
+            android:layout_marginTop="18dp"
             android:background="@drawable/bg_kk_info"
             android:padding="12dp"
-            android:text="KTP + KTM + Jaminan Rp25.000\nIuran wajib Rp11.000/bulan"
+            android:text="Pendaftaran mahasiswa diverifikasi dari data kampus (NIM + email kampus). Setelah diajukan, akun menunggu persetujuan Humas sebelum dapat digunakan."
             android:textColor="@color/kk_teal"
             android:textSize="11sp"
             android:lineSpacingExtra="3dp" />

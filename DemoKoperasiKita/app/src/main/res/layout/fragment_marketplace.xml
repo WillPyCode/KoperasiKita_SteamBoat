@@ -4,46 +4,161 @@
     xmlns:tools="http://schemas.android.com/tools"
     android:layout_width="match_parent"
     android:layout_height="match_parent"
-    android:background="@color/bg_slate"
+    android:background="@color/kk_background"
     android:orientation="vertical"
     tools:context=".ui.marketplace.MarketplaceFragment">
 
-    <!-- Top Action Row -->
+    <!-- HEADER -->
+
     <LinearLayout
         android:layout_width="match_parent"
         android:layout_height="wrap_content"
         android:gravity="center_vertical"
         android:orientation="horizontal"
-        android:paddingHorizontal="16dp"
-        android:paddingTop="12dp"
-        android:paddingBottom="8dp">
+        android:paddingStart="18dp"
+        android:paddingTop="16dp"
+        android:paddingEnd="12dp"
+        android:paddingBottom="10dp">
 
-        <TextView
+        <LinearLayout
             android:layout_width="0dp"
             android:layout_height="wrap_content"
             android:layout_weight="1"
-            android:text="Katalog Marketplace Kampus"
-            android:textColor="@color/primary"
-            android:textSize="18sp"
-            android:textStyle="bold" />
+            android:orientation="vertical">
+
+            <TextView
+                android:layout_width="wrap_content"
+                android:layout_height="wrap_content"
+                android:letterSpacing="0.12"
+                android:text="KATALOG KAMPUS"
+                android:textColor="@color/kk_teal"
+                android:textSize="10sp"
+                android:textStyle="bold" />
+
+            <TextView
+                android:layout_width="wrap_content"
+                android:layout_height="wrap_content"
+                android:layout_marginTop="2dp"
+                android:text="Belanja dari lapak mahasiswa"
+                android:textColor="@color/kk_text_secondary"
+                android:textSize="12sp" />
+        </LinearLayout>
 
         <com.google.android.material.button.MaterialButton
             android:id="@+id/btnMyOrders"
             style="@style/Widget.Material3.Button.TonalButton"
             android:layout_width="wrap_content"
-            android:layout_height="wrap_content"
-            android:text="📦 Pesanan Saya"
-            android:textSize="11sp"
-            app:cornerRadius="8dp" />
+            android:layout_height="46dp"
+            android:layout_marginEnd="6dp"
+            android:insetTop="0dp"
+            android:insetBottom="0dp"
+            android:paddingStart="14dp"
+            android:paddingEnd="14dp"
+            android:text="Pesanan"
+            android:textAllCaps="false"
+            android:textColor="@color/kk_teal_dark"
+            android:textSize="12sp"
+            app:backgroundTint="@color/kk_mint_light"
+            app:cornerRadius="14dp"
+            app:icon="@drawable/ic_kk_orders"
+            app:iconGravity="textStart"
+            app:iconPadding="6dp"
+            app:iconSize="16dp"
+            app:iconTint="@color/kk_teal_dark" />
+
+        <FrameLayout
+            android:layout_width="wrap_content"
+            android:layout_height="wrap_content">
+
+            <com.google.android.material.button.MaterialButton
+                android:id="@+id/btnOpenCart"
+                style="@style/Widget.Material3.Button.TonalButton"
+                android:layout_width="46dp"
+                android:layout_height="46dp"
+                android:insetTop="0dp"
+                android:insetBottom="0dp"
+                android:contentDescription="Buka keranjang"
+                app:backgroundTint="@color/kk_mint_light"
+                app:cornerRadius="14dp"
+                app:icon="@drawable/ic_cart"
+                app:iconGravity="textStart"
+                app:iconPadding="0dp"
+                app:iconSize="22dp"
+                app:iconTint="@color/kk_teal_dark" />
+
+            <TextView
+                android:id="@+id/tvCartBadge"
+                android:layout_width="wrap_content"
+                android:layout_height="18dp"
+                android:layout_gravity="top|end"
+                android:background="@drawable/bg_cart_badge"
+                android:gravity="center"
+                android:minWidth="18dp"
+                android:paddingHorizontal="5dp"
+                android:text="0"
+                android:textColor="@color/kk_white"
+                android:textSize="9sp"
+                android:textStyle="bold"
+                android:visibility="gone"
+                tools:visibility="visible" />
+        </FrameLayout>
+
     </LinearLayout>
 
-    <!-- Category Chips -->
+    <!-- PENCARIAN -->
+
+    <com.google.android.material.card.MaterialCardView
+        android:layout_width="match_parent"
+        android:layout_height="52dp"
+        android:layout_marginStart="18dp"
+        android:layout_marginEnd="18dp"
+        android:layout_marginBottom="10dp"
+        app:cardBackgroundColor="@color/kk_white"
+        app:cardCornerRadius="16dp"
+        app:cardElevation="0dp"
+        app:strokeColor="@color/kk_border"
+        app:strokeWidth="1dp">
+
+        <LinearLayout
+            android:layout_width="match_parent"
+            android:layout_height="match_parent"
+            android:gravity="center_vertical"
+            android:orientation="horizontal"
+            android:paddingStart="14dp"
+            android:paddingEnd="10dp">
+
+            <ImageView
+                android:layout_width="18dp"
+                android:layout_height="18dp"
+                android:contentDescription="Cari"
+                android:src="@drawable/ic_search"
+                app:tint="@color/kk_text_secondary" />
+
+            <EditText
+                android:id="@+id/etSearch"
+                android:layout_width="0dp"
+                android:layout_height="match_parent"
+                android:layout_weight="1"
+                android:layout_marginStart="8dp"
+                android:background="@android:color/transparent"
+                android:hint="Cari produk, lapak, atau penjual..."
+                android:imeOptions="actionSearch"
+                android:inputType="text"
+                android:maxLines="1"
+                android:textColor="@color/kk_text_primary"
+                android:textColorHint="@color/kk_placeholder"
+                android:textSize="13sp" />
+        </LinearLayout>
+    </com.google.android.material.card.MaterialCardView>
+
+    <!-- KATEGORI -->
+
     <HorizontalScrollView
         android:layout_width="match_parent"
         android:layout_height="wrap_content"
         android:clipToPadding="false"
-        android:paddingHorizontal="16dp"
-        android:paddingBottom="8dp"
+        android:paddingHorizontal="18dp"
+        android:paddingBottom="10dp"
         android:scrollbars="none">
 
         <com.google.android.material.chip.ChipGroup
@@ -66,28 +181,21 @@
                 style="@style/Widget.Material3.Chip.Filter"
                 android:layout_width="wrap_content"
                 android:layout_height="wrap_content"
-                android:text="Produk &amp; Kuliner" />
+                android:text="Kuliner" />
 
             <com.google.android.material.chip.Chip
                 android:id="@+id/chipJasa"
                 style="@style/Widget.Material3.Chip.Filter"
                 android:layout_width="wrap_content"
                 android:layout_height="wrap_content"
-                android:text="Jasa &amp; Skill" />
-
-            <com.google.android.material.chip.Chip
-                android:id="@+id/chipPreloved"
-                style="@style/Widget.Material3.Chip.Filter"
-                android:layout_width="wrap_content"
-                android:layout_height="wrap_content"
-                android:text="Barang Preloved" />
+                android:text="Jasa" />
 
             <com.google.android.material.chip.Chip
                 android:id="@+id/chipRental"
                 style="@style/Widget.Material3.Chip.Filter"
                 android:layout_width="wrap_content"
                 android:layout_height="wrap_content"
-                android:text="Sewa Alat (P2P)" />
+                android:text="Sewa" />
 
         </com.google.android.material.chip.ChipGroup>
     </HorizontalScrollView>
@@ -102,19 +210,58 @@
             android:layout_width="match_parent"
             android:layout_height="match_parent"
             android:clipToPadding="false"
-            android:padding="12dp" />
+            android:paddingStart="16dp"
+            android:paddingEnd="16dp"
+            android:paddingBottom="90dp" />
+
+        <LinearLayout
+            android:id="@+id/layoutEmptyMarket"
+            android:layout_width="match_parent"
+            android:layout_height="match_parent"
+            android:gravity="center"
+            android:orientation="vertical"
+            android:padding="32dp"
+            android:visibility="gone">
+
+            <ImageView
+                android:layout_width="56dp"
+                android:layout_height="56dp"
+                android:contentDescription="Kosong"
+                android:src="@drawable/ic_marketplace"
+                app:tint="@color/kk_placeholder" />
+
+            <TextView
+                android:layout_width="wrap_content"
+                android:layout_height="wrap_content"
+                android:layout_marginTop="12dp"
+                android:text="Produk tidak ditemukan"
+                android:textColor="@color/kk_text_primary"
+                android:textSize="15sp"
+                android:textStyle="bold" />
+
+            <TextView
+                android:id="@+id/tvEmptyMarketHint"
+                android:layout_width="wrap_content"
+                android:layout_height="wrap_content"
+                android:layout_marginTop="4dp"
+                android:gravity="center"
+                android:text="Coba kata kunci atau kategori lain."
+                android:textColor="@color/kk_text_secondary"
+                android:textSize="12sp" />
+        </LinearLayout>
 
         <com.google.android.material.floatingactionbutton.ExtendedFloatingActionButton
             android:id="@+id/fabAddItem"
             android:layout_width="wrap_content"
             android:layout_height="wrap_content"
             android:layout_gravity="bottom|end"
-            android:layout_margin="16dp"
-            android:backgroundTint="@color/primary"
+            android:layout_margin="18dp"
+            android:backgroundTint="@color/kk_teal"
             android:text="Buka Lapak"
-            android:textColor="@color/white"
+            android:textColor="@color/kk_white"
+            app:cornerRadius="16dp"
             app:icon="@drawable/ic_add"
-            app:iconTint="@color/white" />
+            app:iconTint="@color/kk_white" />
     </FrameLayout>
 
 </LinearLayout>

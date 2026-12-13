@@ -11,13 +11,6 @@
         android:title="Notifikasi"
         app:showAsAction="always" />
 
-    <!-- CONTROL DEMO -->
-
-    <item
-        android:id="@+id/action_admin_demo"
-        android:title="Control Demo"
-        app:showAsAction="never" />
-
     <!-- LOGOUT -->
 
     <item

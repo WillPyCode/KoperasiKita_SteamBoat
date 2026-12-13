@@ -11,6 +11,7 @@ public class MarketplaceItem {
     private boolean isFestivalItem; // PO Festival Kampus • Gratis Sewa Lapak
     private String rentalUnit; // "HARI", "JAM", or ""
     private String imageUri;
+    private String lapakId = "";
     private int stock;
     private float rating;
 
@@ -42,6 +43,11 @@ public class MarketplaceItem {
     public boolean isFestivalItem() { return isFestivalItem; }
     public String getRentalUnit() { return rentalUnit; }
     public String getImageUri() { return imageUri; }
+    public String getLapakId() { return lapakId; }
+    public void setLapakId(String lapakId) { this.lapakId = lapakId; }
     public int getStock() { return stock; }
+    public void setStock(int stock) { this.stock = stock; }
+    public void setSellerId(String sellerId) { this.sellerId = sellerId; }
     public float getRating() { return rating; }
+    public void setRating(float rating) { this.rating = rating; }
 }

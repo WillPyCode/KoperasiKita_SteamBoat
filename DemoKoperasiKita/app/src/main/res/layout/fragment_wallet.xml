@@ -105,10 +105,10 @@
 
                     </LinearLayout>
 
-                    <!-- TARIK SALDO -->
+                    <!-- SCAN QRIS -->
 
                     <LinearLayout
-                        android:id="@+id/btnWithdraw"
+                        android:id="@+id/btnScanQris"
                         android:layout_width="0dp"
                         android:layout_height="wrap_content"
                         android:layout_weight="1"
@@ -122,15 +122,15 @@
                         <ImageView
                             android:layout_width="28dp"
                             android:layout_height="28dp"
-                            android:src="@drawable/ic_kk_withdraw"
-                            android:importantForAccessibility="no"
+                            android:contentDescription="Scan QRIS"
+                            android:src="@drawable/ic_qr"
                             app:tint="@color/kk_white" />
 
                         <TextView
                             android:layout_width="wrap_content"
                             android:layout_height="wrap_content"
                             android:layout_marginTop="10dp"
-                            android:text="Tarik Saldo"
+                            android:text="Scan QRIS"
                             android:textColor="@color/kk_white"
                             android:textSize="12sp"
                             android:textStyle="bold" />
@@ -217,7 +217,7 @@
                         android:layout_height="wrap_content"
                         android:layout_weight="1"
                         android:layout_marginStart="12dp"
-                        android:text="Saldo Tertahan (Escrow)"
+                        android:text="Dana Ditahan"
                         android:textColor="@color/kk_text_primary"
                         android:textSize="12sp" />
 

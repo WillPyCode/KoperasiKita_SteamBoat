@@ -1,0 +1,45 @@
+<?xml version="1.0" encoding="utf-8"?>
+<LinearLayout xmlns:android="http://schemas.android.com/apk/res/android"
+    xmlns:app="http://schemas.android.com/apk/res-auto"
+    android:layout_width="match_parent"
+    android:layout_height="match_parent"
+    android:background="@color/kk_background"
+    android:orientation="vertical">
+
+    <com.google.android.material.appbar.MaterialToolbar
+        android:id="@+id/adminToolbar"
+        android:layout_width="match_parent"
+        android:layout_height="68dp"
+        android:background="@drawable/bg_kk_toolbar"
+        android:elevation="0dp"
+        android:theme="@style/ThemeOverlay.AppCompat.Dark.ActionBar"
+        app:logo="@drawable/ic_kk_toolbar_logo"
+        app:logoAdjustViewBounds="true"
+        app:logoScaleType="fitCenter"
+        app:title="KoperasiKita"
+        app:titleTextColor="@color/kk_white"
+        app:subtitle="Panel Pengurus"
+        app:subtitleTextColor="@color/kk_mint"
+        app:contentInsetStart="14dp"
+        app:titleMarginStart="12dp" />
+
+    <FrameLayout
+        android:id="@+id/adminContent"
+        android:layout_width="match_parent"
+        android:layout_height="0dp"
+        android:layout_weight="1" />
+
+    <com.google.android.material.bottomnavigation.BottomNavigationView
+        android:id="@+id/adminBottomNav"
+        android:layout_width="match_parent"
+        android:layout_height="wrap_content"
+        android:minHeight="72dp"
+        android:background="@color/kk_white"
+        android:elevation="0dp"
+        app:itemIconSize="24dp"
+        app:itemIconTint="@color/kk_bottom_nav_color"
+        app:itemTextColor="@color/kk_bottom_nav_color"
+        app:labelVisibilityMode="labeled"
+        app:menu="@menu/admin_nav_menu" />
+
+</LinearLayout>

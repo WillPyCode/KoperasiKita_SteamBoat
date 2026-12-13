@@ -72,7 +72,7 @@ export function KoperasiProvider({ children }) {
 
     if (now - lastErrorRef.current > 1200) {
       lastErrorRef.current = now;
-      alert(err?.message || "Gagal terhubung ke server. Silakan coba lagi.");
+      setError(err?.message || "Gagal terhubung ke server. Silakan coba lagi.");
     }
   }, []);
 

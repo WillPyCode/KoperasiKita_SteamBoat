@@ -446,69 +446,38 @@ public class LoansFragment extends Fragment {
 
     private void updateTierInformation(User user) {
 
-        boolean tier2 =
-                user.getPinjamanLunasTier1Count() >= 2
-                        && user.getSimpananWajib() >= 50000;
-
-        boolean tier3 =
-                user.getPinjamanLunasTier2Count() >= 3
-                        && user.getSimpananWajib() >= 100000;
-
         boolean verified = user.isVerified();
 
-        if (!verified) {
-
-            tvTierQualification.setText(
-                    "Menunggu aktivasi KYC"
-            );
-
-        } else if (tier3) {
-
-            tvTierQualification.setText(
-                    "Kualifikasi: Tier 3 Terbuka"
-            );
-
-        } else if (tier2) {
-
-            tvTierQualification.setText(
-                    "Kualifikasi: Tier 2 Terbuka"
-            );
-
-        } else {
-
-            tvTierQualification.setText(
-                    "Kualifikasi: Tier 1"
-            );
-        }
+        tvTierQualification.setText(
+                verified
+                        ? "Anggota terverifikasi"
+                        : "Menunggu aktivasi KYC"
+        );
 
         setTierStatus(
                 tvTier1Status,
                 verified,
-                verified ? "Tier Awal" : "Belum Aktif"
+                verified ? "Tersedia" : "Belum Aktif"
         );
 
         setTierStatus(
                 tvTier2Status,
-                verified && tier2,
-                verified && tier2 ? "Terbuka" : "Terkunci"
+                verified,
+                verified ? "5%" : "Belum Aktif"
         );
 
         setTierStatus(
                 tvTier3Status,
-                verified && tier3,
-                verified && tier3 ? "Terbuka" : "Terkunci"
+                verified,
+                verified ? "Pokok" : "Belum Aktif"
         );
 
         tvTier2Progress.setText(
-                "Pelunasan Tier 1: "
-                        + user.getPinjamanLunasTier1Count()
-                        + "/2"
+                "Minimal Rp1.000, maksimal Rp15.000."
         );
 
         tvTier3Progress.setText(
-                "Pelunasan Tier 2: "
-                        + user.getPinjamanLunasTier2Count()
-                        + "/3"
+                "Tanpa bunga bulanan."
         );
     }
 
@@ -665,116 +634,63 @@ public class LoansFragment extends Fragment {
     }
 
     // ==============================
-    // KONFIRMASI PEMBAYARAN DEMO
+    // KONFIRMASI PENGEMBALIAN DANA
     // ==============================
 
     private void showPaymentConfirmation(Loan loan) {
 
         if (paying || !isOwnedActiveLoan(loan)) return;
 
-        double installment = Math.min(
-                loan.getMonthlyInstallment(),
-                loan.getRemainingAmount()
-        );
-
-        double fine = loan.getAccumulatedFine();
-
-        double total = installment + fine;
+        double total = loan.getTotalRepayment() > 0
+                ? loan.getTotalRepayment()
+                : loan.getRemainingAmount();
 
         if (Double.isNaN(total)
                 || Double.isInfinite(total)
-                || installment < 0
-                || fine < 0
                 || total <= 0) {
 
-            showMessage("Nominal angsuran tidak valid.");
+            showMessage("Nominal pengembalian tidak valid.");
 
             return;
         }
 
-        new AlertDialog.Builder(requireContext())
-                .setTitle("Konfirmasi Angsuran Demo")
-                .setMessage(
+        User user = repository.getCurrentUser().getValue();
+        boolean saldoCukup = user != null && user.getSaldoAktif() >= total;
 
-                        "Angsuran: " + rupiah(installment)
-
-                                + "\nDenda: " + rupiah(fine)
-
-                                + "\nTotal: " + rupiah(total)
-
-                                + "\n\nHanya simulasi pembayaran "
-                                + "menggunakan saldo demo."
-                )
-                .setNegativeButton("Batal", null)
-                .setPositiveButton(
-                        "Bayar Demo",
-                        (dialog, which) -> payLoan(
-                                loan,
-                                installment,
-                                total
-                        )
-                )
-                .show();
+        com.example.demokoperasikita.utils.Konfirmasi.tampilkan(
+                requireContext(),
+                "Kembalikan Dana Darurat",
+                "Total pengembalian: " + rupiah(total)
+                        + "\nSaldo KoperasiPay: "
+                        + rupiah(user != null ? user.getSaldoAktif() : 0)
+                        + "\n\nDana akan langsung dipotong dari saldo KoperasiPay kamu."
+                        + (saldoCukup
+                        ? ""
+                        : "\n\nSaldo belum cukup. Lakukan top-up terlebih dahulu."),
+                "Ya, kembalikan",
+                false,
+                () -> repayLoan(loan)
+        );
     }
 
-    private void payLoan(
-            Loan loan,
-            double installment,
-            double total
-    ) {
+    private void repayLoan(Loan loan) {
 
         if (paying || !isOwnedActiveLoan(loan)) return;
 
-        User user =
-                repository.getCurrentUser().getValue();
-
-        double currentInstallment = Math.min(
-                loan.getMonthlyInstallment(),
-                loan.getRemainingAmount()
-        );
-
-        double currentTotal =
-                currentInstallment + loan.getAccumulatedFine();
-
-        if (Double.compare(currentInstallment, installment) != 0
-                || Double.compare(currentTotal, total) != 0) {
-
-            showMessage("Nominal berubah. Periksa kembali.");
-            return;
-        }
-
-        if (user.getSaldoAktif() < total) {
-
-            showMessage("Saldo demo tidak mencukupi.");
-            return;
-        }
-
         paying = true;
 
-        try {
-
-            boolean success =
-                    repository.payLoanInstallment(
-                            loan,
-                            installment
-                    );
-
-            Toast.makeText(
-                    requireContext(),
-                    success
-                            ? "Pembayaran demo berhasil."
-                            : "Pembayaran belum dapat diproses.",
-                    Toast.LENGTH_SHORT
-            ).show();
-
-        } catch (RuntimeException e) {
-
-            showMessage("Pembayaran demo gagal diproses.");
-
-        } finally {
-
+        repository.repayLoan(loan.getId(), (error, info) -> {
             paying = false;
-        }
+
+            if (!isAdded()) return;
+
+            if (error != null) {
+                showMessage(error);
+                return;
+            }
+
+            showMessage("Dana darurat berhasil dikembalikan. Terima kasih!");
+        });
     }
 
     // ==============================
@@ -785,32 +701,7 @@ public class LoansFragment extends Fragment {
 
         if (!isOwnedActiveLoan(loan)) return;
 
-        new AlertDialog.Builder(requireContext())
-                .setTitle("Simulasi Keterlambatan")
-                .setMessage(
-                        "Tambahkan keterlambatan 5 hari "
-                                + "pada data pinjaman demo?"
-                )
-                .setNegativeButton("Batal", null)
-                .setPositiveButton(
-                        "Simulasikan",
-                        (dialog, which) -> {
-
-                            if (!isOwnedActiveLoan(loan)) return;
-
-                            repository.simulateOverdueLoan(
-                                    loan.getId(),
-                                    5
-                            );
-
-                            Toast.makeText(
-                                    requireContext(),
-                                    "Simulasi keterlambatan diterapkan.",
-                                    Toast.LENGTH_SHORT
-                            ).show();
-                        }
-                )
-                .show();
+        showMessage("Simulasi keterlambatan tidak tersedia pada data produksi.");
     }
 
     // ==============================

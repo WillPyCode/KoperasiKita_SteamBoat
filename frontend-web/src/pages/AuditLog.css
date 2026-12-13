@@ -55,7 +55,7 @@
 }
 
 .audit-search:focus-within {
-  border-color: #9168b6;
+  border-color: #159b78;
 }
 
 .audit-filter,
@@ -97,19 +97,19 @@
 }
 
 .audit-primary {
-  background: #9168b6;
-  border: 1px solid #9168b6;
+  background: #159b78;
+  border: 1px solid #159b78;
   color: white;
 }
 
 .audit-primary:hover {
-  background: #8054a9;
+  background: #159b78;
 }
 
 .audit-outline {
   background: transparent;
-  border: 1px solid #9168b6;
-  color: #8054a9;
+  border: 1px solid #159b78;
+  color: #159b78;
 }
 
 .audit-outline:hover {
@@ -253,7 +253,7 @@
   align-items: center;
   border: none;
   background: transparent;
-  color: #9168b6;
+  color: #159b78;
   cursor: pointer;
 }
 

@@ -5,9 +5,7 @@ import {
   Settings,
   ShieldCheck,
   Pencil,
-  Plus,
-  Mail,
-  LockKeyhole,
+  Plus,  LockKeyhole,
   Save,
   X,
   Inbox,
@@ -20,6 +18,7 @@ import {
 import { useKoperasi } from "../context/KoperasiContext";
 import { changePassword } from "../utils/auth";
 
+import { konfirmasi } from "../components/Confirm";
 import "./Pengaturan.css";
 
 /* DATA AWAL ADMIN TAMBAHAN */
@@ -137,27 +136,28 @@ export default function Pengaturan() {
 
   /* HAPUS ADMIN (TIDAK UNTUK AKUN SENDIRI / KETUA) */
 
-  const removeAdmin = (item) => {
+  const removeAdmin = async (item) => {
     if (item.id === profile.id) {
-      alert("Anda tidak dapat menghapus akun yang sedang digunakan.");
+      setMessage("Anda tidak dapat menghapus akun yang sedang digunakan.");
       return;
     }
 
     if (item.role === "Ketua Koperasi") {
-      alert("Akun ketua koperasi tidak dapat dihapus.");
+      setMessage("Akun ketua koperasi tidak dapat dihapus.");
       return;
     }
 
-    if (!window.confirm(`Hapus admin ${item.nama}?`)) return;
+    const setuju = await konfirmasi({
+      title: "Hapus Admin",
+      message: `Hapus admin ${item.nama} (${item.email})?`,
+      confirmLabel: "Ya, hapus",
+      danger: true
+    });
+
+    if (!setuju) return;
 
     setAdmins((prev) => prev.filter((row) => row.id !== item.id));
     setMessage(`Admin ${item.nama} dihapus.`);
-    tambahLog({
-      modul: "Pengaturan",
-      aktivitas: "Hapus Admin",
-      keterangan: `Menghapus admin ${item.nama} (${item.email}).`,
-      status: "Berhasil"
-    });
   };
 
   /* PERUBAHAN INPUT */
@@ -179,7 +179,7 @@ export default function Pengaturan() {
     e.preventDefault();
 
     if (!form.nama.trim() || !form.email.trim()) {
-      alert("Nama dan email wajib diisi.");
+      setMessage("Nama dan email wajib diisi.");
       return;
     }
 
@@ -193,7 +193,7 @@ export default function Pengaturan() {
     );
 
     if (duplicate) {
-      alert("Email sudah digunakan.");
+      setMessage("Email sudah digunakan.");
       return;
     }
 
@@ -235,28 +235,6 @@ export default function Pengaturan() {
       melalui KoperasiContext.
     */
 
-    /* AUDIT LOG EDIT PROFIL */
-
-    tambahLog({
-      modul: "Pengaturan",
-
-      aktivitas: "Edit Profil Admin",
-
-      keterangan:
-        `Memperbarui profil admin. ` +
-        `Informasi yang diperbarui: ` +
-        `${perubahan.join(", ")}. ` +
-        (
-          profile.nama !== data.nama
-            ? `Nama sebelumnya: ${profile.nama}. ` +
-              `Nama terbaru: ${data.nama}. `
-            : ""
-        ) +
-        `Admin ID: ${profile.id || "-"}.`,
-
-      status: "Berhasil"
-    });
-
     setMessage("Profil berhasil diperbarui.");
 
     closeModal();
@@ -264,11 +242,11 @@ export default function Pengaturan() {
 
   /* SIMPAN ADMIN DAN AUDIT LOG */
 
-  const saveAdmin = (e) => {
+  const saveAdmin = async (e) => {
     e.preventDefault();
 
     if (!form.nama.trim() || !form.email.trim()) {
-      alert("Lengkapi nama dan email admin.");
+      setMessage("Lengkapi nama dan email admin.");
       return;
     }
 
@@ -282,19 +260,19 @@ export default function Pengaturan() {
     );
 
     if (duplicate) {
-      alert("Email admin sudah digunakan.");
+      setMessage("Email admin sudah digunakan.");
       return;
     }
 
     const password = String(form.password || "");
 
     if (!selected && password.length < 8) {
-      alert("Kata sandi admin minimal 8 karakter.");
+      setMessage("Kata sandi admin minimal 8 karakter.");
       return;
     }
 
     if (password && password.length < 8) {
-      alert("Kata sandi baru minimal 8 karakter.");
+      setMessage("Kata sandi baru minimal 8 karakter.");
       return;
     }
 
@@ -305,14 +283,14 @@ export default function Pengaturan() {
       : null;
 
     if (selected && !current) {
-      alert("Data admin tidak ditemukan.");
+      setMessage("Data admin tidak ditemukan.");
       return;
     }
 
     /* LINDUNGI ADMIN YANG SEDANG LOGIN */
 
     if (current?.id === profile.id) {
-      alert("Gunakan menu Profil Admin untuk akun Anda.");
+      setMessage("Gunakan menu Profil Admin untuk akun Anda.");
       return;
     }
 
@@ -329,7 +307,7 @@ export default function Pengaturan() {
       !validRoles.includes(form.role) ||
       !["Aktif", "Nonaktif"].includes(form.status)
     ) {
-      alert("Peran atau status admin tidak valid.");
+      setMessage("Peran atau status admin tidak valid.");
       return;
     }
 
@@ -355,6 +333,16 @@ export default function Pengaturan() {
       return;
     }
 
+    const setuju = await konfirmasi({
+      title: current ? "Ubah Data Admin" : "Tambah Admin",
+      message: current
+        ? `Simpan perubahan admin ${data.nama}? Peran dan status akun akan berubah.`
+        : `Tambahkan admin baru ${data.nama}?`,
+      confirmLabel: current ? "Ya, simpan" : "Ya, tambah"
+    });
+
+    if (!setuju) return;
+
     /* SIMPAN DATA ADMIN KE CONTEXT */
 
     setAdmins((prev) =>
@@ -366,68 +354,6 @@ export default function Pengaturan() {
           )
         : [...prev, data]
     );
-
-    /* AUDIT LOG TAMBAH ATAU EDIT ADMIN */
-
-    tambahLog({
-      modul: "Pengaturan",
-
-      aktivitas: current
-        ? "Edit Admin"
-        : "Tambah Admin",
-
-      keterangan: current
-        ? `Memperbarui data admin ${current.nama}. ` +
-          `Nama terbaru: ${data.nama}. ` +
-          `Peran: ${data.role}. ` +
-          `Status: ${data.status}. ` +
-          `Admin ID: ${data.id}.`
-
-        : `Menambahkan admin ${data.nama}. ` +
-          `Peran: ${data.role}. ` +
-          `Status: ${data.status}. ` +
-          `Admin ID: ${data.id}.`,
-
-      status: "Berhasil"
-    });
-
-    /* AUDIT LOG PERUBAHAN PERAN */
-
-    if (current && current.role !== data.role) {
-
-      tambahLog({
-        modul: "Pengaturan",
-
-        aktivitas: "Perubahan Peran Admin",
-
-        keterangan:
-          `Peran admin ${data.nama} berubah ` +
-          `dari ${current.role} menjadi ${data.role}. ` +
-          `Admin ID: ${data.id}.`,
-
-        status: "Berhasil"
-      });
-
-    }
-
-    /* AUDIT LOG PERUBAHAN STATUS */
-
-    if (current && current.status !== data.status) {
-
-      tambahLog({
-        modul: "Pengaturan",
-
-        aktivitas: "Perubahan Status Admin",
-
-        keterangan:
-          `Status admin ${data.nama} berubah ` +
-          `dari ${current.status} menjadi ${data.status}. ` +
-          `Admin ID: ${data.id}.`,
-
-        status: "Berhasil"
-      });
-
-    }
 
     setMessage("Data admin berhasil disimpan.");
 
@@ -461,11 +387,11 @@ export default function Pengaturan() {
 
   /* SIMPAN SISTEM DAN AUDIT LOG */
 
-  const saveSystem = (e) => {
+  const saveSystem = async (e) => {
     e.preventDefault();
 
     if (!systemDraft.namaKoperasi.trim()) {
-      alert("Nama koperasi wajib diisi.");
+      setMessage("Nama koperasi wajib diisi.");
       return;
     }
 
@@ -507,26 +433,21 @@ export default function Pengaturan() {
       return;
     }
 
+    const setuju = await konfirmasi({
+      title: "Simpan Pengaturan Sistem",
+      message: `Ubah pengaturan koperasi: ${perubahan
+        .map((key) => labels[key])
+        .join(", ")}? Perubahan berlaku untuk semua pengguna.`,
+      confirmLabel: "Ya, simpan"
+    });
+
+    if (!setuju) return;
+
     /* SIMPAN PENGATURAN KE CONTEXT */
 
     setSystem(data);
 
     setSystemDraft({ ...data });
-
-    /* AUDIT LOG PENGATURAN SISTEM */
-
-    tambahLog({
-      modul: "Pengaturan",
-
-      aktivitas: "Simpan Pengaturan Sistem",
-
-      keterangan:
-        `Memperbarui pengaturan sistem koperasi. ` +
-        `Informasi yang diperbarui: ` +
-        `${perubahan.map((key) => labels[key]).join(", ")}.`,
-
-      status: "Berhasil"
-    });
 
     setMessage(
       "Pengaturan sistem berhasil disimpan."
@@ -573,6 +494,14 @@ export default function Pengaturan() {
       setPasswordError("Konfirmasi kata sandi tidak sesuai.");
       return;
     }
+
+    const setuju = await konfirmasi({
+      title: "Ubah Kata Sandi",
+      message: "Kata sandi lama tidak akan berlaku lagi setelah diubah. Lanjutkan?",
+      confirmLabel: "Ya, ubah"
+    });
+
+    if (!setuju) return;
 
     setPasswordSubmitting(true);
 
@@ -1084,50 +1013,6 @@ export default function Pengaturan() {
                 >
                   Ubah
                 </button>
-
-              </div>
-
-              <div className="settings-security-item">
-
-                <div className="settings-security-icon">
-                  <Mail size={25} />
-                </div>
-
-                <div className="settings-security-info">
-
-                  <h3>Verifikasi Email</h3>
-
-                  <p>
-                    Verifikasi email akun admin.
-                  </p>
-
-                </div>
-
-                <span className="settings-status pending">
-                  Belum tersedia
-                </span>
-
-              </div>
-
-              <div className="settings-security-item">
-
-                <div className="settings-security-icon">
-                  <ShieldCheck size={25} />
-                </div>
-
-                <div className="settings-security-info">
-
-                  <h3>Autentikasi Dua Faktor</h3>
-
-                  <p>
-                    Tambahkan lapisan keamanan akun.
-                  </p>
-
-                </div>
-
-                <span className="settings-status pending">
-                  Belum tersedia
-                </span>
 
               </div>
 

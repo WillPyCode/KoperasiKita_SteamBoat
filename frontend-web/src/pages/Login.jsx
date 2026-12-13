@@ -15,7 +15,6 @@ import {
 
 import { useNavigate } from "react-router-dom";
 
-import RegisterModal from "../components/RegisterModal";
 
 import { apiRequest } from "../api/client";
 import { loginAdmin } from "../utils/auth";
@@ -54,7 +53,6 @@ export default function Login() {
      STATE REGISTRASI
   ========================= */
 
-  const [showRegister, setShowRegister] = useState(false);
 
   /* =========================
      STATE LUPA KATA SANDI
@@ -90,6 +88,8 @@ export default function Login() {
 
     if (isSubmitting) return;
 
+    setError("");
+    setMessage("");
     setIsSubmitting(true);
 
     try {
@@ -112,7 +112,7 @@ export default function Login() {
 
       } else {
 
-        alert(result.message);
+        setMessage(result.message);
 
       }
 
@@ -120,7 +120,7 @@ export default function Login() {
 
       console.error("Gagal login:", error);
 
-      alert("Terjadi kesalahan saat login. Coba lagi.");
+      setError("Terjadi kesalahan saat login. Coba lagi.");
 
     } finally {
 
@@ -134,20 +134,9 @@ export default function Login() {
      BUKA REGISTRASI
   ========================= */
 
-  const openRegister = () => {
-
-    setShowForgot(false);
-    setShowRegister(true);
-
-  };
 
   /* TUTUP REGISTRASI */
 
-  const closeRegister = () => {
-
-    setShowRegister(false);
-
-  };
 
   /* =========================
      BUKA LUPA KATA SANDI
@@ -155,7 +144,6 @@ export default function Login() {
 
   const openForgot = () => {
 
-    setShowRegister(false);
     setForgotStep(1);
     setResetEmail(email);
     setResetMode("email");
@@ -386,7 +374,7 @@ export default function Login() {
 
       <div
         className="login-container"
-        inert={showForgot || showRegister ? true : undefined}
+        inert={showForgot ? true : undefined}
       >
 
         {/* =========================
@@ -397,53 +385,11 @@ export default function Login() {
 
           <div className="brand-content">
 
-            <svg
+            <img
               className="brand-logo"
-              viewBox="0 0 100 115"
-            >
-
-              <defs>
-
-                <linearGradient
-                  id="shieldGradient"
-                  x1="0"
-                  y1="0"
-                  x2="1"
-                  y2="1"
-                >
-
-                  <stop
-                    offset="0%"
-                    stopColor="#00D5B8"
-                  />
-
-                  <stop
-                    offset="100%"
-                    stopColor="#007F78"
-                  />
-
-                </linearGradient>
-
-              </defs>
-
-              <path
-                d="M50 5 Q70 17 94 20 L94 55
-                   Q94 85 50 109
-                   Q6 85 6 55 L6 20 Q30 17 50 5Z"
-                fill="url(#shieldGradient)"
-                stroke="white"
-                strokeWidth="5"
-              />
-
-              <path
-                d="M28 55 L44 71 L73 41"
-                fill="none"
-                stroke="white"
-                strokeWidth="8"
-                strokeLinejoin="round"
-              />
-
-            </svg>
+              src="/logo-mark.png"
+              alt="KoperasiKita"
+            />
 
             <div className="brand-text">
 
@@ -611,6 +557,12 @@ export default function Login() {
 
             </div>
 
+            {error && (
+              <p className="login-inline-error" role="alert">
+                {error}
+              </p>
+            )}
+
             {/* TOMBOL MASUK */}
 
             <button
@@ -622,29 +574,6 @@ export default function Login() {
               {isSubmitting ? "Memproses..." : "Masuk"}
 
             </button>
-
-            {/* =========================
-                BELUM PUNYA AKUN
-            ========================= */}
-
-            <div className="login-register">
-
-              <span>Belum punya akun?</span>
-
-              <button
-                type="button"
-                onClick={openRegister}
-              >
-
-                Buat akun
-
-              </button>
-
-            </div>
-
-            <a className="student-login-link" href="/mahasiswa">
-              Masuk sebagai Mahasiswa
-            </a>
 
           </form>
 
@@ -1238,17 +1167,6 @@ export default function Login() {
 
       )}
 
-      {/* =========================
-          POP-UP REGISTRASI AKUN
-      ========================= */}
-
-      {showRegister && (
-
-        <RegisterModal
-          onClose={closeRegister}
-        />
-
-      )}
 
     </main>
 

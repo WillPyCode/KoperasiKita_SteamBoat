@@ -542,21 +542,12 @@ public class TopUpFragment extends Fragment {
 
                 .setMessage(
 
-                        "Nominal pengajuan: "
+                        "Nominal top up: "
                                 + formattedAmount
 
-                                + "\nMetode: Transfer Bank (Demo)"
-
-                                + "\nBukti transfer: "
-
-                                + (
-                                topUpProofUri != null
-                                        ? "Gambar dipilih"
-                                        : "Dokumen dummy otomatis"
-                        )
-
-                                + "\n\nPengajuan ini hanya simulasi. "
-                                + "Tidak ada uang sungguhan yang ditransfer."
+                                + "\n\nKode verifikasi (OTP) akan dikirim "
+                                + "ke WhatsApp/email terdaftar. "
+                                + "Saldo bertambah setelah kode dikonfirmasi."
                 )
 
                 .setNegativeButton(
@@ -598,54 +589,96 @@ public class TopUpFragment extends Fragment {
 
         btnSubmitTopUp.setEnabled(false);
 
-        String proof =
-
-                topUpProofUri != null
-
-                        ? topUpProofUri.toString()
-
-                        : "proof_topup_demo.jpg";
-
-        try {
-
-            repository.submitTopUp(
-                    amount,
-                    proof
-            );
-
-        } catch (RuntimeException e) {
+        repository.requestTopUp(amount, (challenge, error) -> {
 
             submitting = false;
 
-            btnSubmitTopUp.setEnabled(true);
+            if (getView() != null) {
+                btnSubmitTopUp.setEnabled(true);
+            }
 
-            Toast.makeText(
+            if (error != null) {
 
-                    requireContext(),
+                Toast.makeText(
+                        requireContext(),
+                        error,
+                        Toast.LENGTH_LONG
+                ).show();
 
-                    "Pengajuan demo gagal diproses.",
+                return;
+            }
 
-                    Toast.LENGTH_SHORT
+            showOtpDialog(challenge);
+        });
+    }
 
-            ).show();
+    private void showOtpDialog(KoperasiDemoRepository.TopUpChallenge challenge) {
 
-            return;
+        EditText inputOtp = new EditText(requireContext());
+        inputOtp.setHint("6 digit kode verifikasi");
+        inputOtp.setInputType(android.text.InputType.TYPE_CLASS_NUMBER);
+
+        StringBuilder message = new StringBuilder(challenge.message);
+
+        if (challenge.devOtp != null && !challenge.devOtp.isEmpty()) {
+            inputOtp.setText(challenge.devOtp);
+            message.append("\n\nMode pengembangan - kode: ").append(challenge.devOtp);
         }
 
-        Toast.makeText(
+        new AlertDialog.Builder(requireContext())
+                .setTitle("Verifikasi Top Up")
+                .setMessage(message.toString())
+                .setView(inputOtp)
+                .setNegativeButton("Batal", null)
+                .setPositiveButton("Konfirmasi", (dialog, which) -> {
 
-                requireContext(),
+                    String otp = inputOtp.getText().toString().trim();
 
-                "Pengajuan Top Up demo dikirim! "
-                        + "Gunakan Control Demo untuk menyetujui.",
+                    if (otp.length() != 6) {
 
-                Toast.LENGTH_LONG
+                        Toast.makeText(
+                                requireContext(),
+                                "Kode verifikasi harus 6 digit.",
+                                Toast.LENGTH_SHORT
+                        ).show();
 
-        ).show();
+                        return;
+                    }
 
-        Navigation.findNavController(
-                requireView()
-        ).navigateUp();
+                    submitting = true;
+                    btnSubmitTopUp.setEnabled(false);
+
+                    repository.confirmTopUp(challenge.code, otp, (error, info) -> {
+
+                        submitting = false;
+
+                        if (getView() == null) return;
+
+                        btnSubmitTopUp.setEnabled(true);
+
+                        if (error != null) {
+
+                            Toast.makeText(
+                                    requireContext(),
+                                    error,
+                                    Toast.LENGTH_LONG
+                            ).show();
+
+                            return;
+                        }
+
+                        Toast.makeText(
+                                requireContext(),
+                                info,
+                                Toast.LENGTH_LONG
+                        ).show();
+
+                        Navigation.findNavController(
+                                requireView()
+                        ).navigateUp();
+                    });
+                })
+                .show();
     }
 
     // =========================================

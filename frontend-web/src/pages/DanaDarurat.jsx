@@ -1,6 +1,5 @@
-import { useMemo, useState } from "react";
+import { useEffect, useMemo, useState } from "react";
 import {
-  FileText,
   Search,
   Plus,
   Eye,
@@ -12,32 +11,17 @@ import {
   Trash2
 } from "lucide-react";
 
-import { useKoperasi } from "../context/KoperasiContext";
+import { rupiah } from "../utils/format";
+import { QUOTE_PINJAMAN_AWAL } from "../utils/pinjaman";
 
+import { useKoperasi } from "../context/KoperasiContext";
+import { apiRequest } from "../api/client";
+
+import { konfirmasi } from "../components/Confirm";
 import "./DataAnggota.css";
 import "./Modules.css";
 
-const rupiah = (value) =>
-  new Intl.NumberFormat("id-ID", {
-    style: "currency",
-    currency: "IDR",
-    maximumFractionDigits: 0
-  }).format(Number(value || 0));
 
-const MIN = 50000;
-const MAX = 500000;
-
-function hitungBiaya(principal) {
-  const pokok = Math.max(0, Math.round(Number(principal) || 0));
-  const biaya = Math.min(15000, Math.max(1000, Math.round(pokok * 0.05)));
-
-  return {
-    principal: pokok,
-    adminFee: biaya,
-    disbursed: Math.max(0, pokok - biaya),
-    repayment: pokok
-  };
-}
 
 const todayPlus = (days) => {
   const date = new Date();
@@ -69,9 +53,36 @@ export default function DanaDarurat() {
   const [form, setForm] = useState(emptyForm);
   const [saving, setSaving] = useState(false);
   const [error, setError] = useState("");
+  const [pageError, setPageError] = useState("");
+  const [quote, setQuote] = useState(QUOTE_PINJAMAN_AWAL);
 
   const verifiedMembers = members.filter((m) => m.status === "verified");
-  const quote = hitungBiaya(form.principal);
+
+  /* Kutipan biaya selalu berasal dari backend agar angkanya sama. */
+  useEffect(() => {
+    const principal = Math.round(Number(form.principal) || 0);
+
+    if (!modal || principal <= 0) {
+      return undefined;
+    }
+
+    let aktif = true;
+
+    const timer = setTimeout(() => {
+      apiRequest(`/v2/emergency-loans/quote?principal=${principal}`)
+        .then((hasil) => {
+          if (aktif) setQuote({ ...QUOTE_PINJAMAN_AWAL, ...hasil });
+        })
+        .catch(() => {
+          if (aktif) setQuote(QUOTE_PINJAMAN_AWAL);
+        });
+    }, 250);
+
+    return () => {
+      aktif = false;
+      clearTimeout(timer);
+    };
+  }, [form.principal, modal]);
 
   const filtered = useMemo(() => {
     const keyword = search.toLowerCase().trim();
@@ -89,19 +100,40 @@ export default function DanaDarurat() {
   }, [emergencyLoans, search, statusFilter]);
 
   const removeLoan = async (item) => {
-    if (!window.confirm(`Hapus pengajuan ${item.code}? Tindakan ini tidak dapat dibatalkan.`)) {
-      return;
-    }
+    const setuju = await konfirmasi({
+      title: "Hapus Pengajuan",
+      message: `Hapus pengajuan ${item.code}? Tindakan ini tidak dapat dibatalkan.`,
+      confirmLabel: "Ya, hapus",
+      danger: true
+    });
+
+    if (!setuju) return;
 
     try {
       await deleteLoan(item.id);
       setSelected(null);
     } catch (err) {
-      alert(err?.message || "Gagal menghapus pengajuan.");
+      setPageError(err?.message || "Gagal menghapus pengajuan.");
     }
   };
 
   const setStatus = async (item, status) => {
+    const labelStatus =
+      {
+        approved: "Disetujui",
+        disbursed: "Dicairkan",
+        repaid: "Lunas",
+        rejected: "Ditolak"
+      }[status] || status;
+
+    const setuju = await konfirmasi({
+      title: "Ubah Status Pengajuan",
+      message: `Ubah status ${item.code} menjadi "${labelStatus}"? Tindakan ini memengaruhi pencairan dana.`,
+      confirmLabel: "Ya, ubah"
+    });
+
+    if (!setuju) return;
+
     setSaving(true);
     try {
       await updateLoanStatus(item.id, status);
@@ -125,8 +157,8 @@ export default function DanaDarurat() {
       return;
     }
 
-    if (quote.principal < MIN || quote.principal > MAX) {
-      setError(`Nominal harus antara ${rupiah(MIN)} dan ${rupiah(MAX)}.`);
+    if (!quote.valid) {
+      setError(`Nominal harus antara ${rupiah(quote.min)} dan ${rupiah(quote.max)}.`);
       return;
     }
 
@@ -134,6 +166,14 @@ export default function DanaDarurat() {
       setError("Alasan dan rekening pencairan wajib diisi.");
       return;
     }
+
+    const setuju = await konfirmasi({
+      title: "Ajukan Dana Darurat",
+      message: `Ajukan dana darurat ${rupiah(quote.principal)} untuk mahasiswa terpilih?`,
+      confirmLabel: "Ya, ajukan"
+    });
+
+    if (!setuju) return;
 
     setSaving(true);
 
@@ -157,10 +197,11 @@ export default function DanaDarurat() {
 
   return (
     <div className="anggota-page">
+      {pageError && <p className="module-error">{pageError}</p>}
       <div className="dashboard-heading">
         <h1>Dana Darurat Akhir Bulan</h1>
         <p>
-          Pinjaman mikro untuk kebutuhan mendesak. Biaya admin dipotong di awal
+          Pinjaman mikro untuk kebutuhan mendesak. Dana dicairkan penuh; pajak bulanan ditagih terpisah
           dan ditampilkan transparan sebelum pengajuan disetujui.
         </p>
       </div>
@@ -231,7 +272,7 @@ export default function DanaDarurat() {
                 <th>Kode</th>
                 <th>Pemohon</th>
                 <th>Nominal</th>
-                <th>Biaya Admin</th>
+                <th>Potongan</th>
                 <th>Diterima</th>
                 <th>Jatuh Tempo</th>
                 <th>Status</th>
@@ -325,6 +366,14 @@ export default function DanaDarurat() {
                 <strong>{selected.statusLabel}</strong>
               </div>
               <div className="module-info-item">
+                <span>Pembayaran</span>
+                <strong>
+                  {selected.lunas
+                    ? `Lunas${selected.tanggalLunas ? ` · ${selected.tanggalLunas}` : ""}`
+                    : "Belum lunas"}
+                </strong>
+              </div>
+              <div className="module-info-item">
                 <span>Jatuh Tempo</span>
                 <strong>{selected.dueDateLabel}</strong>
               </div>
@@ -337,8 +386,8 @@ export default function DanaDarurat() {
                 <strong>{rupiah(selected.principal)}</strong>
               </div>
               <div className="module-fee-row">
-                <span>Potongan Biaya Admin</span>
-                <strong>- {rupiah(selected.adminFee)}</strong>
+                <span>Iuran bulanan (sebelum lunas)</span>
+                <strong>Ditagih tiap bulan</strong>
               </div>
               <div className="module-fee-row">
                 <span>Dana Bersih Diterima</span>
@@ -427,13 +476,13 @@ export default function DanaDarurat() {
                 ))}
               </select>
 
-              <label>Nominal Pengajuan (Rp{MIN.toLocaleString("id-ID")} – Rp{MAX.toLocaleString("id-ID")})</label>
+              <label>Nominal Pengajuan (Rp{quote.min.toLocaleString("id-ID")} – Rp{quote.max.toLocaleString("id-ID")})</label>
               <input
                 name="principal"
                 type="number"
-                min={MIN}
-                max={MAX}
-                step="1000"
+                min={quote.min}
+                max={quote.max}
+                step="1"
                 inputMode="numeric"
                 value={form.principal}
                 onChange={change}
@@ -447,8 +496,8 @@ export default function DanaDarurat() {
                   <strong>{rupiah(quote.principal)}</strong>
                 </div>
                 <div className="module-fee-row">
-                  <span>Potongan Biaya Admin (5%, min Rp1.000, maks Rp15.000)</span>
-                  <strong>- {rupiah(quote.adminFee)}</strong>
+                  <span>Potongan di Muka (saat ini Rp0 — diganti pajak bulanan)</span>
+                  <strong>Ditagih tiap bulan</strong>
                 </div>
                 <div className="module-fee-row">
                   <span>Dana Bersih Diterima</span>

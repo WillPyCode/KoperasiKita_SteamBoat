@@ -1,4 +1,4 @@
-import { useEffect, useState } from "react";
+﻿import { useEffect, useState } from "react";
 import { useParams } from "react-router-dom";
 import {
   CheckCircle2,
@@ -10,25 +10,74 @@ import {
   X
 } from "lucide-react";
 
+import { rupiah } from "../utils/format";
+
 import { apiRequest } from "../api/client";
 
 import "./PublicPayment.css";
 
-const rupiah = (value) =>
-  new Intl.NumberFormat("id-ID", {
-    style: "currency",
-    currency: "IDR",
-    maximumFractionDigits: 0
-  }).format(Number(value || 0));
+
 
 export default function PublicPayment() {
   const { token } = useParams();
   const [order, setOrder] = useState(null);
   const [loading, setLoading] = useState(true);
   const [error, setError] = useState("");
-  const [busy, setBusy] = useState(false);
   const [paid, setPaid] = useState(false);
   const [receipt, setReceipt] = useState(null);
+  const [cekPesan, setCekPesan] = useState("");
+  const [busy, setBusy] = useState(false);
+
+  const konfirmasiPembayaran = async () => {
+    setBusy(true);
+    setCekPesan("");
+
+    try {
+      const hasil = await apiRequest(
+        `/v2/public/qris/${encodeURIComponent(token)}/confirm`,
+        { method: "POST", auth: false, body: {} }
+      );
+
+      setPaid(true);
+      setReceipt({
+        kode: hasil.kode || order?.kode,
+        total: hasil.total || order?.total,
+        referensi: hasil.referensi || "Sudah dibayar"
+      });
+    } catch (err) {
+      setCekPesan(err?.message || "Gagal mengonfirmasi pembayaran.");
+    } finally {
+      setBusy(false);
+    }
+  };
+
+  const cekStatusPembayaran = async () => {
+    setCekPesan("Memeriksa status pembayaran...");
+
+    try {
+      const data = await apiRequest(
+        `/v2/public/qris/${encodeURIComponent(token)}`,
+        { auth: false }
+      );
+
+      setOrder(data);
+
+      if (["confirmed", "completed"].includes(data.status)) {
+        setPaid(true);
+        setReceipt({
+          kode: data.kode,
+          total: data.total,
+          referensi: data.referensi || "Sudah dibayar"
+        });
+        setCekPesan("");
+        return;
+      }
+
+      setCekPesan("Pembayaran belum diterima. Selesaikan scan QRIS lalu cek lagi.");
+    } catch (err) {
+      setCekPesan(err?.message || "Status pembayaran belum dapat diperiksa.");
+    }
+  };
 
   useEffect(() => {
     let aktif = true;
@@ -42,7 +91,7 @@ export default function PublicPayment() {
             setReceipt({
               kode: data.kode,
               total: data.total,
-              referensi: "Sudah dibayar"
+              referensi: data.referensi || "Sudah dibayar"
             });
           }
         }
@@ -59,24 +108,34 @@ export default function PublicPayment() {
     };
   }, [token]);
 
-  const bayar = async () => {
-    setBusy(true);
-    setError("");
+  /* Pantau status pembayaran otomatis. */
+  useEffect(() => {
+    if (paid) return undefined;
 
-    try {
-      const hasil = await apiRequest(
-        `/v2/public/qris/${encodeURIComponent(token)}/confirm`,
-        { method: "POST", auth: false, body: {} }
-      );
+    const timer = setInterval(async () => {
+      try {
+        const data = await apiRequest(
+          `/v2/public/qris/${encodeURIComponent(token)}`,
+          { auth: false }
+        );
 
-      setReceipt(hasil);
-      setPaid(true);
-    } catch (err) {
-      setError(err?.message || "Gagal mengonfirmasi pembayaran.");
-    } finally {
-      setBusy(false);
-    }
-  };
+        setOrder(data);
+
+        if (["confirmed", "completed"].includes(data.status)) {
+          setPaid(true);
+          setReceipt({
+            kode: data.kode,
+            total: data.total,
+            referensi: data.referensi || "Sudah dibayar"
+          });
+        }
+      } catch {
+        /* coba lagi */
+      }
+    }, 4000);
+
+    return () => clearInterval(timer);
+  }, [token, paid]);
 
   if (loading) {
     return (
@@ -102,9 +161,7 @@ export default function PublicPayment() {
     <div className="public-pay-page">
       <section className="public-pay-card">
         <div className="public-pay-brand">
-          <div className="public-pay-logo">
-            <ShieldCheck size={30} />
-          </div>
+          <div className="public-pay-logo"><img src="/logo-mark.png" alt="KoperasiKita" /></div>
           <div>
             <strong>KoperasiKita</strong>
             <span>Pembayaran QRIS</span>
@@ -140,7 +197,7 @@ export default function PublicPayment() {
                   <div>
                     <strong>{item.nama}</strong>
                     <span>
-                      {item.jumlah}× {rupiah(item.harga)}
+                      {item.jumlah}Ã— {rupiah(item.harga)}
                     </span>
                   </div>
                   <strong>{rupiah(item.subtotal)}</strong>
@@ -151,11 +208,11 @@ export default function PublicPayment() {
             <div className="public-pay-meta">
               <div>
                 <MapPin size={15} />
-                <span>{order.lokasiAmbil || order.lapak || "-"}</span>
+                <span>{order.lokasiAmbil || "Gedung A"}</span>
               </div>
               <div>
                 <Clock size={15} />
-                <span>{order.jamAmbil || "Sesuai kesepakatan"}</span>
+                <span>{order.jamAmbil || "08:00 - 16:00"}</span>
               </div>
               <div>
                 <ShieldCheck size={15} />
@@ -169,18 +226,46 @@ export default function PublicPayment() {
 
             {error && <p className="public-pay-alert">{error}</p>}
 
-            <button
-              type="button"
-              className="public-pay-button"
-              onClick={bayar}
-              disabled={busy}
-            >
-              {busy ? "Memproses..." : "Konfirmasi Pembayaran"}
-            </button>
+            {order.bisaDibayar === false ? (
+              <p className="public-pay-alert">
+                Pesanan ini sudah dibayar atau tidak dapat dibayar lagi.
+              </p>
+            ) : (
+              <>
+                <div className="public-pay-qris-note">
+                  <strong>Pembayaran QRIS</strong>
+                  <p>
+                    Pindai QR ini dari menu <b>Scan QRIS</b> di KoperasiPay.
+                    Pembayaran tercatat otomatis setelah dikonfirmasi lewat
+                    aplikasi.
+                  </p>
+                </div>
+
+                <button
+                  type="button"
+                  className="public-pay-button"
+                  onClick={konfirmasiPembayaran}
+                  disabled={busy}
+                >
+                  {busy ? "Memproses..." : "Konfirmasi Pembayaran"}
+                </button>
+
+                <button
+                  type="button"
+                  className="public-pay-check"
+                  onClick={cekStatusPembayaran}
+                >
+                  Cek Status Pembayaran
+                </button>
+
+                {cekPesan && (
+                  <p className="public-pay-hint">{cekPesan}</p>
+                )}
+              </>
+            )}
 
             <p className="public-pay-hint">
-              Ini adalah konfirmasi pembayaran QRIS KoperasiKita. Dana diteruskan
-              ke penjual setelah konfirmasi.
+              Pembayaran diverifikasi otomatis oleh sistem KoperasiKita.
             </p>
           </>
         ) : (

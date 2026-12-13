@@ -1,15 +1,32 @@
-require("dotenv").config();
+require("dotenv").config({ quiet: true });
 
 const path = require("node:path");
 const fs = require("node:fs");
 const express = require("express");
 const cors = require("cors");
+const helmet = require("helmet");
 
 const authRoutes = require("./routes/auth");
-const koperasiRoutes = require("./routes/koperasi");
 const koperasiV2Routes = require("./routes/koperasi-v2");
+const pool = require("./config/db");
 
 const app = express();
+
+/* Di belakang reverse proxy (Railway/Render/Nginx), ambil IP asli klien. */
+if (process.env.NODE_ENV === "production") {
+  app.set("trust proxy", 1);
+}
+
+/* HEADER KEAMANAN DASAR (CSP dimatikan agar tidak memblokir SPA). */
+app.use(
+  helmet({
+    contentSecurityPolicy: false,
+    crossOriginEmbedderPolicy: false,
+    // HSTS hanya relevan saat sudah HTTPS (produksi).
+    strictTransportSecurity:
+      process.env.NODE_ENV === "production" ? undefined : false
+  })
+);
 
 /* CORS UNTUK FRONTEND VITE */
 
@@ -32,10 +49,24 @@ app.use(
 
 app.use(express.json({ limit: "2mb" }));
 
-/* HEALTH CHECK */
-
-app.get("/api/health", (req, res) => {
-  res.json({ ok: true, service: "KoperasiKita API" });
+/* Health check */
+app.get("/api/health", async (req, res) => {
+  try {
+    await pool.query("SELECT 1");
+    return res.json({
+      ok: true,
+      service: "KoperasiKita API",
+      db: "ok",
+      time: new Date().toISOString()
+    });
+  } catch (error) {
+    return res.status(503).json({
+      ok: false,
+      service: "KoperasiKita API",
+      db: "error",
+      error: "Database tidak dapat dihubungi."
+    });
+  }
 });
 
 /* ROUTE API */
@@ -43,22 +74,17 @@ app.get("/api/health", (req, res) => {
 app.use("/api/auth", authRoutes);
 app.use("/api/v2", koperasiV2Routes);
 
-/* Endpoint legacy hanya diaktifkan bila memang dibutuhkan (default mati). */
-if (process.env.ENABLE_LEGACY_API === "true") {
-  app.use("/api", koperasiRoutes);
-} else {
-  app.use("/api/legacy", (req, res) =>
-    res.status(410).json({
-      error:
-        "API legacy sudah dinonaktifkan. Gunakan /api/v2. Set ENABLE_LEGACY_API=true hanya untuk migrasi data lama.",
-    })
-  );
-}
-
 /* FRONTEND HASIL BUILD (OPSIONAL) */
 
 const uploadsPath = path.resolve(__dirname, "..", "uploads");
-app.use("/uploads", express.static(uploadsPath));
+app.use(
+  "/uploads",
+  express.static(uploadsPath, {
+    setHeaders(res) {
+      res.setHeader("X-Content-Type-Options", "nosniff");
+    },
+  })
+);
 
 const distPath = path.resolve(__dirname, "..", "frontend-web", "dist");
 

@@ -1,7 +1,5 @@
 import { useMemo, useState } from "react";
-import {
-  GraduationCap,
-  Search,
+import {  Search,
   Plus,
   Pencil,
   Trash2,
@@ -11,6 +9,7 @@ import {
 
 import { useKoperasi } from "../context/KoperasiContext";
 
+import { konfirmasi } from "../components/Confirm";
 import "./DataAnggota.css";
 import "./Modules.css";
 
@@ -31,6 +30,7 @@ export default function MasterMahasiswa() {
   const [form, setForm] = useState(emptyForm);
   const [saving, setSaving] = useState(false);
   const [error, setError] = useState("");
+  const [pageError, setPageError] = useState("");
 
   const filtered = useMemo(() => {
     const keyword = search.toLowerCase().trim();
@@ -104,23 +104,25 @@ export default function MasterMahasiswa() {
   };
 
   const remove = async (item) => {
-    if (
-      !window.confirm(
-        `Hapus master mahasiswa ${item.fullName} (${item.nim})?`
-      )
-    ) {
-      return;
-    }
+    const setuju = await konfirmasi({
+      title: "Hapus Master Mahasiswa",
+      message: `Hapus data ${item.fullName} (${item.nim})? Mahasiswa ini tidak akan bisa mendaftar lagi.`,
+      confirmLabel: "Ya, hapus",
+      danger: true
+    });
+
+    if (!setuju) return;
 
     try {
       await deleteMasterStudent(item.id);
     } catch (err) {
-      alert(err?.message || "Gagal menghapus data.");
+      setPageError(err?.message || "Gagal menghapus data.");
     }
   };
 
   return (
     <div className="anggota-page">
+      {pageError && <p className="module-error">{pageError}</p>}
       <div className="dashboard-heading">
         <h1>Master Mahasiswa</h1>
         <p>

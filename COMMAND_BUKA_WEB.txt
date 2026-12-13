@@ -1,0 +1,151 @@
+=====================================================================
+ KOPERASIKITA - COMMAND UNTUK BUKA WEB
+ (PowerShell, Windows)
+=====================================================================
+
+Folder proyek:
+  C:\Users\Remansson\Desktop\KoperasiKita_SteamBoat
+
+PENTING:
+  Di PowerShell, "npm" diblokir (npm.ps1 / execution policy).
+  SELALU pakai "npm.cmd", bukan "npm".
+
+
+---------------------------------------------------------------------
+ LANGKAH 0 - PRASYARAT
+---------------------------------------------------------------------
+1. Buka Laragon, klik "Start All" (MySQL 8.4 harus jalan).
+   Cek di PowerShell:
+
+   Get-Process mysqld
+
+   Harus ada proses mysqld. Kalau kosong, MySQL belum jalan.
+
+2. Cek Node.js:
+
+   node -v
+
+3. Masuk ke folder proyek:
+
+   cd "$env:USERPROFILE\Desktop\KoperasiKita_SteamBoat"
+
+
+---------------------------------------------------------------------
+ LANGKAH 1 - INSTALL DEPENDENCY (sekali saja / kalau error module)
+---------------------------------------------------------------------
+   npm.cmd install
+
+
+---------------------------------------------------------------------
+ LANGKAH 2 - HAPUS DATABASE LAMA (RESET / "COMPILE ULANG SEED")
+---------------------------------------------------------------------
+  mysql.exe Laragon tidak ada di PATH, jadi pakai path lengkap:
+
+   & "C:\laragon\bin\mysql\mysql-8.4.3-winx64\bin\mysql.exe" -u root -e "DROP DATABASE IF EXISTS db_koperasi_kampus;"
+
+  (Kalau root memakai password, tambahkan -p lalu tekan Enter.)
+
+  PERINGATAN: semua data lama (user, pesanan, saldo) hilang.
+  Folder uploads\ TIDAK ikut terhapus.
+
+
+---------------------------------------------------------------------
+ LANGKAH 3 - BUAT ULANG SKEMA + SEED
+---------------------------------------------------------------------
+   node scripts\setup-v2.js
+
+  atau lewat npm:
+
+   npm.cmd run setup
+
+  Cek hasilnya, harus muncul daftar tabel:
+
+   node scripts\check-db.js
+
+
+---------------------------------------------------------------------
+ LANGKAH 4 - BUILD FRONTEND (React -> frontend-web\dist)
+---------------------------------------------------------------------
+   npm.cmd run build
+
+  Server hanya menyajikan halaman web kalau folder dist sudah ada.
+  Kalau /mahasiswa 404, berarti langkah ini belum dijalankan.
+
+
+---------------------------------------------------------------------
+ LANGKAH 5 - JALANKAN SERVER
+---------------------------------------------------------------------
+   npm.cmd start
+
+  Tunggu sampai muncul:
+    "Database MySQL berhasil terhubung"
+    "API KoperasiKita berjalan pada http://localhost:3000"
+
+  Biarkan terminal ini tetap terbuka (jangan ditutup).
+
+
+---------------------------------------------------------------------
+ LANGKAH 6 - BUKA DI BROWSER
+---------------------------------------------------------------------
+  Portal mahasiswa : http://localhost:3000/mahasiswa
+  Panel admin      : http://localhost:3000/admin
+  Demo QRIS publik : http://localhost:3000/bayar/demo-qris-001
+  Health check API : http://localhost:3000/api/health
+
+
+---------------------------------------------------------------------
+ MODE DEVELOP (hot reload, opsional)
+---------------------------------------------------------------------
+  Terminal 1:  npm.cmd start
+  Terminal 2:  npm.cmd run dev
+
+  Buka: http://localhost:5173
+  (Vite meneruskan /api dan /uploads ke port 3000)
+
+
+---------------------------------------------------------------------
+ TEST API
+---------------------------------------------------------------------
+   npm.cmd run test
+
+
+---------------------------------------------------------------------
+ AKUN UNTUK LOGIN
+---------------------------------------------------------------------
+  Admin (panel):
+    admin@koperasikita.id   / admin123    (Ketua Koperasi)
+    admin2@koperasikita.id  / admin12345  (Bendahara)
+
+  Mahasiswa (semua password: mahasiswa123):
+    2532001  budi.sandira@student.univ.ac.id     (Budi Sandira)
+    2532002  irwan.bulolo@student.univ.ac.id     (Irwan Bulolo)
+    2532003  pari.wijaya@student.univ.ac.id      (Pari Wijaya)
+    2532004  reza.gultom@student.univ.ac.id      (Reza Gultom)
+    2532005  albert.hans@student.univ.ac.id      (Albert Hans)
+    2532006  juan.sanjaya@student.univ.ac.id     (Juan Sanjaya)
+    2532007  pandi.dita@student.univ.ac.id       (Pandi Dita)
+    2532008  alex.henouch@student.univ.ac.id     (Alex Henouch)
+    2532009  putri.sari@student.univ.ac.id       (Putri Sari)
+
+
+---------------------------------------------------------------------
+ URUTAN SINGKAT (COPY-PASTE)
+---------------------------------------------------------------------
+  cd "$env:USERPROFILE\Desktop\KoperasiKita_SteamBoat"
+  npm.cmd install
+  & "C:\laragon\bin\mysql\mysql-8.4.3-winx64\bin\mysql.exe" -u root -e "DROP DATABASE IF EXISTS db_koperasi_kampus;"
+  node scripts\setup-v2.js
+  npm.cmd run build
+  npm.cmd start
+
+
+---------------------------------------------------------------------
+ MATIKAN
+---------------------------------------------------------------------
+  Ctrl + C di terminal server.
+  Stop Laragon kalau sudah selesai.
+
+
+=====================================================================
+ Selesai.
+=====================================================================

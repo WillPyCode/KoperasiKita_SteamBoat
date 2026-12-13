@@ -1,0 +1,14 @@
+node_modules
+**/node_modules
+frontend-web/dist
+dist
+.git
+.gitignore
+.env
+.env.*
+!.env.example
+uploads
+*.log
+Docs
+docs
+DemoKoperasiKita

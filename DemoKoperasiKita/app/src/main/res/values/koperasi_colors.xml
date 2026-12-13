@@ -9,11 +9,11 @@
     <!-- WARNA BAWAH SPLASH -->
     <color name="kk_splash_bottom">#269A8E</color>
 
-    <!-- UNGU -->
-    <color name="kk_purple">#7825AE</color>
-    <color name="kk_purple_secondary">#9168B6</color>
-    <color name="kk_purple_dark">#652094</color>
-    <color name="kk_purple_soft">#E8D9F8</color>
+    <!-- HIJAU AKSEN (nama lama dipertahankan agar kompatibel) -->
+    <color name="kk_purple">#0B7A5E</color>
+    <color name="kk_purple_secondary">#159B78</color>
+    <color name="kk_purple_dark">#065C48</color>
+    <color name="kk_purple_soft">#D9F3E9</color>
 
     <!-- MINT -->
     <color name="kk_mint">#D4F0E7</color>

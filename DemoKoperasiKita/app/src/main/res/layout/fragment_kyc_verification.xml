@@ -413,7 +413,7 @@
             android:layout_marginTop="12dp"
             android:layout_marginBottom="12dp"
             android:gravity="center"
-            android:text="Mode simulasi. Gunakan identitas dan dokumen dummy untuk pengujian."
+            android:text="Verifikasi identitas dilakukan oleh tim Humas koperasi."
             android:textColor="@color/kk_text_secondary"
             android:textSize="11sp" />
 

@@ -200,7 +200,7 @@
             android:background="@drawable/bg_kk_info"
             android:padding="10dp"
             android:gravity="center"
-            android:text="Mode simulasi: gunakan OTP 123456"
+            android:text="Kode verifikasi dikirim ke WhatsApp atau email terdaftar."
             android:textColor="@color/kk_teal"
             android:textSize="12sp" />
 

@@ -10,25 +10,21 @@
     "build": "vite build --config vite.config.mjs",
     "preview": "vite preview --config vite.config.mjs",
     "lint": "oxlint frontend-web/src",
-    "start:api": "node server.js",
-    "start:api:watch": "nodemon server.js",
     "setup": "node scripts/setup-v2.js",
+    "secret": "node scripts/generate-secret.js",
     "test": "node scripts/smoke-test-v2.js",
-    "smoke": "node scripts/smoke-test-v2.js",
+    "test:qris": "node scripts/test-qris.js",
     "pdf": "node scripts/generate-pdf.js"
   },
   "keywords": [],
   "author": "",
   "license": "ISC",
   "dependencies": {
-    "@apollo/server": "^5.5.1",
-    "@as-integrations/express5": "^1.1.2",
     "bcryptjs": "^3.0.3",
     "cors": "^2.8.6",
     "dotenv": "^18.0.5",
     "express": "^5.2.1",
-    "graphql": "^16.14.2",
-    "html2canvas": "^1.4.1",
+    "helmet": "^9.0.0",
     "jsonwebtoken": "^9.0.3",
     "jsqr": "^1.4.0",
     "lucide-react": "^1.84.0",
@@ -39,8 +35,7 @@
     "qrcode": "^1.5.4",
     "react": "^19.3.1",
     "react-dom": "^19.3.1",
-    "react-router-dom": "^7.18.7",
-    "sequelize": "^6.37.8"
+    "react-router-dom": "^7.18.7"
   },
   "devDependencies": {
     "@types/react": "^19.3.0",

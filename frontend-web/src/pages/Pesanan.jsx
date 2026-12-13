@@ -1,37 +1,28 @@
 import { useMemo, useState } from "react";
-import {
-  Wallet,
-  Search,
-  Plus,
-  Eye,
+import {  Search,  Eye,
   Inbox,
   X,
-  CheckCircle,
-  Clock,
-  RotateCcw,
+  CheckCircle,  RotateCcw,
   Trash2
 } from "lucide-react";
 
-import { useKoperasi } from "../context/KoperasiContext";
-import { uploadFile } from "../api/client";
+import { rupiah } from "../utils/format";
 
+import { useKoperasi } from "../context/KoperasiContext";
+
+import { konfirmasi } from "../components/Confirm";
 import "./DataAnggota.css";
 import "./Modules.css";
 
-const rupiah = (value) =>
-  new Intl.NumberFormat("id-ID", {
-    style: "currency",
-    currency: "IDR",
-    maximumFractionDigits: 0
-  }).format(Number(value || 0));
+
 
 const FILTERS = [
   { value: "all", label: "Semua" },
-  { value: "waiting_verification", label: "Menunggu Verifikasi" },
+  { value: "confirmed", label: "Diproses" },
   { value: "pending_payment", label: "Belum Bayar" },
-  { value: "confirmed", label: "Dikonfirmasi" },
+  { value: "confirmed", label: "Diproses" },
   { value: "completed", label: "Selesai" },
-  { value: "rejected", label: "Ditolak" }
+  { value: "rejected", label: "Dibatalkan" }
 ];
 
 const emptyForm = {
@@ -49,17 +40,12 @@ export default function Pesanan() {
     members,
     products,
     saveOrder,
-    updateOrder,
-    updateOrderStatus,
     deleteOrder
   } = useKoperasi();
 
   const [filter, setFilter] = useState("all");
   const [search, setSearch] = useState("");
-  const [selected, setSelected] = useState(null);
-  const [proofInput, setProofInput] = useState("");
-  const [proofFile, setProofFile] = useState(null);
-  const [modal, setModal] = useState(false);
+  const [selected, setSelected] = useState(null);  const [modal, setModal] = useState(false);
   const [form, setForm] = useState(emptyForm);
   const [saving, setSaving] = useState(false);
   const [error, setError] = useState("");
@@ -81,70 +67,21 @@ export default function Pesanan() {
     });
   }, [orders, filter, search]);
 
-  const setStatus = async (id, status) => {
-    setSaving(true);
-    try {
-      await updateOrderStatus(id, status);
-      setSelected((prev) => (prev ? { ...prev, status } : prev));
-    } finally {
-      setSaving(false);
-    }
-  };
-
   const removeOrder = async (item) => {
-    if (!window.confirm(`Hapus pesanan ${item.kode}? Tindakan ini tidak dapat dibatalkan.`)) {
-      return;
-    }
+    const setuju = await konfirmasi({
+      title: "Hapus Pesanan",
+      message: `Hapus pesanan ${item.kode}? Tindakan ini tidak dapat dibatalkan.`,
+      confirmLabel: "Ya, hapus",
+      danger: true
+    });
+
+    if (!setuju) return;
 
     try {
       await deleteOrder(item.id);
       setSelected(null);
     } catch (err) {
-      alert(err?.message || "Gagal menghapus pesanan.");
-    }
-  };
-
-  const saveProof = async (e) => {
-    e.preventDefault();
-    if (!selected) return;
-
-    if (!proofFile && !proofInput.trim()) {
-      alert("Pilih berkas gambar atau isi URL bukti transfer.");
-      return;
-    }
-
-    setSaving(true);
-    try {
-      let url = proofInput.trim();
-
-      if (proofFile) {
-        const uploaded = await uploadFile(proofFile);
-        url = uploaded.url;
-      }
-
-      await updateOrder(selected.id, {
-        metode: selected.metode,
-        catatan: selected.catatan,
-        buktiTransferUrl: url
-      });
-      setSelected((prev) =>
-        prev
-          ? {
-              ...prev,
-              buktiTransferUrl: url,
-              status:
-                prev.status === "pending_payment"
-                  ? "waiting_verification"
-                  : prev.status
-            }
-          : prev
-      );
-      setProofInput("");
-      setProofFile(null);
-    } catch (err) {
-      alert(err?.message || "Gagal mengunggah bukti transfer.");
-    } finally {
-      setSaving(false);
+      setError(err?.message || "Gagal menghapus pesanan.");
     }
   };
 
@@ -183,23 +120,26 @@ export default function Pesanan() {
       <div className="dashboard-heading">
         <h1>Pesanan &amp; Pembayaran</h1>
         <p>
-          Verifikasi bukti transfer/QRIS pesanan lapak kampus. Alur status:
-          menunggu pembayaran → menunggu verifikasi → dikonfirmasi → selesai.
+          Riwayat pesanan marketplace. Pembayaran QRIS dan KoperasiPay tercatat
+          otomatis; konfirmasi selesai dilakukan pembeli dari portal mahasiswa.
         </p>
       </div>
 
-      <div className="kyc-summary">
-        <div className="kyc-card pending">
-          <Clock size={26} />
+      <div
+        className="kyc-summary"
+        style={{ gridTemplateColumns: "repeat(3, minmax(0, 1fr))" }}
+      >
+        <div className="kyc-card approved">
+          <CheckCircle size={26} />
           <div>
-            <p>Menunggu Verifikasi</p>
+            <p>Diproses</p>
             <strong>
-              {orders.filter((o) => o.status === "waiting_verification").length}
+              {orders.filter((o) => o.status === "confirmed").length}
             </strong>
           </div>
         </div>
-        <div className="kyc-card approved">
-          <CheckCircle size={26} />
+        <div className="kyc-card">
+          <Inbox size={26} />
           <div>
             <p>Selesai</p>
             <strong>{orders.filter((o) => o.status === "completed").length}</strong>
@@ -208,8 +148,14 @@ export default function Pesanan() {
         <div className="kyc-card rejected">
           <RotateCcw size={26} />
           <div>
-            <p>Ditolak</p>
-            <strong>{orders.filter((o) => o.status === "rejected").length}</strong>
+            <p>Dibatalkan</p>
+            <strong>
+              {
+                orders.filter((o) =>
+                  ["rejected", "refunded"].includes(o.status)
+                ).length
+              }
+            </strong>
           </div>
         </div>
       </div>
@@ -235,11 +181,6 @@ export default function Pesanan() {
             </option>
           ))}
         </select>
-
-        <button className="anggota-primary" onClick={() => setModal(true)}>
-          <Plus size={19} />
-          Buat Pesanan
-        </button>
       </div>
 
       <section className="anggota-table-card">
@@ -384,27 +325,10 @@ export default function Pesanan() {
                   )}
                 </div>
 
-                <form className="module-form" onSubmit={saveProof}>
-                  <label>Unggah Bukti Transfer (JPG/PNG, maks 5 MB)</label>
-                  <input
-                    type="file"
-                    accept="image/png,image/jpeg,image/webp,image/gif"
-                    disabled={saving}
-                    onChange={(e) => setProofFile(e.target.files?.[0] || null)}
-                  />
-
-                  <p className="module-hint">
-                    Khusus pembayaran transfer manual. QRIS dan KoperasiPay tidak
-                    memerlukan bukti unggah.
-                  </p>
-                  <button
-                    className="module-btn neutral"
-                    type="submit"
-                    disabled={saving || !proofFile}
-                  >
-                    {saving ? "Mengunggah..." : "Simpan Bukti"}
-                  </button>
-                </form>
+                <p className="module-hint">
+                  Riwayat pembayaran hanya dapat dilihat. Konfirmasi dan
+                  pembatalan dilakukan oleh pembeli dari portal mahasiswa.
+                </p>
               </>
             ) : (
               <p className="module-hint">
@@ -414,45 +338,6 @@ export default function Pesanan() {
             )}
 
             <div className="module-actions-row" style={{ marginTop: 16 }}>
-              {selected.status === "pending_payment" && (
-                <button
-                  className="module-btn warn"
-                  disabled={saving}
-                  onClick={() => setStatus(selected.id, "waiting_verification")}
-                >
-                  Tandai Sudah Bayar
-                </button>
-              )}
-
-              {selected.status === "waiting_verification" && (
-                <>
-                  <button
-                    className="module-btn approve"
-                    disabled={saving}
-                    onClick={() => setStatus(selected.id, "confirmed")}
-                  >
-                    Konfirmasi Pembayaran
-                  </button>
-                  <button
-                    className="module-btn reject"
-                    disabled={saving}
-                    onClick={() => setStatus(selected.id, "rejected")}
-                  >
-                    Tolak
-                  </button>
-                </>
-              )}
-
-              {selected.status === "confirmed" && (
-                <button
-                  className="module-btn primary"
-                  disabled={saving}
-                  onClick={() => setStatus(selected.id, "completed")}
-                >
-                  Tandai Selesai
-                </button>
-              )}
-
               <button
                 className="module-btn neutral"
                 onClick={() => setSelected(null)}

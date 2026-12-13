@@ -14,6 +14,7 @@ import androidx.appcompat.app.AppCompatActivity;
 import androidx.core.content.ContextCompat;
 
 import com.example.demokoperasikita.R;
+import com.example.demokoperasikita.model.User;
 import com.example.demokoperasikita.repository.KoperasiDemoRepository;
 import com.example.demokoperasikita.utils.WindowInsetsHelper;
 import com.google.android.material.appbar.MaterialToolbar;
@@ -75,7 +76,62 @@ public class NotificationActivity extends AppCompatActivity {
 
         setupFilters();
 
-        observeUser();
+        observeBackendNotifications();
+    }
+
+    // =========================================
+    // NOTIFIKASI DARI BACKEND
+    // =========================================
+
+    private void observeBackendNotifications() {
+
+        repository.getCurrentUser().observe(this, user -> {
+            if (user != null) {
+                userKey = user.getId();
+            }
+        });
+
+        repository.getNotifications().observe(this, items -> {
+
+            notifications.clear();
+
+            User user = repository.getCurrentUser().getValue();
+
+            if (user == null) {
+                renderNotifications();
+                return;
+            }
+
+            userKey = user.getId();
+
+            addNotification(
+                    "welcome",
+                    "Selamat Datang",
+                    "Halo, " + user.getNama()
+                            + "! Akun koperasi Anda terhubung ke server KoperasiKita.",
+                    "Informasi aplikasi",
+                    R.drawable.ic_kk_notification
+            );
+
+            if (items != null) {
+                for (com.example.demokoperasikita.model.AppNotification item : items) {
+
+                    int icon = "danger".equalsIgnoreCase(item.getType())
+                            ? R.drawable.ic_warning
+                            : R.drawable.ic_kk_notification;
+
+                    addNotification(
+                            item.getId(),
+                            item.getTitle(),
+                            item.getMessage(),
+                            "Pembaruan koperasi",
+                            icon
+                    );
+                }
+            }
+
+            renderNotifications();
+        });
     }
 
     // =========================================

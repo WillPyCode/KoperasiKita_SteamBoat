@@ -90,7 +90,7 @@
         android:background="@drawable/bg_kk_info"
         android:paddingHorizontal="14dp"
         android:paddingVertical="7dp"
-        android:text="Mode Simulasi"
+        android:text="Aplikasi Anggota"
         android:textColor="@color/kk_teal"
         android:textSize="11sp"
         android:textStyle="bold" />

@@ -2,10 +2,7 @@ import { useMemo, useState } from "react";
 import {
   CalendarDays,
   Search,
-  Plus,
-  CheckCircle,
-  Clock,
-  X,
+  Plus,  X,
   Inbox,
   MapPin,
   Users
@@ -13,6 +10,7 @@ import {
 
 import { useKoperasi } from "../context/KoperasiContext";
 
+import { konfirmasi, tanya } from "../components/Confirm";
 import "./DataAnggota.css";
 import "./Modules.css";
 
@@ -168,40 +166,71 @@ export default function EventTenant() {
   };
 
   const decide = async (item, action) => {
-    const note =
-      action === "reject"
-        ? window.prompt("Alasan penolakan tenant (opsional):", "") || ""
-        : "";
+    let note = "";
+
+    if (action === "reject") {
+      const hasil = await tanya({
+        title: "Tolak Pendaftaran Tenant",
+        message: `Tolak pendaftaran ${item.boothName}?`,
+        label: "Alasan penolakan (opsional)",
+        placeholder: "Contoh: kuota stan sudah penuh.",
+        confirmLabel: "Ya, tolak",
+        danger: true
+      });
+
+      if (hasil === null) return;
+      note = hasil;
+    } else {
+      const setuju = await konfirmasi({
+        title: "Setujui Pendaftaran Tenant",
+        message: `Setujui pendaftaran ${item.boothName}?`,
+        confirmLabel: "Ya, setujui"
+      });
+
+      if (!setuju) return;
+    }
 
     setSaving(true);
     try {
       await updateTenantStatus(item.id, action, note);
     } catch (err) {
-      alert(err?.message || "Gagal memperbarui status tenant.");
+      setError(err?.message || "Gagal memperbarui status tenant.");
     } finally {
       setSaving(false);
     }
   };
 
   const removeTenant = async (item) => {
-    if (!window.confirm(`Hapus pendaftaran tenant ${item.boothName}?`)) return;
+    const setuju = await konfirmasi({
+      title: "Hapus Tenant",
+      message: `Hapus pendaftaran tenant ${item.boothName}?`,
+      confirmLabel: "Ya, hapus",
+      danger: true
+    });
+
+    if (!setuju) return;
 
     try {
       await deleteTenant(item.id);
     } catch (err) {
-      alert(err?.message || "Gagal menghapus tenant.");
+      setError(err?.message || "Gagal menghapus tenant.");
     }
   };
 
   const removeEvent = async (item) => {
-    if (!window.confirm(`Hapus event ${item.title}? Tenant terkait juga akan hilang.`)) {
-      return;
-    }
+    const setuju = await konfirmasi({
+      title: "Hapus Event",
+      message: `Hapus event ${item.title}? Tenant terkait juga akan hilang.`,
+      confirmLabel: "Ya, hapus",
+      danger: true
+    });
+
+    if (!setuju) return;
 
     try {
       await deleteEvent(item.id);
     } catch (err) {
-      alert(err?.message || "Gagal menghapus event.");
+      setError(err?.message || "Gagal menghapus event.");
     }
   };
 

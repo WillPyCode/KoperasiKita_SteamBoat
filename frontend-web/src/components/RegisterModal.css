@@ -184,8 +184,8 @@
 }
 
 .register-form input:focus {
-  border-color: #7825ae;
-  box-shadow: 0 0 0 3px #7825ae15;
+  border-color: #0b7a5e;
+  box-shadow: 0 0 0 3px #0b7a5e15;
 }
 
 /* =========================
@@ -219,7 +219,7 @@
 }
 
 .register-eye:hover {
-  color: #7825ae;
+  color: #0b7a5e;
 }
 
 /* =========================
@@ -267,7 +267,7 @@
   padding: 12px 16px;
   margin-top: 8px;
 
-  background: #7825ae;
+  background: #0b7a5e;
   border: none;
   border-radius: 10px;
 
@@ -310,7 +310,7 @@
   border: none;
   padding: 0;
 
-  color: #7825ae;
+  color: #0b7a5e;
   font-size: 13px;
   font-weight: 600;
 

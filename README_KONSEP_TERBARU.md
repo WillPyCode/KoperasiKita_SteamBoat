@@ -7,7 +7,7 @@ Implementasi konsep terbaru di atas aplikasi admin yang sudah ada:
 - **Marketplace** lapak mahasiswa, produk/jasa, pesanan, pembayaran transfer/QRIS, unggah bukti.
 - **Event tenant**: event koperasi + pendaftaran booth mahasiswa dengan persetujuan admin.
 - **Dana darurat mikro** dengan rincian biaya admin transparan dan divalidasi backend.
-- REST JSON API di `/api/v2` (Web admin sekarang, siap dipakai Android di masa depan).
+- REST JSON API di `/api/v2` (dipakai bersama oleh web dan aplikasi Android).
 
 ## 1. Prasyarat
 
@@ -35,7 +35,7 @@ Jalankan sekali (aman diulang; akan membuat database bila belum ada):
 node scripts/setup-v2.js
 ```
 
-Perintah ini menjalankan `schema.sql`, `migration.sql`, menambah kolom/tabel konsep
+Perintah ini membuat database dari `schema.sql` bila belum ada, menyelaraskan nama kolom ke bahasa Indonesia,
 terbaru, lalu mengisi data awal: master mahasiswa, anggota verified/pending,
 lapak, produk, event, tenant, pesanan, dan pengajuan dana darurat.
 
@@ -54,10 +54,9 @@ Data awal lengkap juga tersedia di:
 databases/seed-v2.sql
 ```
 
-Isinya: admin, 8 akun penjual, 2 akun pending, 40 produk, 8 lapak, wallet
+Isinya: admin, 9 akun penjual, 40 produk, 9 lapak, wallet
 KoperasiPay, event, tenant, pesanan, dan dana darurat contoh. File ini memakai
-`INSERT IGNORE`, jadi aman diimpor setelah `schema.sql`, `migration.sql`, dan
-`setup-database.js`.
+`INSERT IGNORE`, jadi aman diimpor setelah `schema.sql`.
 
 Urutan import yang disarankan:
 
@@ -92,11 +91,11 @@ Mahasiswa terverifikasi yang bisa langsung masuk portal `/mahasiswa` (kata sandi
 
 | NIM | Email kampus | Nama |
 | --- | --- | --- |
-| `2532001` | `remansson@student.univ.ac.id` | Remansson |
-| `2532002` | `jonny.anderson@student.univ.ac.id` | Jonny Anderson |
-| `2532003` | `wiliam.gautama@student.univ.ac.id` | Wiliam Gautama Yang |
-| `2532004` | `nia.villocino@student.univ.ac.id` | Nia Benedict Villocino |
-| `2532005` | `cantika.anandita@student.univ.ac.id` | Cantika Anandita |
+| `2532001` | `budi.sandira@student.univ.ac.id` | Budi Sandira |
+| `2532002` | `irwan.bulolo@student.univ.ac.id` | Irwan Bulolo |
+| `2532003` | `pari.wijaya@student.univ.ac.id` | Pari Wijaya |
+| `2532004` | `reza.gultom@student.univ.ac.id` | Reza Gultom |
+| `2532005` | `albert.hans@student.univ.ac.id` | Albert Hans |
 
 Mahasiswa contoh untuk menguji pendaftaran publik (belum terdaftar, silakan daftar):
 
@@ -227,7 +226,7 @@ Butuh Bearer token admin:
 - `POST /uploads` — multipart, field `file` (PNG/JPG/WEBP/GIF, maks 5 MB)
 - `GET|PUT /profile`, `PUT /system`, `GET|POST /logs`, `GET|POST|PUT|DELETE /admins`
 
-Untuk klien mahasiswa (Web/Android ke depan):
+Untuk klien mahasiswa (web dan Android):
 
 - `POST /public/student-login` → token mahasiswa (hanya akun `TERVERIFIKASI`)
 - `GET /student/bootstrap`
@@ -273,7 +272,7 @@ repayment   = principal
 8. Buka **Audit Log** → “Muat Ulang Log” menampilkan aksi terbaru dari database.
 9. Buka halaman login → “Buat akun” → isi NIM/email kampus → data nama/jurusan
    terisi otomatis → daftar → status menunggu ACC Humas.
-10. Buka **http://localhost:3000/mahasiswa** → login `remansson@student.univ.ac.id`
+10. Buka **http://localhost:3000/mahasiswa** → login `budi.sandira@student.univ.ac.id`
     → cek katalog, pesanan, lapak, event, dana darurat, profil.
 11. Login sebagai akun yang ditolak → cek alasan → daftar ulang → status kembali pending.
 12. Login admin → lupa kata sandi → minta OTP → masukkan OTP lingkungan pengembangan → kata sandi
@@ -318,13 +317,12 @@ mendekati realtime.
 
 ## 9. Struktur perubahan utama
 
-- `databases/schema.sql`, `databases/migration.sql` — skema lama (dipertahankan).
+- `databases/schema.sql` — skema lengkap; `databases/seed-v2.sql` — data demo.
 - `scripts/setup-v2.js` — setup + seed konsep terbaru.
 - `scripts/smoke-test-v2.js` — uji end-to-end API.
 - `src/routes/koperasi-v2.js` — seluruh endpoint `/api/v2`.
 - `src/utils/otp-delivery.js` — pengiriman OTP via SMTP email / WhatsApp (Fonnte).
-- `src/app.js` — mount `/api/v2` dan static `/uploads`; API legacy hanya aktif
-  bila `ENABLE_LEGACY_API=true` (default mati, `/api/legacy` menjawab 410).
+- `src/app.js` — mount `/api/v2`, `/api/auth`, dan static `/uploads`.
 - `frontend-web/src/context/KoperasiContext.jsx` — context v2.
 - `frontend-web/src/pages/` — `DataAnggota`, `MasterMahasiswa`, `Pesanan`,
   `DanaDarurat`, `Marketplace`, `EventTenant`, `Dashboard`, `AuditLog`, `Pengaturan`.

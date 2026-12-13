@@ -66,6 +66,34 @@ const studentLogin = (email, password = "mahasiswa123") =>
     body: { email, password },
   });
 
+/* Iuran bulanan memblokir portal; lunasi via QRIS publik agar skenario uji
+   lain bisa berjalan seperti mahasiswa yang sudah aktif. */
+async function lunasiPajak(token) {
+  const daftar = await panggil("/api/v2/student/pajak", { token });
+  const tagihan = (daftar.data?.tagihan || []).find(
+    (item) => item.status === "unpaid"
+  );
+
+  if (!tagihan) return true;
+
+  const qris = await panggil(`/api/v2/student/pajak/${tagihan.id}/qris`, {
+    method: "POST",
+    token,
+    body: {},
+  });
+  const tokenPajak =
+    (qris.data?.paymentUrl || "").split("/bayar-pajak/")[1] || "";
+
+  if (!tokenPajak) return false;
+
+  const bayar = await panggil(`/api/v2/public/pajak/${tokenPajak}/confirm`, {
+    method: "POST",
+    body: {},
+  });
+
+  return bayar.status === 200;
+}
+
 function cariMember(bootstrap, nim) {
   return (bootstrap?.members || []).find((item) => item.nim === nim);
 }
@@ -166,6 +194,8 @@ async function main() {
     "Login mahasiswa setelah diverifikasi"
   );
   const studentToken = loginSetelahVerifikasi.data?.token;
+
+  cek(await lunasiPajak(studentToken), "Lunasi iuran bulanan mahasiswa uji");
 
   /* ---------- LUPA KATA SANDI (OTP NYATA) ---------- */
   console.log("\n[3] Lupa kata sandi berbasis OTP");
@@ -328,9 +358,11 @@ async function main() {
 
   /* ---------- PESANAN & STOK ---------- */
   console.log("\n[6] Pesanan marketplace & stok");
-  const loginRemansson = await studentLogin("remansson@student.univ.ac.id");
-  cek(loginRemansson.status === 200, "Login mahasiswa pembeli");
-  const pembeliToken = loginRemansson.data?.token;
+  const loginPembeli = await studentLogin("irwan.bulolo@student.univ.ac.id");
+  cek(loginPembeli.status === 200, "Login mahasiswa pembeli");
+  const pembeliToken = loginPembeli.data?.token;
+
+  cek(await lunasiPajak(pembeliToken), "Lunasi iuran bulanan pembeli uji");
 
   const pesanSendiri = await panggil("/api/v2/student/orders", {
     method: "POST",
@@ -412,12 +444,12 @@ async function main() {
     });
     cek(konfirmasi.status === 200, "Admin mengonfirmasi pesanan");
 
-    const selesai = await panggil(`/api/v2/orders/${pesananBaru2.id}/status`, {
-      method: "PUT",
-      token: adminToken,
-      body: { status: "completed" },
+    const selesai = await panggil(`/api/v2/student/orders/${pesananBaru2.id}/selesai`, {
+      method: "POST",
+      token: pembeliToken,
+      body: {},
     });
-    cek(selesai.status === 200, "Admin menyelesaikan pesanan");
+    cek(selesai.status === 200, "Pembeli menerima pesanan", selesai.data);
   }
 
   /* ---------- EVENT, KUOTA & DUPLIKAT TENANT ---------- */
@@ -498,8 +530,8 @@ async function main() {
     token: pembeliToken,
   });
   cek(quote.status === 200, "Quote biaya dana darurat");
-  cek(quote.data?.adminFee === 3750, "Biaya admin 5% = 3.750");
-  cek(quote.data?.disbursed === 71250, "Dana diterima = 71.250");
+  cek(quote.data?.adminFee === 0, "Tanpa potongan di muka");
+  cek(quote.data?.disbursed === 75000, "Dana diterima penuh = 75.000");
   cek(quote.data?.repayment === 75000, "Pengembalian = pokok");
 
   const pinjaman = await panggil("/api/v2/student/emergency-loans", {

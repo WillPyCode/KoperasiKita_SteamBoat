@@ -54,7 +54,7 @@ router.post("/login", async (req, res, next) => {
     }
 
     const [rows] = await pool.query(
-      `SELECT id, external_id, nama_lengkap, email, no_hp, kata_sandi,
+      `SELECT id, id_eksternal, nama_lengkap, email, no_hp, kata_sandi,
               peran, jabatan, status_verifikasi
          FROM pengguna
         WHERE email = ? AND dihapus_pada IS NULL
@@ -95,7 +95,7 @@ router.post("/login", async (req, res, next) => {
     return res.json({
       token,
       account: {
-        id: user.external_id,
+        id: user.id_eksternal,
         nama: user.nama_lengkap,
         email: user.email,
         role: user.jabatan || "Administrator",
@@ -153,7 +153,7 @@ router.post("/register", async (req, res, next) => {
 
     const [result] = await connection.query(
       `INSERT INTO pengguna
-        (external_id, nama_lengkap, email, kata_sandi, no_hp,
+        (id_eksternal, nama_lengkap, email, kata_sandi, no_hp,
          peran, kategori_akun, nik, status_verifikasi, jabatan)
        VALUES (?, ?, ?, ?, ?, 'admin_aplikasi', 'umum', ?, 'MENUNGGU', 'Administrator')`,
       [crypto.randomUUID(), nama, email, hash, telepon, nik]
@@ -166,7 +166,7 @@ router.post("/register", async (req, res, next) => {
 
     await connection.query(
       `INSERT INTO log_aktivitas
-        (external_id, id_pelaku, peran_pelaku, jenis_aksi, nama_tabel,
+        (id_eksternal, id_pelaku, peran_pelaku, jenis_aksi, nama_tabel,
          id_data, keterangan, status)
        VALUES (?, ?, 'Calon Admin', 'Registrasi Akun', 'Autentikasi',
                ?, ?, 'Berhasil')`,
@@ -192,60 +192,7 @@ router.post("/register", async (req, res, next) => {
   }
 });
 
-/* PROFIL ADMIN YANG SEDANG LOGIN */
-
-router.get("/me", requireAuth, async (req, res) => {
-  return res.json(mapProfile(req.user));
-});
-
-router.put("/me", requireAuth, async (req, res, next) => {
-  try {
-    const nama = String(req.body?.nama || "").trim();
-    const email = String(req.body?.email || "").trim().toLowerCase();
-    const telepon = String(req.body?.telepon || "").trim();
-
-    if (!nama || !email) {
-      return res.status(400).json({ error: "Nama dan email wajib diisi." });
-    }
-
-    if (!emailValid(email)) {
-      return res.status(400).json({ error: "Alamat email tidak valid." });
-    }
-
-    if (telepon && !teleponValid(telepon)) {
-      return res.status(400).json({ error: "Nomor telepon tidak valid." });
-    }
-
-    const [duplikat] = await pool.query(
-      `SELECT id FROM pengguna
-        WHERE email = ? AND id <> ? AND dihapus_pada IS NULL
-        LIMIT 1`,
-      [email, req.user.id]
-    );
-
-    if (duplikat.length > 0) {
-      return res.status(409).json({ error: "Email sudah digunakan akun lain." });
-    }
-
-    await pool.query(
-      `UPDATE pengguna
-          SET nama_lengkap = ?, email = ?, no_hp = ?
-        WHERE id = ?`,
-      [nama, email, telepon || req.user.no_hp, req.user.id]
-    );
-
-    const [rows] = await pool.query(
-      `SELECT id, external_id, nama_lengkap, email, no_hp, peran, jabatan,
-              status_verifikasi
-         FROM pengguna WHERE id = ? LIMIT 1`,
-      [req.user.id]
-    );
-
-    return res.json(mapProfile(rows[0]));
-  } catch (error) {
-    return next(error);
-  }
-});
+/* PROFIL ADMIN ADA DI /api/v2/profile. */
 
 /* UBAH KATA SANDI */
 

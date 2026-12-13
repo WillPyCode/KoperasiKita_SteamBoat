@@ -263,11 +263,11 @@ public class LoansAdapter extends
                 );
 
                 holder.tvLoanStatusDescription.setText(
-                        "Pinjaman aktif dalam mode simulasi."
+                        "Pinjaman aktif. Kembalikan dana dari saldo KoperasiPay."
                 );
 
                 holder.layoutLoanActions.setVisibility(
-                        View.VISIBLE
+                        View.GONE
                 );
 
                 holder.layoutLoanNextPayment.setVisibility(
@@ -324,7 +324,7 @@ public class LoansAdapter extends
                 );
 
                 holder.tvLoanStatusDescription.setText(
-                        "Pengajuan demo menunggu "
+                        "Pengajuan menunggu persetujuan pengurus. "
                                 + "persetujuan Admin."
                 );
 
@@ -340,7 +340,7 @@ public class LoansAdapter extends
                 );
 
                 holder.tvLoanStatusDescription.setText(
-                        "Pinjaman demo telah dilunasi."
+                        "Pinjaman telah dilunasi."
                 );
 
                 break;
@@ -376,6 +376,32 @@ public class LoansAdapter extends
                 );
 
                 break;
+        }
+
+        // Tampilan data nyata: sembunyikan bagian khusus data lama.
+        holder.tvLoanTierTitle.setText("Pinjaman Dana Darurat");
+        holder.tvLoanSummary.setText(
+                "Status: " + holder.tvLoanStatusBadge.getText()
+        );
+        holder.tvLoanTenor.setText(
+                formatRupiah(loan.getInterestAmount())
+        );
+        holder.tvLoanInterest.setText(
+                formatRupiah(Math.max(0, loan.getAmount() - loan.getInterestAmount()))
+        );
+
+        holder.layoutLoanActions.setVisibility(View.GONE);
+        holder.layoutLoanNextPayment.setVisibility(View.GONE);
+        holder.tvLoanGracePeriod.setVisibility(View.GONE);
+        holder.tvLoanFineCap.setVisibility(View.GONE);
+        holder.tvLoanFineInfo.setVisibility(View.GONE);
+
+        if (holder.tvLoanFineAmount.getParent() instanceof View) {
+            ((View) holder.tvLoanFineAmount.getParent()).setVisibility(View.GONE);
+        }
+
+        if (holder.tvLoanInstallment.getParent() instanceof View) {
+            ((View) holder.tvLoanInstallment.getParent()).setVisibility(View.GONE);
         }
     }
 

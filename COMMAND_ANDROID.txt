@@ -1,0 +1,162 @@
+=====================================================================
+ KOPERASIKITA - COMMAND MENJALANKAN APLIKASI ANDROID (TERHUBUNG API)
+=====================================================================
+
+Folder proyek Android:
+  C:\Users\Remansson\Desktop\KoperasiKita_SteamBoat\DemoKoperasiKita
+
+Aplikasi Android sekarang memakai backend web yang sama:
+  Express + MySQL + REST /api/v2
+Data yang tampil (saldo, mutasi, pesanan, pinjaman, produk, profil)
+diambil langsung dari database KoperasiKita, bukan data contoh lagi.
+
+
+---------------------------------------------------------------------
+ LANGKAH 1 - JALANKAN BACKEND WEB DULU
+---------------------------------------------------------------------
+1. Buka Laragon, klik Start All (MySQL 8.4).
+2. Buka PowerShell:
+
+   cd "$env:USERPROFILE\Desktop\KoperasiKita_SteamBoat"
+   npm.cmd start
+
+   Tunggu sampai muncul:
+     "Database MySQL berhasil terhubung"
+     "API KoperasiKita berjalan pada http://localhost:3000"
+
+3. Cek API di browser:
+   http://localhost:3000/api/health
+
+4. Bila database masih memakai nama kolom lama, jalankan sekali:
+   npm.cmd run setup
+
+Catatan:
+- Jika port 3000 sudah dipakai, matikan server lama dulu.
+  Get-NetTCPConnection -LocalPort 3000
+  Stop-Process -Id <PID>
+- Jika data ingin di-reset total, lihat COMMAND_BUKA_WEB.txt.
+
+
+---------------------------------------------------------------------
+ LANGKAH 2 - HUBUNGKAN EMULATOR KE SERVER (PENTING)
+---------------------------------------------------------------------
+Windows Firewall sering memblokir akses emulator ke 10.0.2.2:3000.
+Solusi paling aman: pakai adb reverse.
+
+   $adb = "$env:LOCALAPPDATA\Android\Sdk\platform-tools\adb.exe"
+   & $adb reverse tcp:3000 tcp:3000
+
+Aplikasi otomatis mencoba dua alamat:
+   1. http://127.0.0.1:3000  (dipakai lewat adb reverse)
+   2. http://10.0.2.2:3000   (localhost komputer dari emulator)
+
+Jalankan perintah adb reverse setiap kali emulator di-restart.
+
+
+---------------------------------------------------------------------
+ LANGKAH 3 - BUILD DAN INSTALL APLIKASI
+---------------------------------------------------------------------
+   cd "$env:USERPROFILE\Desktop\KoperasiKita_SteamBoat\DemoKoperasiKita"
+   .\gradlew.bat assembleDebug
+
+Install ke emulator/perangkat:
+
+   & "$env:LOCALAPPDATA\Android\Sdk\platform-tools\adb.exe" install -r app\build\outputs\apk\debug\app-debug.apk
+
+Atau langsung build + install:
+
+   .\gradlew.bat installDebug
+
+Buka aplikasi "Demo KoperasiKita" di emulator.
+
+
+---------------------------------------------------------------------
+ AKUN UJI (DATA DATABASE SAAT INI)
+---------------------------------------------------------------------
+Semua akun mahasiswa memakai kata sandi: mahasiswa123
+
+   budi.sandira@student.univ.ac.id    (NIM 2532001)
+   irwan.bulolo@student.univ.ac.id    (NIM 2532002)
+   pari.wijaya@student.univ.ac.id     (NIM 2532003)
+   reza.gultom@student.univ.ac.id     (NIM 2532004)
+   albert.hans@student.univ.ac.id     (NIM 2532005)
+
+Login hanya berhasil untuk akun dengan status TERVERIFIKASI.
+Akun yang masih MENUNGGU akan mendapat pesan dari server.
+
+
+---------------------------------------------------------------------
+ FITUR YANG SUDAH TERHUBUNG KE BACKEND
+---------------------------------------------------------------------
+- Login mahasiswa (JWT) dan sesi tersimpan otomatis.
+- Beranda: nama, NIM, saldo aktif, escrow, jaminan, simpanan wajib.
+- Marketplace: katalog produk asli, checkout KoperasiPay.
+- Pesanan: daftar pesanan + status escrow dari database.
+- Dompet: saldo, mutasi, top up dengan OTP.
+- Pinjaman: daftar pinjaman, plafon, pengajuan dana darurat.
+- Simpanan Anggota: jaminan, simpanan wajib, iuran.
+- Buka Lapak: tambah produk + unggah foto ke server.
+- Profil: data anggota dan logout.
+- Notifikasi: ringkasan aktivitas dari bootstrap API.
+- Riwayat Transaksi: mutasi KoperasiPay.
+- Lupa kata sandi: kirim OTP + ubah kata sandi lewat API.
+
+Fitur yang sengaja hanya ada di web (belum ada endpoint anggota):
+- Tarik saldo (withdraw).
+- Resign / pengunduran diri.
+- Pengajuan KYC untuk akun yang sudah login.
+- Audit log sistem.
+- Control Demo / simulator admin.
+- Konfirmasi pesanan selesai & pencairan escrow (dilakukan pengurus).
+
+Menu untuk fitur tersebut disembunyikan agar aplikasi tidak
+menampilkan alur atau angka palsu.
+
+
+---------------------------------------------------------------------
+ KALAU MAU DIBUKA DI HP FISIK (BUKAN EMULATOR)
+---------------------------------------------------------------------
+1. Cari IP LAN komputer:
+   ipconfig
+   Contoh: 192.168.1.10
+
+2. Edit file:
+   DemoKoperasiKita\app\build.gradle
+   Ubah:
+   buildConfigField "String", "API_BASE_URL", "\"http://192.168.1.10:3000\""
+
+3. Izinkan port 3000 di Windows Firewall (butuh Run as Administrator):
+   netsh advfirewall firewall add rule name="KoperasiKita API 3000" dir=in action=allow protocol=TCP localport=3000
+
+4. Build ulang:
+   .\gradlew.bat assembleDebug
+   .\gradlew.bat installDebug
+
+5. HP dan komputer harus di Wi-Fi yang sama.
+   Jika memakai kabel USB, adb reverse tetap bisa dipakai:
+   adb reverse tcp:3000 tcp:3000
+
+
+---------------------------------------------------------------------
+ KALAU ADA ERROR
+---------------------------------------------------------------------
+1. "Tidak dapat terhubung ke server"
+   -> Backend belum jalan (npm.cmd start) atau adb reverse belum dibuat.
+   -> Cek: adb reverse --list
+
+2. Login gagal "Akun masih menunggu ACC Humas"
+   -> Status akun di database belum TERVERIFIKASI.
+
+3. Data lama masih muncul
+   -> Tutup aplikasi dari recent apps, buka lagi.
+   -> Atau logout lalu login kembali.
+
+4. Perubahan backend tidak terbaca
+   -> Restart node server.js.
+
+5. build.gradle error buildConfig
+   -> Pastikan buildFeatures { buildConfig true } masih ada.
+
+=====================================================================
+ Selesai.
+=====================================================================

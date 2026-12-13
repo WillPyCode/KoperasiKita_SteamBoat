@@ -244,7 +244,7 @@
                 <TextView
                     android:layout_width="match_parent"
                     android:layout_height="wrap_content"
-                    android:text="Riwayat Pinjaman Lunas"
+                    android:text="Ringkasan Pinjaman"
                     android:textColor="@color/kk_text_secondary"
                     android:textSize="12sp" />
 
@@ -266,7 +266,7 @@
                         <TextView
                             android:layout_width="match_parent"
                             android:layout_height="wrap_content"
-                            android:text="Tier 1"
+                            android:text="Pinjaman Aktif"
                             android:textColor="@color/kk_teal"
                             android:textSize="12sp" />
 
@@ -294,7 +294,7 @@
                         <TextView
                             android:layout_width="match_parent"
                             android:layout_height="wrap_content"
-                            android:text="Tier 2"
+                            android:text="Pinjaman Selesai"
                             android:textColor="@color/kk_teal"
                             android:textSize="12sp" />
 
@@ -670,7 +670,7 @@
             android:layout_marginTop="18dp"
             android:layout_marginBottom="12dp"
             android:gravity="center"
-            android:text="KoperasiKita • Mode Simulasi"
+            android:text="KoperasiKita"
             android:textColor="@color/kk_placeholder"
             android:textSize="11sp" />
 

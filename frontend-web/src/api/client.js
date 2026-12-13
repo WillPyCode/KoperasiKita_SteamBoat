@@ -2,29 +2,33 @@
 
 const TOKEN_KEY = "koperasiToken";
 const SESSION_KEY = "koperasiAdminSession";
+const STUDENT_TOKEN_KEY = "koperasiStudentToken";
+const STUDENT_SESSION_KEY = "koperasiStudentSession";
 
-/* SIMPAN SESI LOGIN (HANYA TOKEN, BUKAN DATA APLIKASI) */
+/* PENYIMPANAN SESI */
 
-export function saveSession(token, account) {
+function simpan(kunci, nilai) {
   try {
-    sessionStorage.setItem(TOKEN_KEY, token);
-    sessionStorage.setItem(SESSION_KEY, JSON.stringify(account));
+    if (kunci.token) sessionStorage.setItem(kunci.token, nilai.token);
+    if (kunci.session) {
+      sessionStorage.setItem(kunci.session, JSON.stringify(nilai.session || {}));
+    }
   } catch (error) {
     console.error("Gagal menyimpan sesi:", error);
   }
 }
 
-export function getToken() {
+function bacaToken(kunci) {
   try {
-    return sessionStorage.getItem(TOKEN_KEY);
+    return sessionStorage.getItem(kunci);
   } catch {
     return null;
   }
 }
 
-export function getSession() {
+function bacaSesi(kunci) {
   try {
-    const raw = sessionStorage.getItem(SESSION_KEY);
+    const raw = sessionStorage.getItem(kunci);
     return raw ? JSON.parse(raw) : null;
   } catch (error) {
     console.error("Gagal membaca sesi:", error);
@@ -32,41 +36,73 @@ export function getSession() {
   }
 }
 
-export function clearSession() {
+function hapus(kunci) {
   try {
-    sessionStorage.removeItem(TOKEN_KEY);
-    sessionStorage.removeItem(SESSION_KEY);
-    sessionStorage.removeItem("adminDemo");
+    kunci.forEach((item) => sessionStorage.removeItem(item));
   } catch (error) {
     console.error("Gagal menghapus sesi:", error);
   }
+}
+
+/* SESI ADMIN */
+
+export function saveSession(token, account) {
+  simpan({ token: TOKEN_KEY, session: SESSION_KEY }, { token, session: account });
+}
+
+export function getToken() {
+  return bacaToken(TOKEN_KEY);
+}
+
+export function getSession() {
+  return bacaSesi(SESSION_KEY);
+}
+
+export function clearSession() {
+  hapus([TOKEN_KEY, SESSION_KEY]);
 }
 
 export function isAuthenticated() {
   return Boolean(getToken() && getSession());
 }
 
+/* SESI MAHASISWA (TERPISAH DARI ADMIN) */
+
+export function saveStudentSession(token, student) {
+  simpan(
+    { token: STUDENT_TOKEN_KEY, session: STUDENT_SESSION_KEY },
+    { token, session: student }
+  );
+}
+
+export function getStudentToken() {
+  return bacaToken(STUDENT_TOKEN_KEY);
+}
+
+export function getStudentSession() {
+  return bacaSesi(STUDENT_SESSION_KEY);
+}
+
+export function clearStudentSession() {
+  hapus([STUDENT_TOKEN_KEY, STUDENT_SESSION_KEY]);
+}
+
+export function isStudentAuthenticated() {
+  return Boolean(getStudentToken() && getStudentSession());
+}
+
 /* REQUEST KE BACKEND */
 
-export async function apiRequest(path, options = {}) {
-  const {
-    method = "GET",
-    body,
-    auth = true
-  } = options;
-
+async function request(path, options = {}, token) {
+  const { method = "GET", body, auth = true } = options;
   const headers = {};
 
   if (body !== undefined) {
     headers["Content-Type"] = "application/json";
   }
 
-  if (auth) {
-    const token = getToken();
-
-    if (token) {
-      headers.Authorization = `Bearer ${token}`;
-    }
+  if (auth && token) {
+    headers.Authorization = `Bearer ${token}`;
   }
 
   let response;
@@ -97,6 +133,7 @@ export async function apiRequest(path, options = {}) {
     );
 
     error.status = response.status;
+    error.data = data;
     throw error;
   }
 
@@ -105,149 +142,14 @@ export async function apiRequest(path, options = {}) {
 
 /* UNGGAH BERKAS MULTIPART (GAMBAR PRODUK / BUKTI TRANSFER) */
 
-export async function uploadFile(file) {
-  const token = getToken();
+async function upload(path, file, token) {
   const form = new FormData();
   form.append("file", file);
-
-  let response;
-
-  try {
-    response = await fetch("/api/v2/uploads", {
-      method: "POST",
-      headers: token ? { Authorization: `Bearer ${token}` } : {},
-      body: form
-    });
-  } catch {
-    throw new Error(
-      "Tidak dapat mengunggah berkas. Pastikan backend sedang berjalan."
-    );
-  }
-
-  let data = null;
-
-  try {
-    data = await response.json();
-  } catch {
-    data = null;
-  }
-
-  if (!response.ok) {
-    throw new Error(data?.error || `Unggah gagal (${response.status}).`);
-  }
-
-  return data;
-}
-
-/* =========================
-   SESI MAHASISWA (TERPISAH DARI ADMIN)
-========================= */
-
-const STUDENT_TOKEN_KEY = "koperasiStudentToken";
-const STUDENT_SESSION_KEY = "koperasiStudentSession";
-
-export function saveStudentSession(token, student) {
-  try {
-    sessionStorage.setItem(STUDENT_TOKEN_KEY, token);
-    sessionStorage.setItem(STUDENT_SESSION_KEY, JSON.stringify(student || {}));
-  } catch (error) {
-    console.error("Gagal menyimpan sesi mahasiswa:", error);
-  }
-}
-
-export function getStudentToken() {
-  try {
-    return sessionStorage.getItem(STUDENT_TOKEN_KEY);
-  } catch {
-    return null;
-  }
-}
-
-export function getStudentSession() {
-  try {
-    const raw = sessionStorage.getItem(STUDENT_SESSION_KEY);
-    return raw ? JSON.parse(raw) : null;
-  } catch {
-    return null;
-  }
-}
-
-export function clearStudentSession() {
-  try {
-    sessionStorage.removeItem(STUDENT_TOKEN_KEY);
-    sessionStorage.removeItem(STUDENT_SESSION_KEY);
-  } catch (error) {
-    console.error("Gagal menghapus sesi mahasiswa:", error);
-  }
-}
-
-export function isStudentAuthenticated() {
-  return Boolean(getStudentToken() && getStudentSession());
-}
-
-/* REQUEST API MAHASISWA */
-
-export async function studentRequest(path, options = {}) {
-  const { method = "GET", body, auth = true } = options;
-  const headers = {};
-
-  if (body !== undefined) {
-    headers["Content-Type"] = "application/json";
-  }
-
-  if (auth) {
-    const token = getStudentToken();
-
-    if (token) {
-      headers.Authorization = `Bearer ${token}`;
-    }
-  }
 
   let response;
 
   try {
     response = await fetch(`/api${path}`, {
-      method,
-      headers,
-      body: body === undefined ? undefined : JSON.stringify(body)
-    });
-  } catch {
-    throw new Error(
-      "Tidak dapat terhubung ke server. Pastikan backend sedang berjalan."
-    );
-  }
-
-  let data = null;
-
-  try {
-    data = await response.json();
-  } catch {
-    data = null;
-  }
-
-  if (!response.ok) {
-    const error = new Error(
-      data?.error || `Permintaan gagal (${response.status}).`
-    );
-
-    error.status = response.status;
-    throw error;
-  }
-
-  return data;
-}
-
-/* UNGGAH BERKAS SEBAGAI MAHASISWA */
-
-export async function studentUpload(file) {
-  const token = getStudentToken();
-  const form = new FormData();
-  form.append("file", file);
-
-  let response;
-
-  try {
-    response = await fetch("/api/v2/student/uploads", {
       method: "POST",
       headers: token ? { Authorization: `Bearer ${token}` } : {},
       body: form
@@ -271,4 +173,20 @@ export async function studentUpload(file) {
   }
 
   return data;
+}
+
+export function apiRequest(path, options) {
+  return request(path, options, getToken());
+}
+
+export function studentRequest(path, options) {
+  return request(path, options, getStudentToken());
+}
+
+export function uploadFile(file) {
+  return upload("/v2/uploads", file, getToken());
+}
+
+export function studentUpload(file) {
+  return upload("/v2/student/uploads", file, getStudentToken());
 }

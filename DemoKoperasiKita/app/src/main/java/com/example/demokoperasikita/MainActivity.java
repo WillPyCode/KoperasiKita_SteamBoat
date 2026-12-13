@@ -15,7 +15,6 @@ import androidx.navigation.ui.AppBarConfiguration;
 import androidx.navigation.ui.NavigationUI;
 
 import com.example.demokoperasikita.ui.auth.LoginActivity;
-import com.example.demokoperasikita.ui.demo.DemoSimulatorBottomSheet;
 import com.example.demokoperasikita.ui.notification.NotificationActivity;
 import com.example.demokoperasikita.utils.WindowInsetsHelper;
 
@@ -29,6 +28,27 @@ public class MainActivity extends AppCompatActivity {
     private AppBarConfiguration appBarConfiguration;
 
     private BottomNavigationView bottomNavigationView;
+
+    private boolean taxRedirected = false;
+
+    @Override
+    protected void onResume() {
+        super.onResume();
+
+        if (!taxRedirected
+                && com.example.demokoperasikita.repository.KoperasiDemoRepository
+                .getInstance().getPajakTertunda() != null) {
+
+            taxRedirected = true;
+
+            startActivity(new Intent(
+                    MainActivity.this,
+                    com.example.demokoperasikita.ui.tax.TaxPaywallActivity.class
+            ));
+
+            finish();
+        }
+    }
 
     @Override
     protected void onCreate(Bundle savedInstanceState) {
@@ -89,9 +109,11 @@ public class MainActivity extends AppCompatActivity {
 
                         R.id.navigation_marketplace,
 
-                        R.id.navigation_wallet,
+                        R.id.navigation_cart,
 
-                        R.id.navigation_loans,
+                        R.id.navigation_tenant,
+
+                        R.id.navigation_wallet,
 
                         R.id.navigation_profile
 
@@ -118,6 +140,35 @@ public class MainActivity extends AppCompatActivity {
                         R.color.kk_bottom_nav_indicator
                 )
         );
+
+        // =====================================
+        // BADGE KERANJANG
+        // =====================================
+
+        com.example.demokoperasikita.repository.KoperasiDemoRepository
+                .getInstance()
+                .getCart()
+                .observe(this, items -> {
+
+                    int jumlah = 0;
+
+                    if (items != null) {
+                        for (com.example.demokoperasikita.model.CartItem item : items) {
+                            jumlah += item.getJumlah();
+                        }
+                    }
+
+                    com.google.android.material.badge.BadgeDrawable badge =
+                            bottomNavigationView.getOrCreateBadge(
+                                    R.id.navigation_cart
+                            );
+
+                    badge.setVisible(jumlah > 0);
+                    badge.setNumber(jumlah);
+                    badge.setBackgroundColor(
+                            ContextCompat.getColor(this, R.color.kk_error)
+                    );
+                });
 
         // =====================================
         // SUBTITLE TOOLBAR
@@ -181,24 +232,13 @@ public class MainActivity extends AppCompatActivity {
             return true;
         }
 
-        // CONTROL DEMO
-
-        if (id == R.id.action_admin_demo) {
-
-            DemoSimulatorBottomSheet bottomSheet =
-                    new DemoSimulatorBottomSheet();
-
-            bottomSheet.show(
-                    getSupportFragmentManager(),
-                    "DemoSimulatorBottomSheet"
-            );
-
-            return true;
-        }
-
         // LOGOUT
 
         if (id == R.id.action_logout) {
+
+            com.example.demokoperasikita.repository.KoperasiDemoRepository
+                    .getInstance()
+                    .logout();
 
             Intent intent = new Intent(
                     MainActivity.this,

@@ -252,7 +252,7 @@
                 android:layout_height="wrap_content"
                 android:layout_marginTop="26dp"
                 android:layout_marginBottom="12dp"
-                android:text="Tingkatan Pinjaman"
+                android:text="Ketentuan Pinjaman Mikro"
                 android:textColor="@color/kk_text_primary"
                 android:textSize="18sp"
                 android:textStyle="bold" />
@@ -283,7 +283,7 @@
                             android:layout_width="0dp"
                             android:layout_height="wrap_content"
                             android:layout_weight="1"
-                            android:text="Tier 1"
+                            android:text="Nominal"
                             android:textColor="@color/kk_text_primary"
                             android:textSize="16sp"
                             android:textStyle="bold" />
@@ -294,7 +294,7 @@
                             android:layout_height="wrap_content"
                             android:background="@drawable/bg_badge_green"
                             android:padding="8dp"
-                            android:text="Tier Awal"
+                            android:text="Rp50.000 - Rp500.000"
                             android:textColor="@color/kk_success"
                             android:textSize="11sp" />
 
@@ -304,7 +304,7 @@
                         android:layout_width="match_parent"
                         android:layout_height="wrap_content"
                         android:layout_marginTop="8dp"
-                        android:text="Plafon maksimal Rp100.000"
+                        android:text="Nominal Rp50.000 - Rp500.000"
                         android:textColor="@color/kk_teal"
                         android:textSize="15sp"
                         android:textStyle="bold" />
@@ -313,7 +313,7 @@
                         android:layout_width="match_parent"
                         android:layout_height="wrap_content"
                         android:layout_marginTop="5dp"
-                        android:text="Bunga 1,5% per bulan. Khusus mahasiswa terverifikasi."
+                        android:text="Khusus mahasiswa terverifikasi dan tanpa tunggakan."
                         android:textColor="@color/kk_text_secondary"
                         android:textSize="12sp"
                         android:lineSpacingExtra="3dp" />
@@ -337,7 +337,7 @@
                             android:layout_width="0dp"
                             android:layout_height="wrap_content"
                             android:layout_weight="1"
-                            android:text="Tier 2"
+                            android:text="Biaya Admin"
                             android:textColor="@color/kk_text_primary"
                             android:textSize="16sp"
                             android:textStyle="bold" />
@@ -358,7 +358,7 @@
                         android:layout_width="match_parent"
                         android:layout_height="wrap_content"
                         android:layout_marginTop="8dp"
-                        android:text="Plafon maksimal Rp300.000"
+                        android:text="5% dari pokok pinjaman"
                         android:textColor="@color/kk_teal"
                         android:textSize="15sp"
                         android:textStyle="bold" />
@@ -367,7 +367,7 @@
                         android:layout_width="match_parent"
                         android:layout_height="wrap_content"
                         android:layout_marginTop="5dp"
-                        android:text="Bunga 1,5% per bulan. Syarat 2x pelunasan Tier 1 dan simpanan wajib minimal Rp50.000."
+                        android:text="Minimal Rp1.000 dan maksimal Rp15.000, dipotong saat pencairan."
                         android:textColor="@color/kk_text_secondary"
                         android:textSize="12sp"
                         android:lineSpacingExtra="3dp" />
@@ -379,7 +379,7 @@
                         android:layout_marginTop="10dp"
                         android:background="@drawable/bg_kk_info"
                         android:padding="10dp"
-                        android:text="Pelunasan Tier 1: 0/2"
+                        android:text="Tidak ada bunga bulanan."
                         android:textColor="@color/kk_teal"
                         android:textSize="12sp" />
 
@@ -402,7 +402,7 @@
                             android:layout_width="0dp"
                             android:layout_height="wrap_content"
                             android:layout_weight="1"
-                            android:text="Tier 3"
+                            android:text="Pengembalian"
                             android:textColor="@color/kk_text_primary"
                             android:textSize="16sp"
                             android:textStyle="bold" />
@@ -423,7 +423,7 @@
                         android:layout_width="match_parent"
                         android:layout_height="wrap_content"
                         android:layout_marginTop="8dp"
-                        android:text="Plafon maksimal Rp500.000"
+                        android:text="Sesuai pokok pinjaman"
                         android:textColor="@color/kk_teal"
                         android:textSize="15sp"
                         android:textStyle="bold" />
@@ -432,7 +432,7 @@
                         android:layout_width="match_parent"
                         android:layout_height="wrap_content"
                         android:layout_marginTop="5dp"
-                        android:text="Bunga 1,25% per bulan. Syarat 3x pelunasan Tier 2 dan simpanan wajib minimal Rp100.000."
+                        android:text="Dana diterima = pokok pinjaman - biaya admin."
                         android:textColor="@color/kk_text_secondary"
                         android:textSize="12sp"
                         android:lineSpacingExtra="3dp" />
@@ -444,7 +444,7 @@
                         android:layout_marginTop="10dp"
                         android:background="@drawable/bg_kk_info"
                         android:padding="10dp"
-                        android:text="Pelunasan Tier 2: 0/3"
+                        android:text="Tanpa bunga dan tanpa denda berlebih."
                         android:textColor="@color/kk_teal"
                         android:textSize="12sp" />
 
@@ -595,7 +595,7 @@
                     android:layout_height="wrap_content"
                     android:layout_marginTop="8dp"
                     android:gravity="center"
-                    android:text="Riwayat pengajuan demo akan ditampilkan di sini."
+                    android:text="Riwayat pengajuan akan ditampilkan di sini."
                     android:textColor="@color/kk_text_secondary"
                     android:textSize="12sp"
                     android:lineSpacingExtra="3dp" />
@@ -621,7 +621,7 @@
                 android:layout_marginTop="18dp"
                 android:layout_marginBottom="12dp"
                 android:gravity="center"
-                android:text="KoperasiKita • Mode Simulasi"
+                android:text="KoperasiKita"
                 android:textColor="@color/kk_text_secondary"
                 android:textSize="11sp" />
 

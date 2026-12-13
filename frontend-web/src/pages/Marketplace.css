@@ -38,7 +38,7 @@
 
 .market-tabs button.active,
 .market-subtabs button.active {
-  background: #9168b6;
+  background: #159b78;
   color: white;
 }
 
@@ -47,7 +47,7 @@
   background: #ede5f6;
 }
 
-/* KARTU ESCROW */
+/* KARTU PEMBAYARAN AMAN */
 
 .market-escrow-grid {
   display: grid;
@@ -93,7 +93,7 @@
 }
 
 .market-search:focus-within {
-  border-color: #9168b6;
+  border-color: #159b78;
 }
 
 .market-filter {
@@ -120,7 +120,7 @@
   padding: 10px 18px;
   border: none;
   border-radius: 9px;
-  background: #9168b6;
+  background: #159b78;
   color: white;
   font-size: 13px;
   font-weight: 600;
@@ -128,14 +128,14 @@
 }
 
 .market-primary:hover {
-  background: #8054a9;
+  background: #159b78;
 }
 
 .market-link {
   margin-left: auto;
   border: none;
   background: transparent;
-  color: #9168b6;
+  color: #159b78;
   font-size: 12px;
   font-weight: 600;
   cursor: pointer;
@@ -281,7 +281,7 @@
 
 .market-status.dikembalikan {
   background: #ede3fa;
-  color: #8054a9;
+  color: #159b78;
 }
 
 /* AKSI TABEL */
@@ -298,10 +298,10 @@
   justify-content: center;
   gap: 6px;
   padding: 7px 11px;
-  border: 1px solid #9168b6;
+  border: 1px solid #159b78;
   border-radius: 7px;
   background: transparent;
-  color: #9168b6;
+  color: #159b78;
   font-size: 11px;
   font-weight: 600;
   cursor: pointer;
@@ -387,7 +387,7 @@
 
 .market-form input:focus,
 .market-form select:focus {
-  border-color: #9168b6;
+  border-color: #159b78;
 }
 
 .market-modal-footer {
@@ -426,13 +426,13 @@
   color: white;
 }
 
-/* CATATAN DEMO */
+/* CATATAN PEMBAYARAN */
 
 .market-demo-note {
   padding: 12px;
   background: #f1edf8;
   border-radius: 8px;
-  color: #8054a9;
+  color: #159b78;
   font-size: 12px;
   line-height: 1.5;
   margin-bottom: 18px;

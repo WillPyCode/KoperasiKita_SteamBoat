@@ -13,21 +13,23 @@
     <item
         android:id="@+id/navigation_marketplace"
         android:icon="@drawable/ic_marketplace"
-        android:title="Market" />
+        android:title="Katalog" />
 
-    <!-- KOPERASIPAY -->
-
-    <item
-        android:id="@+id/navigation_wallet"
-        android:icon="@drawable/ic_wallet"
-        android:title="Dompet" />
-
-    <!-- PINJAMAN -->
+    <!-- KERANJANG -->
 
     <item
-        android:id="@+id/navigation_loans"
-        android:icon="@drawable/ic_loan"
-        android:title="Pinjaman" />
+        android:id="@+id/navigation_cart"
+        android:icon="@drawable/ic_cart"
+        android:title="Keranjang" />
+
+    <!-- TENANT / EVENT -->
+
+    <item
+        android:id="@+id/navigation_tenant"
+        android:icon="@drawable/ic_kk_store"
+        android:title="Tenant" />
+
+    <!-- PINJAMAN (dibuka dari menu Beranda) -->
 
     <!-- PROFIL -->
 

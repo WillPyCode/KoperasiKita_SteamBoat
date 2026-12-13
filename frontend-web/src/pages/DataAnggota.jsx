@@ -13,6 +13,8 @@ import {
 
 import { useKoperasi } from "../context/KoperasiContext";
 
+import { konfirmasi } from "../components/Confirm";
+
 import "./DataAnggota.css";
 import "./Modules.css";
 
@@ -27,6 +29,7 @@ export default function DataAnggota() {
   const [reason, setReason] = useState("");
   const [saving, setSaving] = useState(false);
   const [error, setError] = useState("");
+  const [pageError, setPageError] = useState("");
 
   const pending = useMemo(
     () => members.filter((item) => item.status === "pending"),
@@ -51,6 +54,14 @@ export default function DataAnggota() {
   }, [members, search, filter]);
 
   const approve = async (item) => {
+    const setuju = await konfirmasi({
+      title: "Setujui Anggota",
+      message: `Setujui pendaftaran ${item.nama} (${item.nim})?`,
+      confirmLabel: "Ya, setujui"
+    });
+
+    if (!setuju) return;
+
     setSaving(true);
     try {
       await verifyMember(item.id, "approve");
@@ -61,25 +72,35 @@ export default function DataAnggota() {
   };
 
   const removeMember = async (item) => {
-    if (
-      !window.confirm(
-        `Hapus data anggota ${item.nama} (${item.nim})? Data historis transaksi tetap tersimpan.`
-      )
-    ) {
-      return;
-    }
+    const setuju = await konfirmasi({
+      title: "Hapus Anggota",
+      message: `Hapus data anggota ${item.nama} (${item.nim})? Data historis transaksi tetap tersimpan.`,
+      confirmLabel: "Ya, hapus",
+      danger: true
+    });
+
+    if (!setuju) return;
 
     try {
       await deleteMember(item.id);
       setSelected(null);
     } catch (err) {
-      alert(err?.message || "Gagal menghapus anggota.");
+      setPageError(err?.message || "Gagal menghapus anggota.");
     }
   };
 
   const submitReject = async (e) => {
     e.preventDefault();
     if (!rejectTarget) return;
+
+    const setuju = await konfirmasi({
+      title: "Tolak Pendaftaran",
+      message: `Tolak pendaftaran ${rejectTarget.nama} (${rejectTarget.nim})?`,
+      confirmLabel: "Ya, tolak",
+      danger: true
+    });
+
+    if (!setuju) return;
 
     setSaving(true);
     setError("");
@@ -98,6 +119,7 @@ export default function DataAnggota() {
 
   return (
     <div className="anggota-page">
+      {pageError && <p className="module-error">{pageError}</p>}
       <div className="dashboard-heading">
         <h1>Verifikasi Anggota</h1>
         <p>
@@ -410,6 +432,33 @@ export default function DataAnggota() {
               >
                 Tutup
               </button>
+              {selected.status === "TERVERIFIKASI" && (
+                <button
+                  className="anggota-detail-reject"
+                  disabled={saving}
+                  onClick={async () => {
+                    const setuju = await konfirmasi({
+                      title: "Batalkan Verifikasi",
+                      message: `Batalkan verifikasi ${selected.nama} (${selected.nim})? Anggota tidak dapat memakai portal sampai diverifikasi ulang.`,
+                      confirmLabel: "Ya, batalkan",
+                      danger: true
+                    });
+
+                    if (!setuju) return;
+
+                    setSaving(true);
+                    try {
+                      await verifyMember(selected.id, "unverify");
+                      setSelected(null);
+                    } finally {
+                      setSaving(false);
+                    }
+                  }}
+                >
+                  <XCircle size={18} />
+                  Batalkan Verifikasi
+                </button>
+              )}
             </div>
           </div>
         </div>

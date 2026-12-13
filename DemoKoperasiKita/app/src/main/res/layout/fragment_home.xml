@@ -208,7 +208,7 @@
                     android:layout_width="match_parent"
                     android:layout_height="wrap_content"
                     android:layout_marginTop="8dp"
-                    android:text="—"
+                    android:text="â€”"
                     android:textColor="@color/kk_white"
                     android:textSize="29sp"
                     android:textStyle="bold"
@@ -392,7 +392,7 @@
                             android:layout_height="wrap_content"
                             android:layout_marginTop="8dp"
                             android:gravity="center"
-                            android:text="Simpanan"
+                            android:text="Notifikasi"
                             android:textColor="@color/kk_text_primary"
                             android:textSize="11sp"
                             android:textStyle="bold" />
@@ -494,7 +494,7 @@
                             android:layout_height="wrap_content"
                             android:layout_marginTop="8dp"
                             android:gravity="center"
-                            android:text="Market"
+                            android:text="Marketplace"
                             android:textColor="@color/kk_text_primary"
                             android:textSize="11sp"
                             android:textStyle="bold" />
@@ -543,13 +543,130 @@
                             android:layout_height="wrap_content"
                             android:layout_marginTop="8dp"
                             android:gravity="center"
-                            android:text="Buka Lapak"
+                            android:text="Lapak Saya"
                             android:textColor="@color/kk_text_primary"
                             android:textSize="11sp"
                             android:textStyle="bold" />
 
                     </LinearLayout>
 
+                </com.google.android.material.card.MaterialCardView>
+
+            </LinearLayout>
+
+            <!-- BARIS LAYANAN TAMBAHAN -->
+
+            <LinearLayout
+                android:layout_width="match_parent"
+                android:layout_height="wrap_content"
+                android:layout_marginTop="6dp"
+                android:orientation="horizontal">
+
+                <!-- PESANAN -->
+
+                <com.google.android.material.card.MaterialCardView
+                    android:id="@+id/btnNavOrders"
+                    android:layout_width="0dp"
+                    android:layout_height="94dp"
+                    android:layout_weight="1"
+                    android:layout_marginEnd="3dp"
+                    android:clickable="true"
+                    android:focusable="true"
+                    app:cardBackgroundColor="@color/kk_white"
+                    app:cardCornerRadius="12dp"
+                    app:cardElevation="0dp"
+                    app:strokeWidth="0dp">
+
+                    <LinearLayout
+                        android:layout_width="match_parent"
+                        android:layout_height="match_parent"
+                        android:gravity="center"
+                        android:orientation="vertical">
+
+                        <FrameLayout
+                            android:layout_width="43dp"
+                            android:layout_height="43dp"
+                            android:background="@drawable/bg_kk_info">
+
+                            <ImageView
+                                android:layout_width="25dp"
+                                android:layout_height="25dp"
+                                android:layout_gravity="center"
+                                android:contentDescription="Pesanan"
+                                android:src="@drawable/ic_kk_orders"
+                                app:tint="@color/kk_teal" />
+                        </FrameLayout>
+
+                        <TextView
+                            android:layout_width="match_parent"
+                            android:layout_height="wrap_content"
+                            android:layout_marginTop="8dp"
+                            android:gravity="center"
+                            android:text="Pesanan"
+                            android:textColor="@color/kk_text_primary"
+                            android:textSize="11sp"
+                            android:textStyle="bold" />
+                    </LinearLayout>
+                </com.google.android.material.card.MaterialCardView>
+
+                <!-- EVENT TENANT -->
+
+                <com.google.android.material.card.MaterialCardView
+                    android:id="@+id/btnNavTenant"
+                    android:layout_width="0dp"
+                    android:layout_height="94dp"
+                    android:layout_weight="1"
+                    android:layout_marginStart="3dp"
+                    android:clickable="true"
+                    android:focusable="true"
+                    app:cardBackgroundColor="@color/kk_white"
+                    app:cardCornerRadius="12dp"
+                    app:cardElevation="0dp"
+                    app:strokeWidth="0dp">
+
+                    <LinearLayout
+                        android:layout_width="match_parent"
+                        android:layout_height="match_parent"
+                        android:gravity="center"
+                        android:orientation="vertical">
+
+                        <FrameLayout
+                            android:layout_width="43dp"
+                            android:layout_height="43dp"
+                            android:background="@drawable/bg_kk_info">
+
+                            <ImageView
+                                android:layout_width="25dp"
+                                android:layout_height="25dp"
+                                android:layout_gravity="center"
+                                android:contentDescription="Event tenant"
+                                android:src="@drawable/ic_kk_store"
+                                app:tint="@color/kk_teal" />
+                        </FrameLayout>
+
+                        <TextView
+                            android:layout_width="match_parent"
+                            android:layout_height="wrap_content"
+                            android:layout_marginTop="8dp"
+                            android:gravity="center"
+                            android:text="Event Tenant"
+                            android:textColor="@color/kk_text_primary"
+                            android:textSize="11sp"
+                            android:textStyle="bold" />
+                                    <View
+                    android:layout_width="0dp"
+                    android:layout_height="1dp"
+                    android:layout_weight="1"
+                    android:layout_marginStart="3dp"
+                    android:layout_marginEnd="3dp" />
+
+                <View
+                    android:layout_width="0dp"
+                    android:layout_height="1dp"
+                    android:layout_weight="1"
+                    android:layout_marginStart="3dp" />
+
+</LinearLayout>
                 </com.google.android.material.card.MaterialCardView>
 
             </LinearLayout>
@@ -628,7 +745,7 @@
                         android:id="@+id/tvSaldoTertahan"
                         android:layout_width="wrap_content"
                         android:layout_height="wrap_content"
-                        android:text="—"
+                        android:text="â€”"
                         android:textColor="@color/kk_pending"
                         android:textSize="15sp"
                         android:textStyle="bold"
@@ -699,7 +816,7 @@
                         android:id="@+id/tvUangJaminan"
                         android:layout_width="wrap_content"
                         android:layout_height="wrap_content"
-                        android:text="—"
+                        android:text="â€”"
                         android:textColor="@color/kk_teal"
                         android:textSize="15sp"
                         android:textStyle="bold"
@@ -770,7 +887,7 @@
                         android:id="@+id/tvSimpananWajib"
                         android:layout_width="wrap_content"
                         android:layout_height="wrap_content"
-                        android:text="—"
+                        android:text="â€”"
                         android:textColor="@color/kk_teal"
                         android:textSize="15sp"
                         android:textStyle="bold"
@@ -881,7 +998,7 @@
                         android:layout_width="match_parent"
                         android:layout_height="wrap_content"
                         android:layout_marginTop="5dp"
-                        android:text="—"
+                        android:text="â€”"
                         android:textColor="@color/kk_teal"
                         android:textSize="32sp"
                         android:textStyle="bold"
@@ -966,7 +1083,7 @@
                                 android:id="@+id/tvKasPoolDetail"
                                 android:layout_width="match_parent"
                                 android:layout_height="wrap_content"
-                                android:text="—"
+                                android:text="â€”"
                                 android:textColor="@color/kk_text_primary"
                                 android:textSize="13sp"
                                 android:lineSpacingExtra="3dp"
@@ -1015,6 +1132,7 @@
                 android:layout_width="match_parent"
                 android:layout_height="wrap_content"
                 android:layout_marginTop="16dp"
+                android:visibility="gone"
                 app:cardBackgroundColor="@color/kk_white"
                 app:cardCornerRadius="18dp"
                 app:cardElevation="0dp"
@@ -1046,7 +1164,7 @@
                                 android:layout_width="match_parent"
                                 android:layout_height="match_parent"
                                 android:gravity="center"
-                                android:text="⚙"
+                                android:text="âš™"
                                 android:textColor="@color/kk_purple"
                                 android:textSize="27sp"
                                 android:importantForAccessibility="no" />
@@ -1119,7 +1237,7 @@
                 android:layout_marginTop="18dp"
                 android:layout_marginBottom="10dp"
                 android:gravity="center"
-                android:text="KoperasiKita • Mode Simulasi"
+                android:text="KoperasiKita"
                 android:textColor="@color/kk_text_secondary"
                 android:textSize="11sp" />
 

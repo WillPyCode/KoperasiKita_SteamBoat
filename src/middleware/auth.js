@@ -17,7 +17,7 @@ async function requireAuth(req, res, next) {
     const payload = verifyToken(token);
 
     const [rows] = await pool.query(
-      `SELECT id, external_id, nama_lengkap, email, no_hp,
+      `SELECT id, id_eksternal, nama_lengkap, email, no_hp,
               peran, jabatan, status_verifikasi
          FROM pengguna
         WHERE id = ? AND dihapus_pada IS NULL

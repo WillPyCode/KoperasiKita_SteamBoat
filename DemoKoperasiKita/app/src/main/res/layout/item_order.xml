@@ -126,7 +126,7 @@
             <TextView
                 android:layout_width="match_parent"
                 android:layout_height="wrap_content"
-                android:text="Total Pembayaran"
+                android:text="Total Pesanan"
                 android:textColor="@color/kk_teal"
                 android:textSize="12sp" />
 
@@ -144,7 +144,7 @@
                 android:layout_width="match_parent"
                 android:layout_height="wrap_content"
                 android:layout_marginTop="4dp"
-                android:text="Komisi Koperasi: 0%"
+                android:text="Biaya layanan: Rp0"
                 android:textColor="@color/kk_teal"
                 android:textSize="11sp" />
 
@@ -178,7 +178,7 @@
 
         </LinearLayout>
 
-        <!-- KONFIRMASI PESANAN -->
+        <!-- AKSI PESANAN -->
 
         <com.google.android.material.button.MaterialButton
             android:id="@+id/btnCompleteOrder"
@@ -187,7 +187,7 @@
             android:minHeight="50dp"
             android:layout_marginTop="14dp"
             android:backgroundTint="@color/kk_purple"
-            android:text="Konfirmasi Pesanan Selesai"
+            android:text="Diterima"
             android:textAllCaps="false"
             android:textColor="@color/kk_white"
             android:textSize="13sp"
@@ -195,12 +195,27 @@
             android:visibility="gone"
             app:cornerRadius="12dp" />
 
+        <com.google.android.material.button.MaterialButton
+            android:id="@+id/btnCancelOrder"
+            style="@style/Widget.Material3.Button.OutlinedButton"
+            android:layout_width="match_parent"
+            android:layout_height="wrap_content"
+            android:minHeight="46dp"
+            android:layout_marginTop="8dp"
+            android:text="Batalkan Pesanan"
+            android:textAllCaps="false"
+            android:textColor="@color/kk_error"
+            android:textSize="13sp"
+            android:visibility="gone"
+            app:cornerRadius="12dp"
+            app:strokeColor="@color/kk_error" />
+
         <TextView
             android:layout_width="match_parent"
             android:layout_height="wrap_content"
             android:layout_marginTop="12dp"
             android:gravity="center"
-            android:text="Transaksi Demo KoperasiKita"
+            android:text="Transaksi KoperasiKita"
             android:textColor="@color/kk_placeholder"
             android:textSize="10sp" />
 

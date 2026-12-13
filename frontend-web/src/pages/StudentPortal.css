@@ -1,5 +1,5 @@
-/* =========================================================
-   Portal Mahasiswa — memakai palet & bahasa visual KoperasiKita
+﻿/* =========================================================
+   Portal Mahasiswa â€” memakai palet & bahasa visual KoperasiKita
    ========================================================= */
 
 .student-auth-page {
@@ -29,10 +29,12 @@
   margin-bottom: 20px;
 }
 
-.student-brand svg {
+.student-brand img {
   width: 44px;
-  height: 50px;
+  height: 44px;
   flex: none;
+  border-radius: 11px;
+  object-fit: contain;
 }
 
 .student-brand strong {
@@ -113,6 +115,37 @@
   box-shadow: 0 0 0 3px rgba(0, 169, 139, 0.13);
 }
 
+/* METODE PEMBAYARAN: DIBUAT MENONJOL */
+.student-form label.student-method-label {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  color: #0b6b56;
+  font-weight: 700;
+}
+
+.student-form label.student-method-label::before {
+  content: "";
+  width: 6px;
+  height: 6px;
+  border-radius: 50%;
+  background: #12a07b;
+}
+
+.student-form select.student-method-select {
+  background: #f1faf6;
+  border-color: #b7e3d3;
+  box-shadow: inset 3px 0 0 #12a07b;
+  padding: 12px 14px 12px 17px;
+  color: #0f3f35;
+  font-weight: 700;
+}
+
+.student-form select.student-method-select:focus {
+  border-color: #12a07b;
+  box-shadow: inset 3px 0 0 #12a07b, 0 0 0 3px rgba(18, 160, 123, 0.16);
+}
+
 .student-primary,
 .student-secondary {
   border: 0;
@@ -132,6 +165,17 @@
   background: linear-gradient(135deg, #00876a, #006b53);
   color: #fff;
   box-shadow: 0 10px 24px rgba(0, 107, 83, 0.22);
+}
+
+/* Checkout per lapak: aksen kuning-keorenan agar beda dari Checkout Semua */
+.student-primary-amber {
+  background: linear-gradient(135deg, #d38a1a, #b26a00);
+  color: #fff;
+  box-shadow: 0 10px 24px rgba(178, 106, 0, 0.24);
+}
+
+.student-primary-amber:hover {
+  background: linear-gradient(135deg, #c07c12, #9c5c00);
 }
 
 .student-secondary {
@@ -182,11 +226,221 @@
 }
 
 .student-info {
-  background: #eef5ff;
-  color: #2d5f8a;
+  background: #eef7f2;
+  color: #0b6b56;
   border-radius: 10px;
   padding: 10px 12px;
   font-size: 0.83rem;
+}
+
+/* KARTU PENGAMBILAN DI DETAIL PESANAN */
+.student-pickup-card {
+  margin-top: 12px;
+  padding: 14px 16px;
+  background: #eef7f2;
+  border: 1px solid #d8eae1;
+  border-radius: 12px;
+}
+
+.student-pickup-head {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  color: #0b6b56;
+  font-size: 0.84rem;
+}
+
+.student-pickup-head > span {
+  font-weight: 600;
+}
+
+.student-pickup-head > strong {
+  margin-left: auto;
+  color: #123c31;
+  font-weight: 700;
+}
+
+.student-pickup-row {
+  display: flex;
+  align-items: baseline;
+  justify-content: space-between;
+  gap: 12px;
+  margin-top: 10px;
+  padding-top: 10px;
+  border-top: 1px solid #dfeee7;
+  font-size: 0.84rem;
+}
+
+.student-pickup-row > span {
+  color: #6b7d77;
+}
+
+.student-pickup-row > strong {
+  color: #1c3b33;
+  text-align: right;
+}
+
+/* KARTU PENGAMBILAN DI DETAIL PESANAN */.student-lock-page {
+  min-height: 100vh;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  padding: 24px;
+  background: #0e3b33;
+}
+
+.student-lock-card {
+  width: min(430px, 100%);
+  background: #ffffff;
+  border-radius: 18px;
+  padding: 28px;
+  text-align: center;
+}
+
+.student-lock-icon {
+  width: 64px;
+  height: 64px;
+  margin: 0 auto 12px;
+  border-radius: 50%;
+  background: #eef7f2;
+  color: #0b6b56;
+  display: grid;
+  place-items: center;
+}
+
+.student-lock-tag {
+  font-size: 0.68rem;
+  font-weight: 800;
+  letter-spacing: 0.12em;
+  text-transform: uppercase;
+  color: #b26a00;
+}
+
+.student-lock-card h1 {
+  margin: 6px 0 8px;
+  font-size: 1.25rem;
+  color: #123c31;
+}
+
+.student-lock-sub {
+  margin: 0;
+  color: #5b6f68;
+  font-size: 0.88rem;
+  line-height: 1.5;
+}
+
+.student-lock-bill {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 12px;
+  margin: 16px 0;
+  padding: 12px 14px;
+  background: #f6faf8;
+  border: 1px solid #e2ebe7;
+  border-radius: 10px;
+}
+
+.student-lock-bill span {
+  color: #6b7d77;
+  font-size: 0.8rem;
+}
+
+.student-lock-bill strong {
+  color: #123c31;
+  font-size: 1.05rem;
+}
+
+.student-lock-qr {
+  width: 180px;
+  height: 180px;
+  display: block;
+  margin: 0 auto 12px;
+  border-radius: 10px;
+}
+
+.student-lock-actions {
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+  margin-top: 10px;
+}
+
+/* Notifikasi ringan portal mahasiswa */
+.pajak-block-overlay {
+  position: fixed;
+  inset: 0;
+  z-index: 200;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  padding: 20px;
+  background: rgba(8, 32, 28, 0.55);
+}
+
+.pajak-block-card {
+  width: min(420px, 100%);
+  background: #ffffff;
+  border-radius: 16px;
+  padding: 26px;
+  text-align: center;
+}
+
+.pajak-block-card h2 {
+  margin: 0 0 8px;
+  font-size: 1.15rem;
+  color: #123c31;
+}
+
+.pajak-block-card p {
+  margin: 0 0 12px;
+  color: #4c625b;
+  font-size: 0.9rem;
+}
+
+.pajak-block-hint {
+  font-size: 0.82rem !important;
+  color: #6b7d77 !important;
+}
+
+.pajak-block-qr {
+  width: 190px;
+  height: 190px;
+  margin: 6px auto 14px;
+  display: block;
+  border-radius: 10px;
+}
+
+.pajak-block-actions {
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+}
+
+.student-flash {
+  position: fixed;
+  top: 84px;
+  right: 24px;
+  z-index: 60;
+  margin: 0;
+  max-width: min(360px, calc(100vw - 32px));
+  background: #eaf7f1;
+  border: 1px solid #c7e6d8;
+  color: #0b6b56;
+  padding: 10px 14px;
+  border-radius: 10px;
+  font-size: 0.84rem;
+  line-height: 1.45;
+  box-shadow: none;
+}
+
+@media (max-width: 640px) {
+  .student-flash {
+    top: 76px;
+    left: 12px;
+    right: 12px;
+    max-width: none;
+  }
 }
 
 .student-status-box {
@@ -2007,7 +2261,7 @@
     color: #9fc9bf;
   }
 
-  .student-sidebar .student-brand svg {
+  .student-sidebar .student-brand img {
     filter: drop-shadow(0 6px 12px rgba(0, 0, 0, 0.18));
   }
 
@@ -2101,7 +2355,7 @@
     align-items: center;
   }
 
-  .student-sidebar .student-brand svg {
+  .student-sidebar .student-brand img {
     width: 48px;
     height: 58px;
   }
@@ -2508,7 +2762,7 @@
     padding: 4px 0 18px;
   }
 
-  .student-sidebar.collapsed .student-brand svg {
+  .student-sidebar.collapsed .student-brand img {
     width: 35px;
     height: 43px;
   }
@@ -2594,7 +2848,18 @@
 }
 
 .student-loan-input input {
+  width: 100%;
+  min-width: 0;
+  border: 0;
+  background: transparent;
+  box-shadow: none;
+  padding: 9px 2px;
   font-weight: 700;
+}
+
+.student-loan-input input:focus {
+  border: 0;
+  box-shadow: none;
 }
 
 /* Sedikit lebih tegas agar tidak terlihat tipis */
@@ -2618,105 +2883,121 @@
 
 /* PROFIL MAHASISWA */
 .student-profile-hero {
-  background: linear-gradient(135deg, #0d3f36, #007f78);
-  border-radius: 20px;
-  color: #fff;
-  padding: 22px 24px;
+  background: #eef7f2;
+  border: 1px solid #d8eae1;
+  border-radius: 16px;
+  padding: 20px 22px;
+  margin-bottom: 18px;
+  display: flex;
+  flex-direction: column;
+  gap: 18px;
+}
+
+.student-profile-top {
   display: flex;
   align-items: center;
   justify-content: space-between;
-  gap: 18px;
-  margin-bottom: 18px;
-  box-shadow: 0 18px 44px rgba(13, 63, 54, 0.2);
+  gap: 16px;
 }
 
 .student-profile-identity {
   display: flex;
   align-items: center;
-  gap: 15px;
+  gap: 14px;
   min-width: 0;
 }
 
 .student-profile-avatar {
-  width: 64px;
-  height: 64px;
+  width: 52px;
+  height: 52px;
   flex: none;
-  border-radius: 20px;
-  background: rgba(255, 255, 255, 0.15);
-  border: 1px solid rgba(255, 255, 255, 0.28);
+  border-radius: 12px;
+  background: #e7f4ef;
+  color: #0b6b56;
   display: grid;
   place-items: center;
-  font-size: 1.7rem;
-  font-weight: 800;
+  font-size: 1.35rem;
+  font-weight: 700;
+  letter-spacing: -0.02em;
 }
 
 .student-profile-identity h2 {
-  margin: 3px 0;
-  font-size: 1.35rem;
-  color: #fff;
+  margin: 0;
+  font-size: 1.25rem;
+  color: #122c27;
+  letter-spacing: -0.02em;
 }
 
 .student-profile-identity p {
-  margin: 0;
-  color: #cfe9e2;
-  font-size: 0.8rem;
-}
-
-.student-profile-identity .student-eyebrow {
-  color: #9fe2d2;
+  margin: 3px 0 0;
+  color: #61736d;
+  font-size: 0.82rem;
 }
 
 .student-profile-verified {
   display: inline-flex;
   align-items: center;
   gap: 5px;
-  margin-top: 7px;
-  border-radius: 999px;
-  padding: 4px 9px;
-  background: rgba(255, 255, 255, 0.14);
-  color: #d9fff4;
-  font-size: 0.7rem;
-  font-weight: 700;
-}
-
-.student-profile-mini-stats {
-  display: grid;
-  grid-template-columns: repeat(3, minmax(0, 1fr));
-  gap: 10px;
-  flex: 1;
-  max-width: 430px;
-}
-
-.student-profile-mini-stats > div {
-  background: rgba(255, 255, 255, 0.1);
-  border: 1px solid rgba(255, 255, 255, 0.16);
-  border-radius: 13px;
-  padding: 10px 12px;
-  display: flex;
-  flex-direction: column;
-  gap: 3px;
-}
-
-.student-profile-mini-stats span {
-  color: #bfe3da;
-  font-size: 0.68rem;
+  margin-top: 6px;
+  color: #0b7a5e;
+  font-size: 0.72rem;
   font-weight: 600;
 }
 
-.student-profile-mini-stats strong {
-  color: #fff;
-  font-size: 0.9rem;
+.student-profile-stats {
+  display: flex;
+  align-items: center;
+  margin: 0;
+  padding-top: 16px;
+  border-top: 1px solid #edf3f0;
 }
 
-@media (max-width: 760px) {
-  .student-profile-hero {
+.student-profile-stats > div {
+  flex: 1;
+  min-width: 0;
+  padding: 0 18px;
+  border-left: 1px solid #edf3f0;
+}
+
+.student-profile-stats > div:first-child {
+  padding-left: 0;
+  border-left: 0;
+}
+
+.student-profile-stats dt {
+  margin: 0;
+  color: #7a8b84;
+  font-size: 0.68rem;
+  font-weight: 600;
+  letter-spacing: 0.04em;
+  text-transform: uppercase;
+}
+
+.student-profile-stats dd {
+  margin: 4px 0 0;
+  color: #122c27;
+  font-size: 1.05rem;
+  font-weight: 700;
+  letter-spacing: -0.02em;
+}
+
+@media (max-width: 640px) {
+  .student-profile-stats {
     flex-direction: column;
-    align-items: flex-start;
+    align-items: stretch;
+    gap: 12px;
   }
 
-  .student-profile-mini-stats {
-    width: 100%;
-    max-width: none;
+  .student-profile-stats > div {
+    display: flex;
+    align-items: baseline;
+    justify-content: space-between;
+    padding: 0;
+    border-left: 0;
+  }
+
+  .student-profile-stats dd {
+    margin: 0;
   }
 }
 
@@ -3213,7 +3494,7 @@
 }
 
 /* =========================
-   KATALOG FINAL — PROPORSIONAL
+   KATALOG FINAL â€” PROPORSIONAL
 ========================= */
 .student-filter-panel {
   background: linear-gradient(180deg, #ffffff, #fbfdfc);
@@ -3263,6 +3544,7 @@
   flex: none;
   width: 100%;
   height: auto;
+  min-height: 0;
   aspect-ratio: 4 / 3;
   overflow: visible;
   background: #eef7f3;
@@ -3270,6 +3552,8 @@
 }
 
 .student-product-image img {
+  position: absolute;
+  inset: 0;
   width: 100%;
   height: 100%;
   object-fit: cover;
@@ -3421,7 +3705,7 @@
 }
 
 /* =========================================================
-   REFRESH 2026 — SHELL, PESANAN, DAN WORKSPACE LAPAK
+   REFRESH 2026 â€” SHELL, PESANAN, DAN WORKSPACE LAPAK
    ========================================================= */
 
 .student-shell {
@@ -3518,7 +3802,7 @@
     gap: 13px;
   }
 
-  .student-sidebar .student-brand svg {
+  .student-sidebar .student-brand img {
     width: 46px;
     height: 54px;
   }
@@ -3961,7 +4245,7 @@
 }
 
 .seller-head-meta-item + .seller-head-meta-item::before {
-  content: "•";
+  content: "â€¢";
   margin-right: 8px;
   color: #c3d4cd;
 }
@@ -4704,6 +4988,7 @@
 .seller-preview-image {
   position: relative;
   aspect-ratio: 4 / 3;
+  min-height: 0;
   display: grid;
   place-items: center;
   background: #eef7f3;
@@ -4711,6 +4996,8 @@
 }
 
 .seller-preview-image img {
+  position: absolute;
+  inset: 0;
   width: 100%;
   height: 100%;
   object-fit: cover;
@@ -5402,4 +5689,403 @@
 
 .seller-history-panel .seller-toolbar {
   margin-bottom: 6px;
+}
+
+/* =========================================================
+   PILIH EVENT TENANT
+   ========================================================= */
+
+.tenant-event-picker {
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+  margin: 2px 0 6px;
+}
+
+.tenant-event-option {
+  display: flex;
+  align-items: flex-start;
+  gap: 11px;
+  width: 100%;
+  padding: 12px 14px;
+  border: 1px solid #e1ebe6;
+  border-radius: 12px;
+  background: #fbfdfc;
+  text-align: left;
+  font-family: inherit;
+  cursor: pointer;
+  transition: background 0.16s ease, border-color 0.16s ease,
+    box-shadow 0.16s ease;
+}
+
+.tenant-event-option:hover {
+  background: #f3f9f6;
+  border-color: #cfe3da;
+}
+
+.tenant-event-option.active {
+  background: #eef8f3;
+  border-color: #7fc7b0;
+  box-shadow: 0 0 0 3px rgba(18, 133, 106, 0.1);
+}
+
+.tenant-event-radio {
+  width: 17px;
+  height: 17px;
+  margin-top: 2px;
+  border: 2px solid #c3d8cf;
+  border-radius: 50%;
+  flex: none;
+  position: relative;
+  transition: border-color 0.16s ease;
+}
+
+.tenant-event-option.active .tenant-event-radio {
+  border-color: #0e7a60;
+}
+
+.tenant-event-option.active .tenant-event-radio::after {
+  content: "";
+  position: absolute;
+  inset: 3px;
+  border-radius: 50%;
+  background: #0e7a60;
+}
+
+.tenant-event-copy {
+  display: flex;
+  flex-direction: column;
+  gap: 3px;
+  min-width: 0;
+}
+
+.tenant-event-copy strong {
+  color: #14352c;
+  font-size: 0.86rem;
+  letter-spacing: -0.01em;
+}
+
+.tenant-event-meta {
+  display: inline-flex;
+  align-items: center;
+  gap: 5px;
+  color: #7d918a;
+  font-size: 0.71rem;
+  line-height: 1.4;
+}
+
+.tenant-event-meta svg {
+  flex: none;
+  color: #0e7a60;
+}
+
+.tenant-event-empty {
+  display: flex;
+  align-items: center;
+  gap: 9px;
+  padding: 14px;
+  border: 1px dashed #dbe9e3;
+  border-radius: 12px;
+  background: #fbfdfc;
+  color: #8fa39c;
+}
+
+.tenant-event-empty p {
+  margin: 0;
+  font-size: 0.76rem;
+}
+
+.student-primary:disabled {
+  opacity: 0.55;
+  cursor: not-allowed;
+  box-shadow: none;
+}
+
+/* Badge produk milik sendiri di katalog */
+.student-own-badge {
+  position: absolute;
+  top: 10px;
+  right: 10px;
+  display: inline-flex;
+  align-items: center;
+  gap: 5px;
+  padding: 4px 9px;
+  border-radius: 999px;
+  background: rgba(11, 59, 51, 0.92);
+  color: #eafff7;
+  font-size: 0.63rem;
+  font-weight: 800;
+  letter-spacing: 0.01em;
+  box-shadow: 0 4px 12px rgba(3, 32, 27, 0.18);
+}
+
+/* Checkout semua lapak */
+.student-cart-all {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 14px;
+  margin-bottom: 14px;
+  padding: 16px 18px;
+  border: 1px solid var(--seller-line, #e5ede9);
+  border-radius: 16px;
+  background: #ffffff;
+  box-shadow: 0 10px 24px rgba(16, 64, 52, 0.05);
+}
+
+.student-cart-all > div {
+  display: flex;
+  flex-direction: column;
+  gap: 2px;
+}
+
+.student-cart-all span {
+  font-size: 0.7rem;
+  font-weight: 700;
+  letter-spacing: 0.08em;
+  text-transform: uppercase;
+  color: #7b8d86;
+}
+
+.student-cart-all strong {
+  font-size: 1.25rem;
+  letter-spacing: -0.02em;
+  color: #102e28;
+}
+
+.student-cart-all small {
+  font-size: 0.72rem;
+  color: #8a9c95;
+}
+
+@media (max-width: 640px) {
+  .student-cart-all {
+    flex-direction: column;
+    align-items: stretch;
+  }
+}
+
+/* FOTO PESANAN DI DAFTAR */
+.student-order-thumb {
+  width: 56px;
+  height: 56px;
+  flex: none;
+  border-radius: 10px;
+  overflow: hidden;
+  background: #eef5f2;
+  color: #7b8f88;
+  display: grid;
+  place-items: center;
+}
+
+.student-order-thumb img {
+  width: 100%;
+  height: 100%;
+  object-fit: cover;
+}
+
+/* PANEL IURAN DI ATAS KONTEN */
+.student-main {
+  position: relative;
+}
+
+.student-iuran-shield {
+  position: fixed;
+  inset: 0;
+  z-index: 60;
+  display: flex;
+  align-items: flex-start;
+  justify-content: center;
+  padding: 92px 24px 24px;
+  background: rgba(246, 250, 248, 0.94);
+}
+
+.student-iuran-card {
+  width: min(370px, 100%);
+  background: #ffffff;
+  border: 1px solid #e2ebe7;
+  border-radius: 16px;
+  padding: 22px 24px;
+  text-align: center;
+  box-shadow: 0 16px 40px rgba(13, 63, 54, 0.1);
+}
+
+.student-iuran-card h2 {
+  margin: 6px 0 8px;
+  font-size: 1.15rem;
+  color: #123c31;
+}
+
+.student-iuran-card p {
+  margin: 0 0 12px;
+  color: #5b6f68;
+  font-size: 0.86rem;
+  line-height: 1.5;
+}
+
+.student-iuran-qr {
+  width: 150px;
+  height: 150px;
+  display: block;
+  margin: 6px auto 12px;
+  border-radius: 10px;
+}
+
+.student-nav button.is-disabled {
+  opacity: 0.45;
+  cursor: not-allowed;
+}
+
+/* LIGHTBOX BUKTI TRANSFER */
+.proof-lightbox{position:fixed;inset:0;z-index:120;display:flex;align-items:center;justify-content:center;padding:24px;background:rgba(10,28,24,.82);}
+.proof-lightbox img{max-width:min(720px,100%);max-height:85vh;border-radius:12px;background:#fff;object-fit:contain;}
+.proof-lightbox-close{position:absolute;top:18px;right:18px;width:40px;height:40px;border:0;border-radius:50%;background:#ffffff;color:#123c31;display:grid;place-items:center;cursor:pointer;}
+.student-order-proof{border:0;background:transparent;color:#0b6b56;font:inherit;font-size:.78rem;font-weight:600;display:inline-flex;align-items:center;gap:5px;cursor:pointer;padding:0;}
+
+/* Kartu pesanan: lebih rapi & ringkas */
+.student-order-card{border:1px solid #e4ede9;border-radius:14px;padding:16px 18px;background:#fff;}
+.student-order-head{align-items:flex-start;gap:14px;}
+.student-order-thumb{width:64px;height:64px;border-radius:12px;}
+.student-order-id-row{display:flex;align-items:center;gap:8px;flex-wrap:wrap;}
+.student-chip{font-size:.68rem;padding:2px 8px;}
+.student-order-date{font-size:.72rem;color:#8a9a93;}
+.student-order-main h3{font-size:1rem;margin:6px 0 4px;letter-spacing:-.01em;}
+.student-order-main p{font-size:.8rem;color:#61736d;display:flex;align-items:center;gap:6px;}
+.student-order-head .module-status{font-size:.7rem;padding:4px 10px;border-radius:999px;white-space:nowrap;}
+.student-order-foot{margin-top:14px;padding-top:12px;border-top:1px solid #eef3f0;align-items:center;}
+.student-order-method{font-size:.74rem;color:#0b6b56;background:#eef7f2;padding:4px 9px;border-radius:8px;display:inline-flex;align-items:center;gap:5px;}
+.student-order-actions{gap:8px;flex-wrap:wrap;justify-content:flex-end;}
+.student-order-actions .module-btn{padding:7px 12px;font-size:.78rem;border-radius:8px;}
+.student-order-actions .approve{background:#0b7a5e;color:#fff;border-color:#0b7a5e;}
+.student-order-actions .reject{background:#fff;border:1px solid #f0c9c6;color:#c0392b;}
+.student-order-actions .neutral{background:#f2f5f4;color:#38504a;border:1px solid #e3ebe7;}
+
+/* Chip status pesanan */
+.student-order-head .module-status{background:#eef7f2;color:#0b6b56;border:0;}
+.student-order-head .module-status.pending_payment{background:#fff4e2;color:#a76500;}
+.student-order-head .module-status.waiting_verification{background:#fff4e2;color:#a76500;}
+.student-order-head .module-status.confirmed{background:#eaf2ff;color:#2d5f8a;}
+.student-order-head .module-status.completed{background:#e9f7ef;color:#1f7a4d;}
+.student-order-head .module-status.rejected,.student-order-head .module-status.refunded{background:#fdeeee;color:#b83a3a;}
+
+.student-order-main{flex:1;min-width:0;}
+.student-order-head{justify-content:flex-start;}
+.student-order-head > .module-status{margin-left:auto;}
+.student-group-badge{font-size:.66rem;font-weight:700;color:#a76500;background:#fff4e2;border:1px solid #f3e2c2;border-radius:6px;padding:2px 7px;}
+
+/* Notifikasi muncul & memudar halus */
+.student-flash{animation:flashIn .25s ease-out, flashOut .45s ease-in 2.55s forwards;}
+@keyframes flashIn{from{opacity:0;transform:translateY(-6px);}to{opacity:1;transform:none;}}
+@keyframes flashOut{to{opacity:0;transform:translateY(-6px);}}
+
+.student-group-list{list-style:none;margin:10px 0 0;padding:10px 12px;background:#f8fbf9;border:1px dashed #dbe9e2;border-radius:10px;display:flex;flex-direction:column;gap:6px;}
+.student-group-list li{display:flex;justify-content:space-between;gap:12px;font-size:.8rem;color:#4c625b;}
+.student-group-list strong{color:#1f3a33;}
+
+/* Checkbox di form penjual */
+.seller-form .student-checkbox,
+.student-form .student-checkbox {
+  display: flex;
+  align-items: flex-start;
+  gap: 10px;
+  font-weight: 500;
+  line-height: 1.45;
+}
+
+.seller-form .student-checkbox input[type="checkbox"],
+.student-form .student-checkbox input[type="checkbox"] {
+  width: 18px !important;
+  height: 18px !important;
+  flex: none;
+  margin: 2px 0 0;
+  accent-color: #0b7a5e;
+}
+
+.student-checkbox span {
+  flex: 1;
+  min-width: 0;
+}
+
+/* Detail checkout bersama */
+.student-group-detail {
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+  margin: 12px 0;
+}
+
+.student-group-detail-row {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 12px;
+  padding: 10px 12px;
+  background: #f8fbf9;
+  border: 1px solid #e6f0ea;
+  border-radius: 10px;
+}
+
+.student-group-detail-row > div {
+  display: flex;
+  flex-direction: column;
+  gap: 2px;
+  min-width: 0;
+}
+
+.student-group-detail-row span {
+  font-size: 0.74rem;
+  color: #7b8f88;
+}
+
+.student-group-detail-total {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 12px;
+  padding: 12px 0 4px;
+  border-top: 1px dashed #dbe7e2;
+  font-weight: 700;
+}
+
+.student-order-head .module-status{padding:4px 10px 4px 18px!important;}
+
+/* Tombol batalkan semua pesanan */
+.student-order-bulk {
+  display: flex;
+  justify-content: flex-end;
+  margin: 10px 0 4px;
+}
+
+.student-secondary.danger {
+  color: #b91c1c;
+  border-color: #fecaca;
+  background: #fef2f2;
+}
+
+.student-secondary.danger:hover {
+  background: #fee2e2;
+  color: #991b1b;
+}
+
+/* Perbaikan label email profil */
+.student-account-email {
+  display: flex;
+  flex-direction: column;
+  gap: 3px;
+  margin: 12px 0 16px;
+}
+
+.student-account-email span {
+  color: #7b8794;
+  font-size: 0.72rem;
+  font-weight: 700;
+  text-transform: uppercase;
+  letter-spacing: 0.04em;
+}
+
+.student-account-email strong {
+  color: #101828;
+  font-size: 0.95rem;
+  font-weight: 700;
+  word-break: break-all;
 }

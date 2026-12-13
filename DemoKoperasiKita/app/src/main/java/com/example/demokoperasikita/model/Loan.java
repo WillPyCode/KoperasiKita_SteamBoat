@@ -86,4 +86,14 @@ public class Loan {
     public void setAccumulatedFine(double accumulatedFine) { this.accumulatedFine = accumulatedFine; }
     public int getDaysOverdue() { return daysOverdue; }
     public void setDaysOverdue(int daysOverdue) { this.daysOverdue = daysOverdue; }
+
+    public void setTier(int tier) { this.tier = tier; }
+    public void setUserId(String userId) { this.userId = userId; }
+    public void setUserName(String userName) { this.userName = userName; }
+    public void setAmount(double amount) { this.amount = amount; }
+    public void setTenorMonths(int tenorMonths) { this.tenorMonths = tenorMonths; }
+    public void setInterestRate(double interestRate) { this.interestRate = interestRate; }
+    public void setInterestAmount(double interestAmount) { this.interestAmount = interestAmount; }
+    public void setTotalRepayment(double totalRepayment) { this.totalRepayment = totalRepayment; }
+    public void setMonthlyInstallment(double monthlyInstallment) { this.monthlyInstallment = monthlyInstallment; }
 }

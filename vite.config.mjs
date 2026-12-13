@@ -6,6 +6,7 @@ export default defineConfig({
   root: 'frontend-web',
   plugins: [react()],
   server: {
+    host: true,
     port: 5173,
     open: false,
     proxy: {

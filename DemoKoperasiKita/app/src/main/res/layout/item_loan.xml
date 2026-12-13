@@ -89,7 +89,7 @@
         <TextView
             android:layout_width="match_parent"
             android:layout_height="wrap_content"
-            android:text="Sisa Tagihan Pokok + Bunga"
+            android:text="Total Pengembalian"
             android:textColor="@color/kk_text_secondary"
             android:textSize="12sp" />
 
@@ -155,7 +155,7 @@
                 <TextView
                     android:layout_width="match_parent"
                     android:layout_height="wrap_content"
-                    android:text="Tenor"
+                    android:text="Biaya Admin"
                     android:textColor="@color/kk_text_secondary"
                     android:textSize="11sp" />
 
@@ -195,7 +195,7 @@
                 <TextView
                     android:layout_width="match_parent"
                     android:layout_height="wrap_content"
-                    android:text="Bunga per Bulan"
+                    android:text="Dana Diterima"
                     android:textColor="@color/kk_text_secondary"
                     android:textSize="11sp" />
 
@@ -429,7 +429,7 @@
                 android:layout_height="wrap_content"
                 android:minHeight="52dp"
                 android:backgroundTint="@color/kk_purple"
-                android:text="Bayar Angsuran"
+                android:text="Kembalikan Dana"
                 android:textAllCaps="false"
                 android:textColor="@color/kk_white"
                 android:textSize="14sp"
@@ -446,7 +446,7 @@
                 android:layout_height="wrap_content"
                 android:minHeight="48dp"
                 android:layout_marginTop="6dp"
-                android:text="Simulasi Keterlambatan +5 Hari"
+                android:text="Informasi Keterlambatan"
                 android:textAllCaps="false"
                 android:textColor="@color/kk_error"
                 android:textSize="11sp"
@@ -458,7 +458,7 @@
                 android:layout_height="wrap_content"
                 android:layout_marginTop="6dp"
                 android:gravity="center"
-                android:text="Pembayaran dan keterlambatan dalam mode demo."
+                android:text="Pengembalian penuh dari saldo KoperasiPay."
                 android:textColor="@color/kk_text_secondary"
                 android:textSize="10sp" />
 

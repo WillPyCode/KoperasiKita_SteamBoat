@@ -1,6 +1,6 @@
 /* =========================================================
    API KONSEP TERBARU — KOPERASI MAHASISWA
-   Registrasi via master_students, marketplace, event tenant,
+   Registrasi via mahasiswa_induk, marketplace, event tenant,
    dan dana darurat mikro dengan biaya admin transparan.
    ========================================================= */
 
@@ -28,17 +28,26 @@ const uuid = () => crypto.randomUUID();
 const UPLOAD_DIR = path.resolve(__dirname, "..", "..", "uploads");
 fs.mkdirSync(UPLOAD_DIR, { recursive: true });
 
+/* Ekstensi ditentukan dari MIME yang divalidasi, bukan dari nama berkas klien. */
+const EKSTENSI_GAMBAR = {
+  "image/png": ".png",
+  "image/jpeg": ".jpg",
+  "image/jpg": ".jpg",
+  "image/webp": ".webp",
+  "image/gif": ".gif",
+};
+
 const upload = multer({
   storage: multer.diskStorage({
     destination: (req, file, cb) => cb(null, UPLOAD_DIR),
     filename: (req, file, cb) => {
-      const ext = path.extname(file.originalname || "").toLowerCase();
-      cb(null, `${Date.now()}-${uuid().slice(0, 8)}${ext || ".bin"}`);
+      const ext = EKSTENSI_GAMBAR[file.mimetype.toLowerCase()] || ".jpg";
+      cb(null, `${Date.now()}-${uuid().slice(0, 8)}${ext}`);
     },
   }),
   limits: { fileSize: 5 * 1024 * 1024 },
   fileFilter: (req, file, cb) => {
-    if (!/^image\/(png|jpe?g|webp|gif)$/i.test(file.mimetype)) {
+    if (!EKSTENSI_GAMBAR[file.mimetype.toLowerCase()]) {
       return cb(new Error("Hanya gambar PNG, JPG, WEBP, atau GIF yang diizinkan."));
     }
     return cb(null, true);
@@ -47,6 +56,36 @@ const upload = multer({
 
 const angka = (value) => Number(value || 0);
 const teks = (value) => String(value ?? "").trim();
+
+const LOKASI_AMBIL_DEFAULT = "Gedung A";
+
+/* Ambil di lapak: lokasi tetap KoperasiKita UIB dan tanpa jam.
+   COD/ketemuan: lokasi dan jam mengikuti isian pembeli. */
+function dataPengambilan(body) {
+  const pengambilan = teks(body?.pengambilan) || "Ambil di lapak";
+  const ambilDiLapak = pengambilan.toLowerCase().includes("lapak");
+
+  return {
+    pengambilan,
+    lokasi: ambilDiLapak
+      ? LOKASI_AMBIL_DEFAULT
+      : teks(body?.lokasiAmbil) || LOKASI_AMBIL_DEFAULT,
+    jam: ambilDiLapak
+      ? "08:00 - 16:00"
+      : jamOperasional(teks(body?.jamAmbil)),
+  };
+}
+
+/* Jam operasional lapak: 08.00 - 16.00. */
+function jamOperasional(value) {
+  const jam = /^\d{2}:\d{2}$/.test(value || "") ? value : "09:00";
+
+  if (jam < "08:00" || jam > "16:00") {
+    return "09:00";
+  }
+
+  return jam;
+}
 
 const tanggalPlusHari = (hari = 14) => {
   const date = new Date();
@@ -58,10 +97,15 @@ const tanggalPlusHari = (hari = 14) => {
 const ORDER_TRANSITIONS = {
   pending_payment: ["waiting_verification", "rejected"],
   waiting_verification: ["confirmed", "rejected"],
-  confirmed: ["completed", "rejected"],
+  confirmed: [],
   completed: [],
   rejected: [],
+  refunded: [],
 };
+
+/* Dana pembeli ditahan di escrow. Bila pembeli tidak menandai selesai
+   dalam batas ini, dana otomatis dikembalikan ke pembeli. */
+const BATAS_ESCROW_HARI = Math.max(1, Number(process.env.ESCROW_DAYS || 3));
 
 const LOAN_TRANSITIONS = {
   pending: ["approved", "rejected"],
@@ -165,25 +209,25 @@ async function ambilDompet(idPengguna) {
 
 async function ambilKeranjang(idPengguna) {
   const [rows] = await pool.query(
-    `SELECT k.external_id AS id, k.jumlah, k.dibuat_pada,
-            pr.external_id AS produk_id, pr.nama_produk, pr.harga,
+    `SELECT k.id_eksternal AS id, k.jumlah, k.dibuat_pada,
+            pr.id_eksternal AS id_produk, pr.nama_produk, pr.harga,
             pr.stok, pr.status, COALESCE(pr.gambar_url, '') AS gambar_url,
             COALESCE(pr.kategori_ui, 'Lainnya') AS kategori,
             COALESCE(pr.deskripsi, '') AS deskripsi,
-            l.external_id AS lapak_id, COALESCE(l.nama_lapak, '') AS lapak,
+            l.id_eksternal AS lapak_id, COALESCE(l.nama_lapak, '') AS lapak,
             p.nama_lengkap AS penjual
-       FROM keranjang_item k
-       JOIN produk_marketplace pr ON pr.id = k.produk_id AND pr.dihapus_pada IS NULL
+       FROM item_keranjang k
+       JOIN produk_marketplace pr ON pr.id = k.id_produk AND pr.dihapus_pada IS NULL
        LEFT JOIN lapak l ON l.id = pr.id_lapak
        JOIN pengguna p ON p.id = pr.id_penjual
-      WHERE k.user_id = ?
+      WHERE k.id_pengguna = ?
       ORDER BY k.id DESC`,
     [idPengguna]
   );
 
   const items = rows.map((row) => ({
     id: row.id,
-    produkId: row.produk_id,
+    produkId: row.id_produk,
     nama: row.nama_produk,
     harga: angka(row.harga),
     stok: Number(row.stok),
@@ -312,8 +356,142 @@ async function kreditDompetRefund(connection, idPengguna, nominal, idReferensi, 
   );
 }
 
-async function kreditDompetPenjual(connection, idPengguna, nominal, idReferensi, keterangan) {
+
+/* Pencairan dana darurat masuk ke KoperasiPay. */
+async function kreditDompetPinjaman(connection, idPengguna, nominal, idReferensi, keterangan) {
   const nilai = Math.round(angka(nominal));
+  if (!idPengguna || nilai <= 0) return;
+
+  await connection.query(
+    "INSERT INTO dompet (id_pengguna) VALUES (?) ON DUPLICATE KEY UPDATE id_pengguna = id_pengguna",
+    [idPengguna]
+  );
+
+  const [[dompet]] = await connection.query(
+    "SELECT id, saldo_aktif FROM dompet WHERE id_pengguna = ? LIMIT 1 FOR UPDATE",
+    [idPengguna]
+  );
+
+  if (!dompet) return;
+
+  const sebelum = angka(dompet.saldo_aktif);
+  const sesudah = sebelum + nilai;
+
+  await connection.query("UPDATE dompet SET saldo_aktif = ? WHERE id = ?", [
+    sesudah,
+    dompet.id,
+  ]);
+
+  await connection.query(
+    `INSERT INTO mutasi_dompet
+      (kode_mutasi, id_dompet, jenis_kantong, arah_dana, nominal,
+       saldo_sebelum, saldo_sesudah, sumber_transaksi, id_referensi, keterangan)
+     VALUES (?, ?, 'SALDO_AKTIF', 'MASUK', ?, ?, ?, 'CAIR_PINJAMAN', ?, ?)`,
+    [
+      "MUT-" + uuid().slice(0, 8).toUpperCase(),
+      dompet.id,
+      nilai,
+      sebelum,
+      sesudah,
+      idReferensi || null,
+      (keterangan || "Pencairan dana darurat.").slice(0, 255),
+    ]
+  );
+}
+
+/* QRIS tidak memotong saldo, tetapi tetap dicatat sebagai dana keluar
+   di riwayat dompet agar pembayaran terlihat oleh pengguna. */
+async function catatMutasiQris(connection, idPengguna, nominal, idReferensi, keterangan) {
+  const nilai = Math.round(angka(nominal));
+
+  if (!idPengguna || nilai <= 0) return;
+
+  const [[sudah]] = await connection.query(
+    `SELECT COUNT(*) AS jumlah FROM mutasi_dompet
+      WHERE id_referensi = ? AND sumber_transaksi = 'BELANJA'
+        AND keterangan LIKE 'Pembayaran QRIS%'`,
+    [idReferensi]
+  );
+
+  if (Number(sudah?.jumlah)) return;
+
+  await connection.query(
+    "INSERT INTO dompet (id_pengguna) VALUES (?) ON DUPLICATE KEY UPDATE id_pengguna = id_pengguna",
+    [idPengguna]
+  );
+
+  const [[dompet]] = await connection.query(
+    "SELECT id, saldo_aktif FROM dompet WHERE id_pengguna = ? LIMIT 1",
+    [idPengguna]
+  );
+
+  if (!dompet) return;
+
+  const saldo = angka(dompet.saldo_aktif);
+
+  await connection.query(
+    `INSERT INTO mutasi_dompet
+      (kode_mutasi, id_dompet, jenis_kantong, arah_dana, nominal,
+       saldo_sebelum, saldo_sesudah, sumber_transaksi, id_referensi, keterangan)
+     VALUES (?, ?, 'SALDO_AKTIF', 'KELUAR', ?, ?, ?, 'BELANJA', ?, ?)`,
+    [
+      "MUT-" + uuid().slice(0, 8).toUpperCase(),
+      dompet.id,
+      nilai,
+      saldo,
+      saldo,
+      idReferensi || null,
+      (keterangan || "Pembayaran QRIS.").slice(0, 255),
+    ]
+  );
+}
+
+/* Catat pembayaran iuran QRIS sebagai pengeluaran iuran. */
+async function catatMutasiIuran(connection, idPengguna, nominal, idReferensi, keterangan) {
+  const nilai = Math.round(angka(nominal));
+
+  if (!idPengguna || nilai <= 0) return;
+
+  const [[sudah]] = await connection.query(
+    `SELECT COUNT(*) AS jumlah FROM mutasi_dompet
+      WHERE id_referensi = ? AND sumber_transaksi = 'IURAN_BULANAN'`,
+    [idReferensi]
+  );
+
+  if (Number(sudah?.jumlah)) return;
+
+  await connection.query(
+    "INSERT INTO dompet (id_pengguna) VALUES (?) ON DUPLICATE KEY UPDATE id_pengguna = id_pengguna",
+    [idPengguna]
+  );
+
+  const [[dompet]] = await connection.query(
+    "SELECT id, saldo_aktif FROM dompet WHERE id_pengguna = ? LIMIT 1",
+    [idPengguna]
+  );
+
+  if (!dompet) return;
+
+  const saldo = angka(dompet.saldo_aktif);
+
+  await connection.query(
+    `INSERT INTO mutasi_dompet
+      (kode_mutasi, id_dompet, jenis_kantong, arah_dana, nominal,
+       saldo_sebelum, saldo_sesudah, sumber_transaksi, id_referensi, keterangan)
+     VALUES (?, ?, 'SALDO_AKTIF', 'KELUAR', ?, ?, ?, 'IURAN_BULANAN', ?, ?)`,
+    [
+      "MUT-" + uuid().slice(0, 8).toUpperCase(),
+      dompet.id,
+      nilai,
+      saldo,
+      saldo,
+      idReferensi || null,
+      (keterangan || "Pembayaran iuran bulanan.").slice(0, 255),
+    ]
+  );
+}
+
+async function kreditDompetPenjual(connection, idPengguna, nominal, idReferensi, keterangan) {  const nilai = Math.round(angka(nominal));
 
   if (!idPengguna || nilai <= 0) return;
 
@@ -354,6 +532,123 @@ async function kreditDompetPenjual(connection, idPengguna, nominal, idReferensi,
   );
 }
 
+/* ================= ESCROW PESANAN =================
+   Dana pembeli ditahan sampai pembeli menandai pesanan selesai.
+   Bila tidak ditandai sampai batas waktu, dana kembali ke pembeli. */
+
+async function kunciEscrow(connection, idPesanan) {
+  await connection.query(
+    `UPDATE pesanan_marketplace
+        SET status_pesanan = 'confirmed',
+            status = 'DIPROSES',
+            escrow_status = 'Ditahan',
+            dana_penjual_dikreditkan = 0,
+            dibayar_pada = COALESCE(dibayar_pada, NOW()),
+            batas_rilis_otomatis = DATE_ADD(NOW(), INTERVAL ? DAY)
+      WHERE id = ?`,
+    [BATAS_ESCROW_HARI, idPesanan]
+  );
+}
+
+async function lepasEscrow(connection, order, keterangan) {
+  if (!Number(order.dana_penjual_dikreditkan)) {
+    await kreditDompetPenjual(
+      connection,
+      order.id_penjual,
+      order.total_bayar,
+      order.id,
+      keterangan ||
+        `Pencairan pesanan ${order.kode_pesanan || order.id} setelah pembeli menandai selesai.`
+    );
+  }
+
+  await connection.query(
+    `UPDATE pesanan_marketplace
+        SET status_pesanan = 'completed',
+            status = 'SELESAI',
+            escrow_status = 'Diteruskan',
+            dana_penjual_dikreditkan = 1,
+            batas_rilis_otomatis = NULL
+      WHERE id = ?`,
+    [order.id]
+  );
+}
+
+async function kembalikanEscrow(connection, order, keterangan) {
+  if (!Number(order.dana_penjual_dikreditkan)) {
+    await kreditDompetRefund(
+      connection,
+      order.id_pembeli,
+      order.total_bayar,
+      order.id,
+      keterangan ||
+        `Pengembalian dana pesanan ${order.kode_pesanan || order.id}.`
+    );
+  }
+
+  const [items] = await connection.query(
+    `SELECT id_produk, jumlah FROM detail_pesanan_marketplace
+      WHERE id_pesanan = ? AND dihapus_pada IS NULL`,
+    [order.id]
+  );
+
+  for (const item of items) {
+    if (item.id_produk) {
+      await connection.query(
+        "UPDATE produk_marketplace SET stok = stok + ? WHERE id = ?",
+        [Number(item.jumlah || 0), item.id_produk]
+      );
+    }
+  }
+
+  await connection.query(
+    `UPDATE pesanan_marketplace
+        SET status_pesanan = 'refunded',
+            status = 'DIBATALKAN',
+            escrow_status = 'Dikembalikan',
+            dana_penjual_dikreditkan = 0,
+            batas_rilis_otomatis = NULL
+      WHERE id = ?`,
+    [order.id]
+  );
+}
+
+/* Dipanggil saat data dimuat: kembalikan dana pesanan yang kedaluwarsa. */
+async function prosesEscrowKedaluwarsa() {
+  const connection = await pool.getConnection();
+
+  try {
+    await connection.beginTransaction();
+
+    const [rows] = await connection.query(
+      `SELECT id, id_pembeli, id_penjual, kode_pesanan, total_bayar,
+              dana_penjual_dikreditkan
+         FROM pesanan_marketplace
+        WHERE status_pesanan = 'confirmed'
+          AND dana_penjual_dikreditkan = 0
+          AND batas_rilis_otomatis IS NOT NULL
+          AND batas_rilis_otomatis <= NOW()
+        FOR UPDATE`
+    );
+
+    for (const order of rows) {
+      await kembalikanEscrow(
+        connection,
+        order,
+        `Pengembalian otomatis pesanan ${order.kode_pesanan} karena pembeli tidak menandai selesai.`
+      );
+    }
+
+    await connection.commit();
+    return rows.length;
+  } catch {
+    await connection.rollback().catch(() => {});
+    return 0;
+  } finally {
+    connection.release();
+  }
+}
+
 
 const emailValid = (value) => /^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(teks(value));
 
@@ -379,24 +674,85 @@ function varianTelepon(lokal) {
 
 const MAKS_PINJAMAN_MIKRO = 500000;
 const MIN_PINJAMAN_MIKRO = 50000;
-const PERSEN_BIAYA_ADMIN = 0.05;
-const MIN_BIAYA_ADMIN = 1000;
-const MAKS_BIAYA_ADMIN = 15000;
+/* Pinjaman dicairkan penuh; biaya diganti pajak bulanan. */
+const PERSEN_BIAYA_ADMIN = 0;
+const MIN_BIAYA_ADMIN = 0;
+const MAKS_BIAYA_ADMIN = 0;
 
 function hitungBiaya(principal) {
   const pokok = Math.round(angka(principal));
 
-  const biaya = Math.min(
-    MAKS_BIAYA_ADMIN,
-    Math.max(MIN_BIAYA_ADMIN, Math.round(pokok * PERSEN_BIAYA_ADMIN))
-  );
+  const biaya = 0;
 
   return {
     principal: pokok,
     adminFee: biaya,
-    disbursed: pokok - biaya,
+    disbursed: pokok,
     repayment: pokok,
   };
+}
+
+/* ================= PAJAK BULANAN PEMINJAM ================= */
+
+const PERSEN_PAJAK_BULANAN = Math.max(
+  0,
+  Number(process.env.PAJAK_BULANAN_PERSEN || 5)
+);
+const PAJAK_MINIMAL = 1000;
+
+function periodeBulanSekarang() {
+  const sekarang = new Date();
+  return `${sekarang.getFullYear()}-${String(sekarang.getMonth() + 1).padStart(2, "0")}`;
+}
+
+/* Pastikan peminjam aktif punya tagihan pajak bulan ini. */
+async function pastikanPajakBulanan(idPengguna) {
+  const [[pinjaman]] = await pool.query(
+    `SELECT COALESCE(SUM(pokok_pinjaman), 0) AS total
+       FROM pinjaman_darurat
+      WHERE id_pengguna = ? AND status IN ('approved', 'disbursed')`,
+    [idPengguna]
+  );
+
+  const total = angka(pinjaman?.total);
+
+  if (total <= 0) return null;
+
+  const periode = periodeBulanSekarang();
+  const nominal = Math.max(
+    PAJAK_MINIMAL,
+    Math.round((total * PERSEN_PAJAK_BULANAN) / 100)
+  );
+
+  await pool.query(
+    `INSERT INTO pajak_bulanan (id_pengguna, periode, nominal, status, jatuh_tempo)
+     VALUES (?, ?, ?, 'unpaid', DATE_ADD(CURDATE(), INTERVAL 7 DAY))
+     ON DUPLICATE KEY UPDATE nominal = VALUES(nominal)`,
+    [idPengguna, periode, nominal]
+  );
+
+  const [[tagihan]] = await pool.query(
+    `SELECT id, periode, nominal, status, jatuh_tempo
+       FROM pajak_bulanan
+      WHERE id_pengguna = ? AND periode = ?
+      LIMIT 1`,
+    [idPengguna, periode]
+  );
+
+  return tagihan || null;
+}
+
+async function ambilTagihanTertunggak(idPengguna) {
+  const [[tagihan]] = await pool.query(
+    `SELECT id, periode, nominal, jatuh_tempo, referensi
+       FROM pajak_bulanan
+      WHERE id_pengguna = ? AND status = 'unpaid'
+      ORDER BY periode ASC
+      LIMIT 1`,
+    [idPengguna]
+  );
+
+  return tagihan || null;
 }
 
 function statusMember(value) {
@@ -415,10 +771,11 @@ function statusMemberDb(value) {
 function statusPesananLabel(value) {
   const map = {
     pending_payment: "Menunggu Pembayaran",
-    waiting_verification: "Menunggu Verifikasi",
-    confirmed: "Dikonfirmasi",
+    waiting_verification: "Diproses",
+    confirmed: "Menunggu Konfirmasi Pembeli",
     completed: "Selesai",
-    rejected: "Ditolak",
+    rejected: "Dibatalkan",
+    refunded: "Dana Dikembalikan",
   };
   return map[value] || "Menunggu Pembayaran";
 }
@@ -446,14 +803,14 @@ function statusLoanLabel(value) {
 
 async function getMembers() {
   const [rows] = await pool.query(
-    `SELECT p.id, p.external_id, p.master_student_id, p.nama_lengkap,
+    `SELECT p.id, p.id_eksternal, p.id_mahasiswa_induk, p.nama_lengkap,
             COALESCE(p.nim, '') AS nim, p.email, p.no_hp,
-            COALESCE(p.program_studi, ms.major, '') AS prodi,
+            COALESCE(p.program_studi, ms.program_studi, '') AS prodi,
             COALESCE(ms.angkatan, 0) AS angkatan,
             p.status_verifikasi, COALESCE(p.alasan_penolakan, '') AS alasan,
             p.tanggal_terverifikasi, p.dibuat_pada
        FROM pengguna p
-       LEFT JOIN master_students ms ON ms.id = p.master_student_id
+       LEFT JOIN mahasiswa_induk ms ON ms.id = p.id_mahasiswa_induk
       WHERE p.peran = 'anggota' AND p.dihapus_pada IS NULL
       ORDER BY p.id DESC`
   );
@@ -461,9 +818,9 @@ async function getMembers() {
   return rows.map((row) => {
     const status = statusMember(row.status_verifikasi);
     return {
-      id: row.external_id,
+      id: row.id_eksternal,
       userId: row.id,
-      masterStudentId: row.master_student_id,
+      masterStudentId: row.id_mahasiswa_induk,
       nama: row.nama_lengkap,
       nim: row.nim,
       email: row.email,
@@ -481,27 +838,27 @@ async function getMembers() {
 
 async function getMasterStudents() {
   const [rows] = await pool.query(
-    `SELECT id, nim, campus_email, full_name, major, angkatan
-       FROM master_students ORDER BY angkatan DESC, nim ASC`
+    `SELECT id, nim, email_kampus, nama_lengkap, program_studi, angkatan
+       FROM mahasiswa_induk ORDER BY angkatan DESC, nim ASC`
   );
   return rows.map((row) => ({
     id: row.id,
     nim: row.nim,
-    campusEmail: row.campus_email,
-    fullName: row.full_name,
-    major: row.major,
+    campusEmail: row.email_kampus,
+    fullName: row.nama_lengkap,
+    major: row.program_studi,
     angkatan: row.angkatan,
   }));
 }
 
 async function getLapaks() {
   const [rows] = await pool.query(
-    `SELECT l.id, l.external_id, l.id_pengguna, l.nama_lapak,
+    `SELECT l.id, l.id_eksternal, l.id_pengguna, l.nama_lapak,
             COALESCE(l.deskripsi, '') AS deskripsi,
             COALESCE(l.whatsapp, '') AS whatsapp,
             COALESCE(l.kategori, 'Lainnya') AS kategori, l.status,
             p.nama_lengkap AS pemilik, COALESCE(p.nim, '') AS nim,
-            p.external_id AS owner_external,
+            p.id_eksternal AS owner_external,
             (SELECT COUNT(*) FROM produk_marketplace pr
               WHERE pr.id_lapak = l.id AND pr.dihapus_pada IS NULL) AS produk_count
        FROM lapak l
@@ -511,7 +868,7 @@ async function getLapaks() {
   );
 
   return rows.map((row) => ({
-    id: row.external_id,
+    id: row.id_eksternal,
     userId: row.owner_external,
     ownerId: row.id_pengguna,
     nama: row.nama_lapak,
@@ -527,13 +884,13 @@ async function getLapaks() {
 
 async function getProducts() {
   const [rows] = await pool.query(
-    `SELECT pr.id, pr.external_id, pr.id_lapak, pr.id_penjual,
+    `SELECT pr.id, pr.id_eksternal, pr.id_lapak, pr.id_penjual,
             pr.nama_produk, COALESCE(pr.deskripsi, '') AS deskripsi,
             COALESCE(pr.kategori_ui, 'Lainnya') AS kategori_ui,
             COALESCE(pr.gambar_url, '') AS gambar_url,
             pr.harga, pr.stok, pr.status,
             COALESCE(l.nama_lapak, '') AS lapak,
-            l.external_id AS lapak_external,
+            l.id_eksternal AS lapak_external,
             COALESCE(l.kategori, 'Lainnya') AS lapak_kategori
        FROM produk_marketplace pr
        LEFT JOIN lapak l ON l.id = pr.id_lapak
@@ -542,7 +899,7 @@ async function getProducts() {
   );
 
   return rows.map((row) => ({
-    id: row.external_id,
+    id: row.id_eksternal,
     lapakId: row.lapak_external,
     lapak: row.lapak,
     nama: row.nama_produk,
@@ -557,12 +914,12 @@ async function getProducts() {
 
 async function getOrders() {
   const [rows] = await pool.query(
-    `SELECT ps.id, ps.external_id, ps.kode_pesanan,
-            p.external_id AS pembeli_external, p.nama_lengkap AS pembeli,
+    `SELECT ps.id, ps.id_eksternal, ps.kode_pesanan,
+            p.id_eksternal AS pembeli_external, p.nama_lengkap AS pembeli,
             COALESCE(p.nim, '') AS nim_pembeli,
             COALESCE(l.nama_lapak, '') AS lapak,
             COALESCE(pr.nama_produk, d.nama_produk_saat_beli, '') AS produk,
-            COALESCE(pr.external_id, '') AS produk_external,
+            COALESCE(pr.id_eksternal, '') AS produk_external,
             COALESCE(d.jumlah, 0) AS jumlah,
             ps.total_bayar, ps.metode_pembayaran, ps.bukti_transfer_url,
             COALESCE(ps.catatan_pembeli, '') AS catatan,
@@ -579,7 +936,7 @@ async function getOrders() {
   );
 
   return rows.map((row) => ({
-    id: row.external_id,
+    id: row.id_eksternal,
     kode: row.kode_pesanan,
     pembeli: row.pembeli,
     pembeliId: row.pembeli_external,
@@ -600,20 +957,20 @@ async function getOrders() {
 
 async function getEvents() {
   const [rows] = await pool.query(
-    `SELECT e.id, e.title, COALESCE(e.description, '') AS description,
-            e.event_date, e.location, e.quota, e.status,
-            (SELECT COUNT(*) FROM event_tenants t WHERE t.event_id = e.id) AS tenant_count
-       FROM events e ORDER BY e.event_date DESC, e.id DESC`
+    `SELECT e.id, e.judul, COALESCE(e.deskripsi, '') AS deskripsi,
+            e.tanggal_acara, e.lokasi, e.kuota, e.status,
+            (SELECT COUNT(*) FROM tenant_event t WHERE t.id_acara = e.id) AS tenant_count
+       FROM acara_kampus e ORDER BY e.tanggal_acara DESC, e.id DESC`
   );
 
   return rows.map((row) => ({
     id: row.id,
-    title: row.title,
-    description: row.description,
-    date: String(row.event_date).slice(0, 10),
-    dateLabel: formatTanggalIndo(row.event_date),
-    location: row.location,
-    quota: Number(row.quota),
+    title: row.judul,
+    description: row.deskripsi,
+    date: String(row.tanggal_acara).slice(0, 10),
+    dateLabel: formatTanggalIndo(row.tanggal_acara),
+    location: row.lokasi,
+    quota: Number(row.kuota),
     status: row.status,
     tenantCount: Number(row.tenant_count || 0),
   }));
@@ -621,75 +978,80 @@ async function getEvents() {
 
 async function getEventTenants() {
   const [rows] = await pool.query(
-    `SELECT t.id, t.event_id, t.booth_name, t.category, t.product_summary,
-            COALESCE(t.notes, '') AS notes, t.status,
-            COALESCE(t.admin_note, '') AS admin_note, t.dibuat_pada,
-            e.title AS event_title,
-            p.external_id AS user_external, p.nama_lengkap AS nama,
+    `SELECT t.id, t.id_acara, t.nama_booth, t.kategori, t.ringkasan_produk,
+            COALESCE(t.catatan, '') AS catatan, t.status,
+            COALESCE(t.catatan_admin, '') AS catatan_admin, t.dibuat_pada,
+            e.judul AS event_title,
+            p.id_eksternal AS user_external, p.nama_lengkap AS nama,
             COALESCE(p.nim, '') AS nim,
             COALESCE(p.program_studi, '') AS prodi
-       FROM event_tenants t
-       JOIN events e ON e.id = t.event_id
-       JOIN pengguna p ON p.id = t.user_id
+       FROM tenant_event t
+       JOIN acara_kampus e ON e.id = t.id_acara
+       JOIN pengguna p ON p.id = t.id_pengguna
       ORDER BY t.id DESC`
   );
 
   return rows.map((row) => ({
     id: row.id,
-    eventId: row.event_id,
+    eventId: row.id_acara,
     event: row.event_title,
     userId: row.user_external,
     nama: row.nama,
     nim: row.nim,
     prodi: row.prodi,
-    boothName: row.booth_name,
-    category: row.category,
-    productSummary: row.product_summary || "",
-    notes: row.notes,
+    boothName: row.nama_booth,
+    category: row.kategori,
+    productSummary: row.ringkasan_produk || "",
+    notes: row.catatan,
     status: row.status,
     statusLabel: statusTenantLabel(row.status),
-    adminNote: row.admin_note,
+    adminNote: row.catatan_admin,
     tanggal: formatTanggalIndo(row.dibuat_pada),
   }));
 }
 
 async function getEmergencyLoans() {
   const [rows] = await pool.query(
-    `SELECT el.id, el.code, el.principal_amount, el.admin_fee,
-            el.disbursed_amount, el.repayment_amount, el.purpose,
-            el.disbursement_account, el.due_date, el.status,
-            COALESCE(el.admin_note, '') AS admin_note, el.dibuat_pada,
-            p.external_id AS user_external, p.nama_lengkap AS nama,
+    `SELECT el.id, el.kode, el.pokok_pinjaman, el.biaya_admin,
+            el.jumlah_dicairkan, el.total_pengembalian, el.tujuan,
+            el.rekening_pencairan, el.tanggal_jatuh_tempo, el.status,
+            COALESCE(el.catatan_admin, '') AS catatan_admin, el.dibuat_pada,
+            (SELECT MAX(m.dibuat_pada) FROM mutasi_dompet m
+              WHERE m.id_referensi = el.id
+                AND m.keterangan LIKE 'Pengembalian dana darurat%') AS dilunasi_pada,
+            p.id_eksternal AS user_external, p.nama_lengkap AS nama,
             COALESCE(p.nim, '') AS nim
-       FROM emergency_loans el
-       JOIN pengguna p ON p.id = el.user_id
+       FROM pinjaman_darurat el
+       JOIN pengguna p ON p.id = el.id_pengguna
       ORDER BY el.id DESC`
   );
 
   return rows.map((row) => ({
     id: row.id,
-    code: row.code,
+    code: row.kode,
     userId: row.user_external,
     nama: row.nama,
     nim: row.nim,
-    principal: angka(row.principal_amount),
-    adminFee: angka(row.admin_fee),
-    disbursed: angka(row.disbursed_amount),
-    repayment: angka(row.repayment_amount),
-    purpose: row.purpose,
-    account: row.disbursement_account,
-    dueDate: String(row.due_date).slice(0, 10),
-    dueDateLabel: formatTanggalIndo(row.due_date),
+    principal: angka(row.pokok_pinjaman),
+    adminFee: angka(row.biaya_admin),
+    disbursed: angka(row.jumlah_dicairkan),
+    repayment: angka(row.total_pengembalian),
+    purpose: row.tujuan,
+    account: row.rekening_pencairan,
+    dueDate: String(row.tanggal_jatuh_tempo).slice(0, 10),
+    dueDateLabel: formatTanggalIndo(row.tanggal_jatuh_tempo),
     status: row.status,
     statusLabel: statusLoanLabel(row.status),
-    adminNote: row.admin_note,
+    lunas: row.status === "repaid",
+    tanggalLunas: row.dilunasi_pada ? formatWaktuIndo(row.dilunasi_pada) : "",
+    adminNote: row.catatan_admin,
     tanggal: formatTanggalIndo(row.dibuat_pada),
   }));
 }
 
 async function getLogs() {
   const [rows] = await pool.query(
-    `SELECT l.external_id AS id, COALESCE(p.nama_lengkap, 'Admin') AS admin,
+    `SELECT l.id_eksternal AS id, COALESCE(p.nama_lengkap, 'Admin') AS admin,
             l.peran_pelaku, l.nama_tabel, l.jenis_aksi,
             COALESCE(l.keterangan, '') AS keterangan, l.status, l.dibuat_pada
        FROM log_aktivitas l
@@ -711,7 +1073,7 @@ async function getLogs() {
 
 async function getAdmins() {
   const [rows] = await pool.query(
-    `SELECT external_id, nama_lengkap, email, jabatan, peran, status_verifikasi
+    `SELECT id_eksternal, nama_lengkap, email, jabatan, peran, status_verifikasi
        FROM pengguna
       WHERE peran IN ('admin_aplikasi', 'kepala_koperasi')
         AND dihapus_pada IS NULL
@@ -719,7 +1081,7 @@ async function getAdmins() {
   );
 
   return rows.map((row) => ({
-    id: row.external_id,
+    id: row.id_eksternal,
     nama: row.nama_lengkap,
     email: row.email,
     role: row.jabatan || (row.peran === "kepala_koperasi" ? "Ketua Koperasi" : "Administrator"),
@@ -755,7 +1117,7 @@ async function getSystem() {
 
 function mapProfile(user) {
   return {
-    id: user.external_id,
+    id: user.id_eksternal,
     nama: user.nama_lengkap,
     email: user.email,
     telepon: user.no_hp || "",
@@ -768,9 +1130,9 @@ async function cariPengguna(identifier) {
   if (!identifier) return null;
 
   const [rows] = await pool.query(
-    `SELECT id, external_id, nama_lengkap, nim, email, no_hp, program_studi
+    `SELECT id, id_eksternal, nama_lengkap, nim, email, no_hp, program_studi
        FROM pengguna
-      WHERE (external_id = ? OR nim = ?) AND dihapus_pada IS NULL
+      WHERE (id_eksternal = ? OR nim = ?) AND dihapus_pada IS NULL
       LIMIT 1`,
     [identifier, identifier]
   );
@@ -781,7 +1143,7 @@ async function cariPengguna(identifier) {
 async function tulisLog(idPelaku, peran, aksi, modul, idData, keterangan) {
   await pool.query(
     `INSERT INTO log_aktivitas
-      (external_id, id_pelaku, peran_pelaku, jenis_aksi, nama_tabel,
+      (id_eksternal, id_pelaku, peran_pelaku, jenis_aksi, nama_tabel,
        id_data, keterangan, status)
      VALUES (?, ?, ?, ?, ?, ?, ?, 'Berhasil')`,
     [
@@ -801,16 +1163,18 @@ async function tulisLog(idPelaku, peran, aksi, modul, idData, keterangan) {
 router.get("/public/student-lookup", async (req, res, next) => {
   try {
     const nim = teks(req.query.nim);
-    const campusEmail = teks(req.query.campus_email || req.query.email).toLowerCase();
+    const campusEmail = teks(
+      req.query.campus_email || req.query.email_kampus || req.query.email
+    ).toLowerCase();
 
     if (!nim || !campusEmail) {
       return res.status(400).json({ error: "NIM dan email kampus wajib diisi." });
     }
 
     const [rows] = await pool.query(
-      `SELECT nim, campus_email, full_name, major, angkatan
-         FROM master_students
-        WHERE nim = ? AND LOWER(campus_email) = ?
+      `SELECT nim, email_kampus, nama_lengkap, program_studi, angkatan
+         FROM mahasiswa_induk
+        WHERE nim = ? AND LOWER(email_kampus) = ?
         LIMIT 1`,
       [nim, campusEmail]
     );
@@ -823,9 +1187,9 @@ router.get("/public/student-lookup", async (req, res, next) => {
       found: true,
       student: {
         nim: rows[0].nim,
-        campusEmail: rows[0].campus_email,
-        fullName: rows[0].full_name,
-        major: rows[0].major,
+        campusEmail: rows[0].email_kampus,
+        fullName: rows[0].nama_lengkap,
+        major: rows[0].program_studi,
         angkatan: rows[0].angkatan,
       },
     });
@@ -837,23 +1201,27 @@ router.get("/public/student-lookup", async (req, res, next) => {
 /* Cek status pendaftaran tanpa login (agar akun yang ditolak tahu alasannya). */
 async function kirimStatusPendaftaran(req, res, next) {
   try {
-    const nim = teks(req.query.nim || req.body?.nim);
     const email = teks(
-      req.query.campus_email || req.query.email || req.body?.campus_email || req.body?.email
+      req.query.campus_email ||
+        req.query.email_kampus ||
+        req.query.email ||
+        req.body?.campus_email ||
+        req.body?.email_kampus ||
+        req.body?.email
     ).toLowerCase();
 
-    if (!nim || !email) {
-      return res.status(400).json({ error: "NIM dan email kampus wajib diisi." });
+    if (!email) {
+      return res.status(400).json({ error: "Email kampus wajib diisi." });
     }
 
     const [rows] = await pool.query(
       `SELECT p.nama_lengkap, p.nim, p.email, p.status_verifikasi,
               COALESCE(p.alasan_penolakan, '') AS alasan, p.dibuat_pada
          FROM pengguna p
-        WHERE p.nim = ? AND LOWER(p.email) = ? AND p.peran = 'anggota'
+        WHERE LOWER(p.email) = ? AND p.peran = 'anggota'
           AND p.dihapus_pada IS NULL
         LIMIT 1`,
-      [nim, email]
+      [email]
     );
 
     if (rows.length === 0) {
@@ -861,7 +1229,7 @@ async function kirimStatusPendaftaran(req, res, next) {
         found: false,
         status: "belum_terdaftar",
         statusLabel: "Belum terdaftar",
-        message: "Belum ada pendaftaran dengan NIM dan email tersebut.",
+        message: "Belum ada pendaftaran dengan email tersebut.",
       });
     }
 
@@ -961,13 +1329,13 @@ router.post("/public/password-reset/request", async (req, res, next) => {
     const hash = await bcrypt.hash(otp, 10);
 
     await pool.query(
-      `UPDATE password_resets SET used = 1
-        WHERE user_id = ? AND used = 0`,
+      `UPDATE reset_kata_sandi SET sudah_dipakai = 1
+        WHERE id_pengguna = ? AND sudah_dipakai = 0`,
       [user.id]
     );
 
     await pool.query(
-      `INSERT INTO password_resets (user_id, email, otp_hash, expires_at)
+      `INSERT INTO reset_kata_sandi (id_pengguna, email, hash_otp, kedaluwarsa_pada)
        VALUES (?, ?, ?, DATE_ADD(NOW(), INTERVAL 10 MINUTE))`,
       [user.id, user.email, hash]
     );
@@ -1081,9 +1449,9 @@ router.post("/public/password-reset/confirm", async (req, res, next) => {
     const user = users[0];
 
     const [rows] = await pool.query(
-      `SELECT pr.id, pr.user_id, pr.otp_hash, pr.attempts
-         FROM password_resets pr
-        WHERE pr.user_id = ? AND pr.used = 0 AND pr.expires_at > NOW()
+      `SELECT pr.id, pr.id_pengguna, pr.hash_otp, pr.percobaan
+         FROM reset_kata_sandi pr
+        WHERE pr.id_pengguna = ? AND pr.sudah_dipakai = 0 AND pr.kedaluwarsa_pada > NOW()
         ORDER BY pr.id DESC LIMIT 1`,
       [user.id]
     );
@@ -1093,17 +1461,17 @@ router.post("/public/password-reset/confirm", async (req, res, next) => {
     }
 
     const reset = rows[0];
-    const cocok = await bcrypt.compare(otp, reset.otp_hash);
+    const cocok = await bcrypt.compare(otp, reset.hash_otp);
 
     if (!cocok) {
-      const attempts = Number(reset.attempts) + 1;
+      const attempts = Number(reset.percobaan) + 1;
 
       if (attempts >= 5) {
-        await pool.query("UPDATE password_resets SET used = 1, attempts = ? WHERE id = ?", [attempts, reset.id]);
+        await pool.query("UPDATE reset_kata_sandi SET sudah_dipakai = 1, percobaan = ? WHERE id = ?", [attempts, reset.id]);
         return res.status(429).json({ error: "Terlalu banyak percobaan. Minta kode baru." });
       }
 
-      await pool.query("UPDATE password_resets SET attempts = ? WHERE id = ?", [attempts, reset.id]);
+      await pool.query("UPDATE reset_kata_sandi SET percobaan = ? WHERE id = ?", [attempts, reset.id]);
       return res.status(400).json({ error: "Kode verifikasi salah." });
     }
 
@@ -1113,17 +1481,17 @@ router.post("/public/password-reset/confirm", async (req, res, next) => {
       `UPDATE pengguna
           SET kata_sandi = ?, versi_sesi = versi_sesi + 1
         WHERE id = ?`,
-      [hash, reset.user_id]
+      [hash, reset.id_pengguna]
     );
 
-    await pool.query("UPDATE password_resets SET used = 1 WHERE id = ?", [reset.id]);
+    await pool.query("UPDATE reset_kata_sandi SET sudah_dipakai = 1 WHERE id = ?", [reset.id]);
 
     await tulisLog(
-      reset.user_id,
+      reset.id_pengguna,
       "Sistem",
       "Reset Kata Sandi",
       "pengguna",
-      reset.user_id,
+      reset.id_pengguna,
       `Kata sandi ${user.email} berhasil diubah melalui kode verifikasi.`
     ).catch(() => {});
 
@@ -1138,7 +1506,9 @@ router.post("/public/register-student", async (req, res, next) => {
 
   try {
     const nim = teks(req.body?.nim);
-    const campusEmail = teks(req.body?.campus_email || req.body?.email).toLowerCase();
+    const campusEmail = teks(
+      req.body?.campus_email || req.body?.email_kampus || req.body?.email
+    ).toLowerCase();
     const password = String(req.body?.password || "");
     const teleponInput = teks(req.body?.telepon || req.body?.no_hp);
     const telepon = normalisasiTeleponLokal(teleponInput);
@@ -1163,8 +1533,8 @@ router.post("/public/register-student", async (req, res, next) => {
     }
 
     const [students] = await connection.query(
-      `SELECT * FROM master_students
-        WHERE nim = ? AND LOWER(campus_email) = ? LIMIT 1`,
+      `SELECT * FROM mahasiswa_induk
+        WHERE nim = ? AND LOWER(email_kampus) = ? LIMIT 1`,
       [nim, campusEmail]
     );
 
@@ -1177,7 +1547,7 @@ router.post("/public/register-student", async (req, res, next) => {
     const student = students[0];
 
     const [duplikat] = await connection.query(
-      `SELECT id, external_id, status_verifikasi, dihapus_pada FROM pengguna
+      `SELECT id, id_eksternal, status_verifikasi, dihapus_pada FROM pengguna
         WHERE (nim = ? OR email = ?) LIMIT 1`,
       [nim, campusEmail]
     );
@@ -1232,7 +1602,7 @@ router.post("/public/register-student", async (req, res, next) => {
 
       await connection.query(
         `UPDATE pengguna
-            SET master_student_id = ?, nama_lengkap = ?, email = ?, kata_sandi = ?,
+            SET id_mahasiswa_induk = ?, nama_lengkap = ?, email = ?, kata_sandi = ?,
                 no_hp = ?, nik = ?, nim = ?, program_studi = ?,
                 status_verifikasi = 'MENUNGGU', alasan_penolakan = NULL,
                 tanggal_terverifikasi = NULL, dihapus_pada = NULL,
@@ -1240,13 +1610,13 @@ router.post("/public/register-student", async (req, res, next) => {
           WHERE id = ?`,
         [
           student.id,
-          student.full_name,
-          student.campus_email,
+          student.nama_lengkap,
+          student.email_kampus,
           hash,
           noHp,
           nik,
           student.nim,
-          student.major,
+          student.program_studi,
           existing.id,
         ]
       );
@@ -1262,18 +1632,18 @@ router.post("/public/register-student", async (req, res, next) => {
         existing.id,
         "Mahasiswa",
         "Daftar Ulang Mahasiswa",
-        "master_students",
+        "mahasiswa_induk",
         existing.id,
-        `${student.full_name} (${student.nim}) mendaftar ulang setelah ditolak.`
+        `${student.nama_lengkap} (${student.nim}) mendaftar ulang setelah ditolak.`
       ).catch(() => {});
 
       return res.status(200).json({
         message: "Pendaftaran ulang berhasil. Akun menunggu ACC ulang tim Humas.",
         account: {
-          nama: student.full_name,
+          nama: student.nama_lengkap,
           nim: student.nim,
-          email: student.campus_email,
-          major: student.major,
+          email: student.email_kampus,
+          major: student.program_studi,
           status: "pending",
         },
       });
@@ -1283,19 +1653,19 @@ router.post("/public/register-student", async (req, res, next) => {
 
     const [result] = await connection.query(
       `INSERT INTO pengguna
-        (external_id, master_student_id, nama_lengkap, email, kata_sandi, no_hp,
+        (id_eksternal, id_mahasiswa_induk, nama_lengkap, email, kata_sandi, no_hp,
          peran, kategori_akun, nik, nim, program_studi, status_verifikasi, jabatan)
        VALUES (?, ?, ?, ?, ?, ?, 'anggota', 'mahasiswa', ?, ?, ?, 'MENUNGGU', 'Mahasiswa')`,
       [
         uuid(),
         student.id,
-        student.full_name,
-        student.campus_email,
+        student.nama_lengkap,
+        student.email_kampus,
         hash,
         noHp,
         nik,
         student.nim,
-        student.major,
+        student.program_studi,
       ]
     );
 
@@ -1311,18 +1681,18 @@ router.post("/public/register-student", async (req, res, next) => {
       result.insertId,
       "Mahasiswa",
       "Registrasi Mahasiswa",
-      "master_students",
+      "mahasiswa_induk",
       result.insertId,
-      `Pendaftaran ${student.full_name} (${student.nim}) menunggu ACC Humas.`
+      `Pendaftaran ${student.nama_lengkap} (${student.nim}) menunggu ACC Humas.`
     ).catch(() => {});
 
     return res.status(201).json({
       message: "Pendaftaran berhasil. Akun menunggu ACC tim Humas.",
       account: {
-        nama: student.full_name,
+        nama: student.nama_lengkap,
         nim: student.nim,
-        email: student.campus_email,
-        major: student.major,
+        email: student.email_kampus,
+        major: student.program_studi,
         status: "pending",
       },
     });
@@ -1349,8 +1719,8 @@ async function requireStudent(req, res, next) {
 
     const payload = verifyToken(token);
     const [rows] = await pool.query(
-      `SELECT id, external_id, nama_lengkap, nim, email, no_hp, program_studi,
-              status_verifikasi
+      `SELECT id, id_eksternal, nama_lengkap, nim, email, no_hp, program_studi,
+              status_verifikasi, nik, tanggal_terverifikasi, dibuat_pada
          FROM pengguna
         WHERE id = ? AND peran = 'anggota' AND dihapus_pada IS NULL
         LIMIT 1`,
@@ -1367,6 +1737,19 @@ async function requireStudent(req, res, next) {
       });
     }
 
+    /* Pajak bulanan wajib dilunasi; hanya endpoint pajak yang tetap terbuka. */
+    if (!req.originalUrl.includes("/student/pajak")) {
+      const tagihan = await ambilTagihanTertunggak(rows[0].id);
+
+      if (tagihan) {
+        return res.status(402).json({
+          error: `Pajak bulanan ${tagihan.periode} belum dibayar. Lunasi dulu untuk memakai aplikasi.`,
+          perluBayarPajak: true,
+          tagihan,
+        });
+      }
+    }
+
     req.student = rows[0];
     return next();
   } catch (error) {
@@ -1376,7 +1759,9 @@ async function requireStudent(req, res, next) {
 
 router.post("/public/student-login", async (req, res, next) => {
   try {
-    const email = teks(req.body?.email || req.body?.campus_email).toLowerCase();
+    const email = teks(
+      req.body?.email || req.body?.campus_email || req.body?.email_kampus
+    ).toLowerCase();
     const password = String(req.body?.password || "");
 
     if (!email || !password) {
@@ -1384,7 +1769,7 @@ router.post("/public/student-login", async (req, res, next) => {
     }
 
     const [rows] = await pool.query(
-      `SELECT id, external_id, nama_lengkap, email, kata_sandi,
+      `SELECT id, id_eksternal, nama_lengkap, email, kata_sandi,
               program_studi, status_verifikasi
          FROM pengguna
         WHERE LOWER(email) = ? AND peran = 'anggota' AND dihapus_pada IS NULL
@@ -1409,10 +1794,12 @@ router.post("/public/student-login", async (req, res, next) => {
       });
     }
 
+    await pastikanPajakBulanan(user.id).catch(() => {});
+
     return res.json({
       token: signToken(user),
       student: {
-        id: user.external_id,
+        id: user.id_eksternal,
         nama: user.nama_lengkap,
         email: user.email,
         prodi: user.program_studi,
@@ -1428,23 +1815,18 @@ router.post(
   "/student/uploads",
   requireStudent,
   upload.single("file"),
-  async (req, res) => {
-    if (!req.file) {
-      return res.status(400).json({ error: "Berkas gambar wajib diunggah." });
-    }
-
-    return res.status(201).json({
-      url: `/uploads/${req.file.filename}`,
-      filename: req.file.filename,
-      size: req.file.size,
-      mime: req.file.mimetype,
-    });
-  }
+  tanganiUnggah({ denganLog: false })
 );
 
 async function getStudentBootstrap(student) {
+  /* Kembalikan dana pesanan yang melewati batas konfirmasi pembeli. */
+  await prosesEscrowKedaluwarsa().catch(() => {});
+
+  /* Tagihan pajak bulanan peminjam aktif. */
+  await pastikanPajakBulanan(student.id).catch(() => {});
+
   const [lapakRows] = await pool.query(
-    `SELECT id, external_id, nama_lapak, COALESCE(deskripsi, '') AS deskripsi,
+    `SELECT id, id_eksternal, nama_lapak, COALESCE(deskripsi, '') AS deskripsi,
             COALESCE(whatsapp, '') AS whatsapp, COALESCE(kategori, 'Lainnya') AS kategori,
             status
        FROM lapak
@@ -1454,10 +1836,10 @@ async function getStudentBootstrap(student) {
   );
 
   const [productRows] = await pool.query(
-    `SELECT pr.external_id AS id, pr.nama_produk, COALESCE(pr.deskripsi, '') AS deskripsi,
+    `SELECT pr.id_eksternal AS id, pr.nama_produk, COALESCE(pr.deskripsi, '') AS deskripsi,
             COALESCE(pr.kategori_ui, 'Lainnya') AS kategori,
             COALESCE(pr.gambar_url, '') AS gambar_url, pr.harga, pr.stok, pr.status,
-            l.external_id AS lapak_id, COALESCE(l.nama_lapak, '') AS lapak
+            l.id_eksternal AS lapak_id, COALESCE(l.nama_lapak, '') AS lapak
        FROM produk_marketplace pr
        LEFT JOIN lapak l ON l.id = pr.id_lapak
       WHERE pr.id_penjual = ? AND pr.dihapus_pada IS NULL
@@ -1466,13 +1848,32 @@ async function getStudentBootstrap(student) {
   );
 
   const [orderRows] = await pool.query(
-    `SELECT ps.external_id AS id, ps.kode_pesanan, ps.total_bayar,
+    `SELECT ps.id_eksternal AS id, ps.kode_pesanan, ps.total_bayar,
             ps.metode_pembayaran, ps.bukti_transfer_url,
             COALESCE(ps.catatan_pembeli, '') AS catatan,
             COALESCE(ps.status_pesanan, 'pending_payment') AS status,
             ps.dibuat_pada, ps.dibayar_pada, ps.referensi_pembayaran,
+            ps.dana_penjual_dikreditkan, ps.batas_rilis_otomatis,
+            ps.grup_pembayaran,
+            ps.metode_pengambilan, ps.lokasi_ambil, ps.jam_ambil,
+            COALESCE(pj.nama_lengkap, '') AS penjual,
+            COALESCE(
+              (SELECT pr2.gambar_url
+                 FROM detail_pesanan_marketplace d2
+                 JOIN produk_marketplace pr2 ON pr2.id = d2.id_produk
+                WHERE d2.id_pesanan = ps.id AND d2.dihapus_pada IS NULL
+                LIMIT 1),
+              ''
+            ) AS gambar,
+            COALESCE(
+              (SELECT l2.nama_lapak
+                 FROM lapak l2
+                WHERE l2.id_pengguna = ps.id_penjual AND l2.dihapus_pada IS NULL
+                LIMIT 1),
+              ''
+            ) AS lapak,
             GROUP_CONCAT(
-              CONCAT(d.jumlah, '× ', COALESCE(d.nama_produk_saat_beli, pr.nama_produk, 'Produk'))
+              CONCAT(d.jumlah, 'x ', COALESCE(d.nama_produk_saat_beli, pr.nama_produk, 'Produk'))
               ORDER BY d.id SEPARATOR ', '
             ) AS produk,
             COALESCE(SUM(d.jumlah), 0) AS jumlah,
@@ -1481,6 +1882,7 @@ async function getStudentBootstrap(student) {
        LEFT JOIN detail_pesanan_marketplace d
               ON d.id_pesanan = ps.id AND d.dihapus_pada IS NULL
        LEFT JOIN produk_marketplace pr ON pr.id = d.id_produk
+       LEFT JOIN pengguna pj ON pj.id = ps.id_penjual
       WHERE ps.id_pembeli = ? AND ps.dihapus_pada IS NULL
       GROUP BY ps.id
       ORDER BY ps.id DESC`,
@@ -1488,22 +1890,22 @@ async function getStudentBootstrap(student) {
   );
 
   const [loanRows] = await pool.query(
-    `SELECT id, code, principal_amount, admin_fee, disbursed_amount,
-            repayment_amount, purpose, disbursement_account, due_date,
-            status, COALESCE(admin_note, '') AS admin_note, dibuat_pada
-       FROM emergency_loans
-      WHERE user_id = ? ORDER BY id DESC`,
+    `SELECT id, kode, pokok_pinjaman, biaya_admin, jumlah_dicairkan,
+            total_pengembalian, tujuan, rekening_pencairan, tanggal_jatuh_tempo,
+            status, COALESCE(catatan_admin, '') AS catatan_admin, dibuat_pada
+       FROM pinjaman_darurat
+      WHERE id_pengguna = ? ORDER BY id DESC`,
     [student.id]
   );
 
   const [tenantRows] = await pool.query(
-    `SELECT t.id, t.booth_name, t.category, t.product_summary,
-            COALESCE(t.notes, '') AS notes, t.status,
-            COALESCE(t.admin_note, '') AS admin_note, t.dibuat_pada,
-            e.title AS event_title, e.event_date
-       FROM event_tenants t
-       JOIN events e ON e.id = t.event_id
-      WHERE t.user_id = ? ORDER BY t.id DESC`,
+    `SELECT t.id, t.nama_booth, t.kategori, t.ringkasan_produk,
+            COALESCE(t.catatan, '') AS catatan, t.status,
+            COALESCE(t.catatan_admin, '') AS catatan_admin, t.dibuat_pada,
+            e.judul AS event_title, e.tanggal_acara
+       FROM tenant_event t
+       JOIN acara_kampus e ON e.id = t.id_acara
+      WHERE t.id_pengguna = ? ORDER BY t.id DESC`,
     [student.id]
   );
 
@@ -1538,15 +1940,18 @@ async function getStudentBootstrap(student) {
     wallet,
     cart,
     profile: {
-      id: student.external_id,
+      id: student.id_eksternal,
       nama: student.nama_lengkap,
       nim: student.nim,
+      nik: student.nik || "",
       email: student.email,
       telepon: student.no_hp || "",
       prodi: student.program_studi || "",
+      tanggalDaftar: toIso(student.dibuat_pada),
+      tanggalTerverifikasi: toIso(student.tanggal_terverifikasi),
     },
     lapak: lapakRows.map((row) => ({
-      id: row.external_id,
+      id: row.id_eksternal,
       nama: row.nama_lapak,
       deskripsi: row.deskripsi,
       whatsapp: row.whatsapp,
@@ -1569,10 +1974,16 @@ async function getStudentBootstrap(student) {
       id: row.id,
       kode: row.kode_pesanan,
       produk: row.produk,
+      penjual: row.penjual,
+      lapak: row.lapak || "",
+      gambar: row.gambar || "",
       jumlah: Number(row.jumlah || 0),
       jumlahItem: Number(row.jumlah_item || 0),
       total: angka(row.total_bayar),
       metode: row.metode_pembayaran || "transfer",
+      pengambilan: row.metode_pengambilan || "Ambil di lapak",
+      lokasiAmbil: row.lokasi_ambil || "Gedung A",
+      jamAmbil: row.jam_ambil || "",
       buktiTransferUrl: row.bukti_transfer_url || "",
       catatan: row.catatan,
       status: row.status,
@@ -1581,35 +1992,46 @@ async function getStudentBootstrap(student) {
       tanggalIso: toIso(row.dibuat_pada),
       dibayarPada: row.dibayar_pada ? formatWaktuIndo(row.dibayar_pada) : "",
       referensi: row.referensi_pembayaran || "",
-      bisaDibatalkan: ["pending_payment", "waiting_verification"].includes(row.status),
+      grup: row.grup_pembayaran || "",
+      danaDitahan:
+        row.status === "confirmed" && !Number(row.dana_penjual_dikreditkan),
+      bisaDiselesaikan:
+        row.status === "confirmed" && !Number(row.dana_penjual_dikreditkan),
+      batasRefund: row.batas_rilis_otomatis
+        ? formatWaktuIndo(row.batas_rilis_otomatis)
+        : "",
+      bisaDibatalkan:
+        ["pending_payment", "waiting_verification"].includes(row.status) ||
+        (row.status === "confirmed" &&
+          !Number(row.dana_penjual_dikreditkan)),
     })),
     loans: loanRows.map((row) => ({
       id: row.id,
-      code: row.code,
-      principal: angka(row.principal_amount),
-      adminFee: angka(row.admin_fee),
-      disbursed: angka(row.disbursed_amount),
-      repayment: angka(row.repayment_amount),
-      purpose: row.purpose,
-      account: row.disbursement_account,
-      dueDate: String(row.due_date).slice(0, 10),
-      dueDateLabel: formatTanggalIndo(row.due_date),
+      code: row.kode,
+      principal: angka(row.pokok_pinjaman),
+      adminFee: angka(row.biaya_admin),
+      disbursed: angka(row.jumlah_dicairkan),
+      repayment: angka(row.total_pengembalian),
+      purpose: row.tujuan,
+      account: row.rekening_pencairan,
+      dueDate: String(row.tanggal_jatuh_tempo).slice(0, 10),
+      dueDateLabel: formatTanggalIndo(row.tanggal_jatuh_tempo),
       status: row.status,
       statusLabel: statusLoanLabel(row.status),
-      adminNote: row.admin_note,
+      adminNote: row.catatan_admin,
       tanggal: formatTanggalIndo(row.dibuat_pada),
     })),
     eventTenants: tenantRows.map((row) => ({
       id: row.id,
       event: row.event_title,
-      date: String(row.event_date).slice(0, 10),
-      boothName: row.booth_name,
-      category: row.category,
-      productSummary: row.product_summary || "",
-      notes: row.notes,
+      date: String(row.tanggal_acara).slice(0, 10),
+      boothName: row.nama_booth,
+      category: row.kategori,
+      productSummary: row.ringkasan_produk || "",
+      notes: row.catatan,
       status: row.status,
       statusLabel: statusTenantLabel(row.status),
-      adminNote: row.admin_note,
+      adminNote: row.catatan_admin,
       tanggal: formatTanggalIndo(row.dibuat_pada),
     })),
     notifications: [
@@ -1627,7 +2049,7 @@ async function getStudentBootstrap(student) {
         .slice(0, 5)
         .map((row) => ({
           id: `loan-${row.id}`,
-          title: `Dana Darurat ${row.code}`,
+          title: `Dana Darurat ${row.kode}`,
           message: `Status: ${statusLoanLabel(row.status)}`,
           type: row.status === "rejected" ? "danger" : "info",
         })),
@@ -1636,7 +2058,7 @@ async function getStudentBootstrap(student) {
         .slice(0, 5)
         .map((row) => ({
           id: `tenant-${row.id}`,
-          title: `Tenant ${row.booth_name}`,
+          title: `Tenant ${row.nama_booth}`,
           message: `Status: ${statusTenantLabel(row.status)}`,
           type: row.status === "rejected" ? "danger" : "info",
         })),
@@ -1704,6 +2126,28 @@ router.get("/student/bootstrap", requireStudent, async (req, res, next) => {
   }
 });
 
+/* Ringkasan kas koperasi untuk kartu likuiditas di aplikasi mobile. */
+router.get("/student/pool", requireStudent, async (req, res, next) => {
+  try {
+    const [rows] = await pool.query(
+      `SELECT total_uang_jaminan, total_simpanan_wajib,
+              total_pinjaman_aktif, pendapatan_admin
+         FROM kas_koperasi WHERE id = 1 LIMIT 1`
+    );
+
+    const row = rows[0] || {};
+
+    return res.json({
+      totalUangJaminan: angka(row.total_uang_jaminan),
+      totalSimpananWajib: angka(row.total_simpanan_wajib),
+      totalPinjamanAktif: angka(row.total_pinjaman_aktif),
+      pendapatanAdmin: angka(row.pendapatan_admin),
+    });
+  } catch (error) {
+    return next(error);
+  }
+});
+
 /* Katalog produk untuk mahasiswa (browse / search / filter). */
 router.get("/student/products", requireStudent, async (req, res, next) => {
   try {
@@ -1737,7 +2181,7 @@ router.get("/student/products", requireStudent, async (req, res, next) => {
     }
 
     if (lapakId) {
-      where.push("l.external_id = ?");
+      where.push("l.id_eksternal = ?");
       values.push(lapakId);
     }
 
@@ -1771,10 +2215,10 @@ router.get("/student/products", requireStudent, async (req, res, next) => {
     );
 
     const [rows] = await pool.query(
-      `SELECT pr.external_id AS id, pr.nama_produk, COALESCE(pr.deskripsi, '') AS deskripsi,
+      `SELECT pr.id_eksternal AS id, pr.nama_produk, COALESCE(pr.deskripsi, '') AS deskripsi,
               COALESCE(pr.kategori_ui, 'Lainnya') AS kategori,
               COALESCE(pr.gambar_url, '') AS gambar_url, pr.harga, pr.stok,
-              l.external_id AS lapak_id, COALESCE(l.nama_lapak, '') AS lapak,
+              l.id_eksternal AS lapak_id, COALESCE(l.nama_lapak, '') AS lapak,
               COALESCE(l.whatsapp, '') AS whatsapp,
               p.nama_lengkap AS penjual
        ${fromSql}
@@ -1817,7 +2261,7 @@ router.post("/student/lapak", requireStudent, async (req, res, next) => {
     }
 
     const [result] = await pool.query(
-      `INSERT INTO lapak (external_id, id_pengguna, nama_lapak, deskripsi,
+      `INSERT INTO lapak (id_eksternal, id_pengguna, nama_lapak, deskripsi,
                           whatsapp, kategori, status)
        VALUES (?, ?, ?, ?, ?, ?, 'Aktif')`,
       [
@@ -1851,7 +2295,7 @@ router.put("/student/lapak/:id", requireStudent, async (req, res, next) => {
     await pool.query(
       `UPDATE lapak
           SET nama_lapak = ?, deskripsi = ?, whatsapp = ?, kategori = ?
-        WHERE external_id = ? AND id_pengguna = ? AND dihapus_pada IS NULL`,
+        WHERE id_eksternal = ? AND id_pengguna = ? AND dihapus_pada IS NULL`,
       [
         teks(body.nama),
         teks(body.deskripsi),
@@ -1878,7 +2322,7 @@ router.post("/student/products", requireStudent, async (req, res, next) => {
     const body = req.body || {};
     const [lapakRows] = await pool.query(
       `SELECT id, nama_lapak FROM lapak
-        WHERE external_id = ? AND id_pengguna = ? AND dihapus_pada IS NULL
+        WHERE id_eksternal = ? AND id_pengguna = ? AND dihapus_pada IS NULL
         LIMIT 1`,
       [body.lapakId, req.student.id]
     );
@@ -1896,7 +2340,7 @@ router.post("/student/products", requireStudent, async (req, res, next) => {
 
     const [result] = await pool.query(
       `INSERT INTO produk_marketplace
-        (external_id, id_penjual, id_lapak, kategori, nama_produk, deskripsi,
+        (id_eksternal, id_penjual, id_lapak, kategori, nama_produk, deskripsi,
          harga, satuan_harga, stok, kategori_ui, gambar_url, status)
        VALUES (?, ?, ?, 'MAKANAN_PRODUK', ?, ?, ?, 'PER_ITEM', ?, ?, ?, ?)`,
       [
@@ -1924,7 +2368,7 @@ router.put("/student/products/:id", requireStudent, async (req, res, next) => {
     const body = req.body || {};
     const [lapakRows] = await pool.query(
       `SELECT id FROM lapak
-        WHERE external_id = ? AND id_pengguna = ? AND dihapus_pada IS NULL
+        WHERE id_eksternal = ? AND id_pengguna = ? AND dihapus_pada IS NULL
         LIMIT 1`,
       [body.lapakId, req.student.id]
     );
@@ -1937,7 +2381,7 @@ router.put("/student/products/:id", requireStudent, async (req, res, next) => {
       `UPDATE produk_marketplace
           SET id_lapak = ?, nama_produk = ?, deskripsi = ?, harga = ?,
               stok = ?, kategori_ui = ?, gambar_url = ?, status = ?
-        WHERE external_id = ? AND id_penjual = ? AND dihapus_pada IS NULL`,
+        WHERE id_eksternal = ? AND id_penjual = ? AND dihapus_pada IS NULL`,
       [
         lapakRows[0].id,
         teks(body.nama),
@@ -1962,7 +2406,7 @@ router.delete("/student/products/:id", requireStudent, async (req, res, next) =>
   try {
     await pool.query(
       `UPDATE produk_marketplace SET dihapus_pada = NOW()
-        WHERE external_id = ? AND id_penjual = ?`,
+        WHERE id_eksternal = ? AND id_penjual = ?`,
       [req.params.id, req.student.id]
     );
     return res.json({ ok: true });
@@ -1991,7 +2435,7 @@ router.post("/student/cart", requireStudent, async (req, res, next) => {
     const [produkRows] = await connection.query(
       `SELECT id, id_penjual, nama_produk, stok, status
          FROM produk_marketplace
-        WHERE external_id = ? AND dihapus_pada IS NULL
+        WHERE id_eksternal = ? AND dihapus_pada IS NULL
         LIMIT 1`,
       [produkId]
     );
@@ -2007,7 +2451,7 @@ router.post("/student/cart", requireStudent, async (req, res, next) => {
     }
 
     const [existing] = await connection.query(
-      "SELECT id, jumlah FROM keranjang_item WHERE user_id = ? AND produk_id = ? LIMIT 1",
+      "SELECT id, jumlah FROM item_keranjang WHERE id_pengguna = ? AND id_produk = ? LIMIT 1",
       [req.student.id, produk.id]
     );
 
@@ -2021,12 +2465,12 @@ router.post("/student/cart", requireStudent, async (req, res, next) => {
 
     if (existing.length > 0) {
       await connection.query(
-        "UPDATE keranjang_item SET jumlah = ? WHERE id = ?",
+        "UPDATE item_keranjang SET jumlah = ? WHERE id = ?",
         [jumlahBaru, existing[0].id]
       );
     } else {
       await connection.query(
-        `INSERT INTO keranjang_item (external_id, user_id, produk_id, jumlah)
+        `INSERT INTO item_keranjang (id_eksternal, id_pengguna, id_produk, jumlah)
          VALUES (?, ?, ?, ?)`,
         [uuid(), req.student.id, produk.id, jumlahBaru]
       );
@@ -2044,15 +2488,15 @@ router.put("/student/cart/:id", requireStudent, async (req, res, next) => {
   try {
     const jumlah = Number(req.body?.jumlah);
 
-    if (!Number.isInteger(jumlah) || jumlah <= 0) {
+    if (!Number.isInteger(jumlah) || jumlah < 0) {
       return res.status(400).json({ error: "Jumlah keranjang tidak valid." });
     }
 
     const [rows] = await pool.query(
       `SELECT k.id, pr.stok, pr.nama_produk
-         FROM keranjang_item k
-         JOIN produk_marketplace pr ON pr.id = k.produk_id
-        WHERE k.external_id = ? AND k.user_id = ? AND pr.dihapus_pada IS NULL
+         FROM item_keranjang k
+         JOIN produk_marketplace pr ON pr.id = k.id_produk
+        WHERE k.id_eksternal = ? AND k.id_pengguna = ? AND pr.dihapus_pada IS NULL
         LIMIT 1`,
       [req.params.id, req.student.id]
     );
@@ -2067,7 +2511,7 @@ router.put("/student/cart/:id", requireStudent, async (req, res, next) => {
       });
     }
 
-    await pool.query("UPDATE keranjang_item SET jumlah = ? WHERE id = ?", [
+    await pool.query("UPDATE item_keranjang SET jumlah = ? WHERE id = ?", [
       jumlah,
       rows[0].id,
     ]);
@@ -2081,7 +2525,7 @@ router.put("/student/cart/:id", requireStudent, async (req, res, next) => {
 router.delete("/student/cart/:id", requireStudent, async (req, res, next) => {
   try {
     await pool.query(
-      "DELETE FROM keranjang_item WHERE external_id = ? AND user_id = ?",
+      "DELETE FROM item_keranjang WHERE id_eksternal = ? AND id_pengguna = ?",
       [req.params.id, req.student.id]
     );
     return res.json(await ambilKeranjang(req.student.id));
@@ -2092,7 +2536,7 @@ router.delete("/student/cart/:id", requireStudent, async (req, res, next) => {
 
 router.delete("/student/cart", requireStudent, async (req, res, next) => {
   try {
-    await pool.query("DELETE FROM keranjang_item WHERE user_id = ?", [req.student.id]);
+    await pool.query("DELETE FROM item_keranjang WHERE id_pengguna = ?", [req.student.id]);
     return res.json(await ambilKeranjang(req.student.id));
   } catch (error) {
     return next(error);
@@ -2125,20 +2569,33 @@ router.post("/student/orders/checkout", requireStudent, async (req, res, next) =
       });
     }
 
+    group = {
+      ...group,
+      items: group.items.filter((item) => Number(item.jumlah) > 0),
+    };
+
+    if (group.items.length === 0) {
+      return res.status(400).json({
+        error: "Jumlah produk pada lapak ini masih 0. Tambahkan jumlah terlebih dahulu.",
+      });
+    }
+
     const metode = ["qris", "koperasipay"].includes(body.metode)
       ? body.metode
       : "transfer";
-    const statusAwal = metode === "koperasipay" ? "waiting_verification" : "pending_payment";
+    const statusAwal = metode === "koperasipay" ? "confirmed" : "pending_payment";
     const kodePesanan = "KP-" + uuid().slice(0, 8).toUpperCase();
     const externalId = uuid();
+    const grupPembayaran = uuid();
+    const ambil = dataPengambilan(body);
 
     await connection.beginTransaction();
 
     const produkIds = group.items.map((item) => item.produkId);
     const [produkRows] = await connection.query(
-      `SELECT id, external_id, id_penjual, nama_produk, harga, stok, status
+      `SELECT id, id_eksternal, id_penjual, nama_produk, harga, stok, status
          FROM produk_marketplace
-        WHERE external_id IN (?) AND dihapus_pada IS NULL
+        WHERE id_eksternal IN (?) AND dihapus_pada IS NULL
         FOR UPDATE`,
       [produkIds]
     );
@@ -2148,7 +2605,7 @@ router.post("/student/orders/checkout", requireStudent, async (req, res, next) =
       return res.status(400).json({ error: "Sebagian produk sudah tidak tersedia." });
     }
 
-    const produkMap = new Map(produkRows.map((row) => [row.external_id, row]));
+    const produkMap = new Map(produkRows.map((row) => [row.id_eksternal, row]));
     let total = 0;
     let idPenjual = null;
 
@@ -2180,12 +2637,12 @@ router.post("/student/orders/checkout", requireStudent, async (req, res, next) =
 
     const [order] = await connection.query(
       `INSERT INTO pesanan_marketplace
-        (kode_pesanan, external_id, id_pembeli, id_penjual, total_bayar,
+        (kode_pesanan, id_eksternal, id_pembeli, id_penjual, total_bayar,
          komisi_koperasi, status, escrow_status, metode_pembayaran,
          bukti_transfer_url, status_pesanan, catatan_pembeli,
          dibayar_pada, referensi_pembayaran,
-         metode_pengambilan, lokasi_ambil, jam_ambil)
-       VALUES (?, ?, ?, ?, ?, 0, 'DIBAYAR_TERTAHAN', 'Ditahan', ?, NULL, ?, ?, ?, ?, ?, ?, ?)`,
+         metode_pengambilan, lokasi_ambil, jam_ambil, grup_pembayaran)
+       VALUES (?, ?, ?, ?, ?, 0, 'DIBAYAR_TERTAHAN', 'Ditahan', ?, NULL, ?, ?, ?, ?, ?, ?, ?, ?)`,
       [
         kodePesanan,
         externalId,
@@ -2197,9 +2654,10 @@ router.post("/student/orders/checkout", requireStudent, async (req, res, next) =
         teks(body.catatan),
         metode === "koperasipay" ? new Date() : null,
         metode === "koperasipay" ? "KOPPAY-" + kodePesanan : null,
-        teks(body.pengambilan) || "Ambil di lapak",
-        teks(body.lokasiAmbil),
-        teks(body.jamAmbil),
+        ambil.pengambilan,
+        ambil.lokasi,
+        ambil.jam,
+        grupPembayaran,
       ]
     );
 
@@ -2228,7 +2686,7 @@ router.post("/student/orders/checkout", requireStudent, async (req, res, next) =
     }
 
     await connection.query(
-      "DELETE FROM keranjang_item WHERE user_id = ? AND produk_id IN (?)",
+      "DELETE FROM item_keranjang WHERE id_pengguna = ? AND id_produk IN (?)",
       [req.student.id, produkRows.map((row) => row.id)]
     );
 
@@ -2249,6 +2707,8 @@ router.post("/student/orders/checkout", requireStudent, async (req, res, next) =
       }
 
       saldo = bayar.saldo;
+
+      await kunciEscrow(connection, order.insertId);
     }
 
     await connection.commit();
@@ -2285,6 +2745,229 @@ router.post("/student/orders/checkout", requireStudent, async (req, res, next) =
   }
 });
 
+/* Checkout semua lapak sekaligus (satu grup pembayaran). */
+router.post("/student/orders/checkout-all", requireStudent, async (req, res, next) => {
+  const connection = await pool.getConnection();
+
+  try {
+    const body = req.body || {};
+    const keranjang = await ambilKeranjang(req.student.id);
+
+    if (keranjang.items.length === 0) {
+      return res.status(400).json({ error: "Keranjang masih kosong." });
+    }
+
+    const itemsAktif = keranjang.items.filter(
+      (item) => Number(item.jumlah) > 0
+    );
+
+    if (itemsAktif.length === 0) {
+      return res.status(400).json({
+        error: "Semua jumlah produk di keranjang masih 0. Tambahkan jumlah terlebih dahulu.",
+      });
+    }
+
+    const groupsAktif = keranjang.groups
+      .map((group) => ({
+        ...group,
+        items: group.items.filter((item) => Number(item.jumlah) > 0),
+      }))
+      .filter((group) => group.items.length > 0);
+
+    const metode = ["qris", "koperasipay"].includes(body.metode)
+      ? body.metode
+      : "transfer";
+    const statusAwal = metode === "koperasipay" ? "confirmed" : "pending_payment";
+    const grup = uuid();
+    const ambil = dataPengambilan(body);
+
+    await connection.beginTransaction();
+
+    const produkIds = itemsAktif.map((item) => item.produkId);
+    const [produkRows] = await connection.query(
+      `SELECT id, id_eksternal, id_penjual, nama_produk, harga, stok, status
+         FROM produk_marketplace
+        WHERE id_eksternal IN (?) AND dihapus_pada IS NULL
+        FOR UPDATE`,
+      [produkIds]
+    );
+
+    if (produkRows.length !== produkIds.length) {
+      await connection.rollback();
+      return res.status(400).json({ error: "Sebagian produk sudah tidak tersedia." });
+    }
+
+    const produkMap = new Map(produkRows.map((row) => [row.id_eksternal, row]));
+
+    for (const item of itemsAktif) {
+      const produk = produkMap.get(item.produkId);
+
+      if (!produk || produk.status !== "AKTIF") {
+        await connection.rollback();
+        return res.status(400).json({ error: `${item.nama} sudah tidak aktif.` });
+      }
+
+      if (Number(produk.stok) < item.jumlah) {
+        await connection.rollback();
+        return res.status(400).json({
+          error: `Stok ${produk.nama_produk} tinggal ${produk.stok}.`,
+        });
+      }
+
+      if (Number(produk.id_penjual) === Number(req.student.id)) {
+        await connection.rollback();
+        return res.status(400).json({ error: "Anda tidak dapat membeli produk sendiri." });
+      }
+    }
+
+    const created = [];
+    let totalAll = 0;
+
+    for (const group of groupsAktif) {
+      let total = 0;
+      let idPenjual = null;
+
+      for (const item of group.items) {
+        const produk = produkMap.get(item.produkId);
+        total += angka(produk.harga) * item.jumlah;
+        idPenjual = produk.id_penjual;
+      }
+
+      const kodePesanan = "KP-" + uuid().slice(0, 8).toUpperCase();
+      const externalId = uuid();
+
+      const [order] = await connection.query(
+        `INSERT INTO pesanan_marketplace
+          (kode_pesanan, id_eksternal, id_pembeli, id_penjual, total_bayar,
+           komisi_koperasi, status, escrow_status, metode_pembayaran,
+           bukti_transfer_url, status_pesanan, catatan_pembeli,
+           dibayar_pada, referensi_pembayaran,
+           metode_pengambilan, lokasi_ambil, jam_ambil, grup_pembayaran)
+         VALUES (?, ?, ?, ?, ?, 0, 'DIBAYAR_TERTAHAN', 'Ditahan', ?, NULL, ?, ?, ?, ?, ?, ?, ?, ?)`,
+        [
+          kodePesanan,
+          externalId,
+          req.student.id,
+          idPenjual,
+          total,
+          metode,
+          statusAwal,
+          teks(body.catatan),
+          metode === "koperasipay" ? new Date() : null,
+          metode === "koperasipay" ? "KOPPAY-" + kodePesanan : null,
+          ambil.pengambilan,
+          ambil.lokasi,
+          ambil.jam,
+          grup,
+        ]
+      );
+
+      for (const item of group.items) {
+        const produk = produkMap.get(item.produkId);
+
+        await connection.query(
+          `INSERT INTO detail_pesanan_marketplace
+            (id_pesanan, id_produk, nama_produk_saat_beli,
+             harga_satuan_saat_beli, jumlah, subtotal)
+           VALUES (?, ?, ?, ?, ?, ?)`,
+          [
+            order.insertId,
+            produk.id,
+            produk.nama_produk,
+            produk.harga,
+            item.jumlah,
+            angka(produk.harga) * item.jumlah,
+          ]
+        );
+
+        await connection.query(
+          "UPDATE produk_marketplace SET stok = stok - ? WHERE id = ? AND stok >= ?",
+          [item.jumlah, produk.id, item.jumlah]
+        );
+      }
+
+      created.push({
+        id: externalId,
+        kode: kodePesanan,
+        total,
+        status: statusAwal,
+        lapak: group.lapak,
+        penjual: group.penjual,
+        idPenjual,
+      });
+
+      totalAll += total;
+    }
+
+    await connection.query(
+      "DELETE FROM item_keranjang WHERE id_pengguna = ?",
+      [req.student.id]
+    );
+
+    let saldo = null;
+
+    if (metode === "koperasipay") {
+      const bayar = await debitDompet(
+        connection,
+        req.student.id,
+        totalAll,
+        null,
+        `Checkout gabungan ${created.length} lapak (${grup}).`
+      );
+
+      if (!bayar.ok) {
+        await connection.rollback();
+        return res.status(400).json({ error: bayar.reason });
+      }
+
+      saldo = bayar.saldo;
+
+      await connection.query(
+        `UPDATE pesanan_marketplace
+            SET status_pesanan = 'confirmed',
+                status = 'DIPROSES',
+                escrow_status = 'Ditahan',
+                dana_penjual_dikreditkan = 0,
+                dibayar_pada = COALESCE(dibayar_pada, NOW()),
+                batas_rilis_otomatis = DATE_ADD(NOW(), INTERVAL ? DAY)
+          WHERE grup_pembayaran = ?`,
+        [BATAS_ESCROW_HARI, grup]
+      );
+    }
+
+    await connection.commit();
+
+    await tulisLog(
+      req.student.id,
+      "Mahasiswa",
+      "Checkout Semua Lapak",
+      "pesanan_marketplace",
+      1,
+      `${req.student.nama_lengkap} checkout ${keranjang.items.length} item dari ${created.length} lapak.`
+    ).catch(() => {});
+
+    return res.status(201).json({
+      grup,
+      total: totalAll,
+      metode,
+      status: statusAwal,
+      saldo,
+      orders: created.map((item) => ({
+        id: item.id,
+        kode: item.kode,
+        total: item.total,
+        status: item.status,
+        lapak: item.lapak,
+      })),
+    });
+  } catch (error) {
+    await connection.rollback().catch(() => {});
+    return next(error);
+  } finally {
+    connection.release();
+  }
+});
+
 /* Pesanan mahasiswa sendiri. */
 router.post("/student/orders", requireStudent, async (req, res, next) => {
   const connection = await pool.getConnection();
@@ -2299,9 +2982,15 @@ router.post("/student/orders", requireStudent, async (req, res, next) => {
     const kodePesanan = "KP-" + uuid().slice(0, 8).toUpperCase();
     const externalId = uuid();
     const statusAwal =
-      metode === "koperasipay" || bukti ? "waiting_verification" : "pending_payment";
+      metode === "koperasipay"
+        ? "confirmed"
+        : bukti
+        ? "waiting_verification"
+        : "pending_payment";
     const referensiPembayaran =
       metode === "koperasipay" ? "KOPPAY-" + kodePesanan : null;
+    const grupPembayaran = uuid();
+    const ambil = dataPengambilan(body);
 
     if (!Number.isInteger(jumlah) || jumlah <= 0) {
       return res.status(400).json({ error: "Jumlah pesanan tidak valid." });
@@ -2312,7 +3001,7 @@ router.post("/student/orders", requireStudent, async (req, res, next) => {
     const [produkRows] = await connection.query(
       `SELECT id, id_penjual, nama_produk, harga, stok, status
          FROM produk_marketplace
-        WHERE external_id = ? AND dihapus_pada IS NULL
+        WHERE id_eksternal = ? AND dihapus_pada IS NULL
         LIMIT 1
         FOR UPDATE`,
       [body.produkId]
@@ -2339,11 +3028,12 @@ router.post("/student/orders", requireStudent, async (req, res, next) => {
 
     const [order] = await connection.query(
       `INSERT INTO pesanan_marketplace
-        (kode_pesanan, external_id, id_pembeli, id_penjual, total_bayar,
+        (kode_pesanan, id_eksternal, id_pembeli, id_penjual, total_bayar,
          komisi_koperasi, status, escrow_status, metode_pembayaran,
          bukti_transfer_url, status_pesanan, catatan_pembeli,
-         dibayar_pada, referensi_pembayaran)
-       VALUES (?, ?, ?, ?, ?, 0, 'DIBAYAR_TERTAHAN', 'Ditahan', ?, ?, ?, ?, ?, ?)`,
+         dibayar_pada, referensi_pembayaran, grup_pembayaran,
+         metode_pengambilan, lokasi_ambil, jam_ambil)
+       VALUES (?, ?, ?, ?, ?, 0, 'DIBAYAR_TERTAHAN', 'Ditahan', ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)`,
       [
         kodePesanan,
         externalId,
@@ -2356,6 +3046,10 @@ router.post("/student/orders", requireStudent, async (req, res, next) => {
         teks(body.catatan),
         metode === "koperasipay" ? new Date() : null,
         referensiPembayaran,
+        grupPembayaran,
+        ambil.pengambilan,
+        ambil.lokasi,
+        ambil.jam,
       ]
     );
 
@@ -2390,6 +3084,8 @@ router.post("/student/orders", requireStudent, async (req, res, next) => {
       }
 
       saldoKoperasiPay = bayar.saldo;
+
+      await kunciEscrow(connection, order.insertId);
     }
 
     await connection.commit();
@@ -2421,14 +3117,14 @@ router.post("/student/orders", requireStudent, async (req, res, next) => {
   }
 });
 
-/* QRIS internal: payload dapat dipindai oleh halaman KoperasiPay aplikasi ini. */
+/* QRIS internal: satu QR berisi tautan halaman pembayaran publik. */
 router.get("/student/orders/:id/qris", requireStudent, async (req, res, next) => {
   try {
     const [rows] = await pool.query(
-      `SELECT id, external_id, kode_pesanan, total_bayar, metode_pembayaran,
+      `SELECT id, id_eksternal, kode_pesanan, total_bayar, metode_pembayaran,
               status_pesanan
          FROM pesanan_marketplace
-        WHERE external_id = ? AND id_pembeli = ? AND dihapus_pada IS NULL
+        WHERE id_eksternal = ? AND id_pembeli = ? AND dihapus_pada IS NULL
         LIMIT 1`,
       [req.params.id, req.student.id]
     );
@@ -2439,22 +3135,14 @@ router.get("/student/orders/:id/qris", requireStudent, async (req, res, next) =>
 
     const order = rows[0];
 
-    if (!["qris", "transfer"].includes(order.metode_pembayaran || "transfer")) {
+    if (order.metode_pembayaran !== "qris") {
       return res.status(400).json({ error: "Pesanan ini bukan pembayaran QRIS." });
     }
 
-    const payload = JSON.stringify({
-      app: "KoperasiKita",
-      type: "QRIS",
-      order: order.external_id,
-      kode: order.kode_pesanan,
-      total: angka(order.total_bayar),
-    });
-
     const publicBase =
       process.env.PUBLIC_APP_URL ||
-      `http://localhost:${process.env.PORT || 3000}`;
-    const paymentUrl = `${publicBase.replace(/\/$/, "")}/bayar/${order.external_id}`;
+      `${req.protocol}://${req.get("host")}`;
+    const paymentUrl = `${publicBase.replace(/\/$/, "")}/bayar/${order.id_eksternal}`;
 
     const dataUrl = await QRCode.toDataURL(paymentUrl, {
       width: 640,
@@ -2464,11 +3152,10 @@ router.get("/student/orders/:id/qris", requireStudent, async (req, res, next) =>
     });
 
     return res.json({
-      id: order.external_id,
+      id: order.id_eksternal,
       kode: order.kode_pesanan,
       total: angka(order.total_bayar),
       status: order.status_pesanan,
-      payload: `KOPERASIKITA-QRIS:${payload}`,
       paymentUrl,
       qrDataUrl: dataUrl,
     });
@@ -2484,13 +3171,13 @@ router.post("/student/orders/:id/qris/pay", requireStudent, async (req, res, nex
     await connection.beginTransaction();
 
     const [rows] = await connection.query(
-      `SELECT id, external_id, kode_pesanan, total_bayar, status_pesanan,
-              metode_pembayaran, id_penjual
+      `SELECT id, id_eksternal, kode_pesanan, total_bayar, status_pesanan,
+              metode_pembayaran, id_penjual, id_pembeli
          FROM pesanan_marketplace
-        WHERE external_id = ? AND id_pembeli = ? AND dihapus_pada IS NULL
+        WHERE id_eksternal = ? AND dihapus_pada IS NULL
         LIMIT 1
         FOR UPDATE`,
-      [req.params.id, req.student.id]
+      [req.params.id]
     );
 
     if (rows.length === 0) {
@@ -2500,47 +3187,41 @@ router.post("/student/orders/:id/qris/pay", requireStudent, async (req, res, nex
 
     const order = rows[0];
 
+    if (order.metode_pembayaran !== "qris") {
+      await connection.rollback();
+      return res.status(400).json({ error: "Pesanan ini bukan pembayaran QRIS." });
+    }
+
     if (order.status_pesanan !== "pending_payment") {
       await connection.rollback();
       return res.status(400).json({ error: "Pesanan sudah dibayar atau tidak dapat dibayar." });
     }
 
-    const bayar = await debitDompet(
-      connection,
-      req.student.id,
-      order.total_bayar,
-      order.id,
-      `QRIS ${order.kode_pesanan}.`
-    );
-
-    if (!bayar.ok) {
+    if (Number(order.id_penjual) === Number(req.student.id)) {
       await connection.rollback();
-      return res.status(400).json({ error: bayar.reason });
+      return res.status(400).json({ error: "Penjual tidak dapat membayar pesanannya sendiri." });
     }
 
+    /* QRIS tidak memotong saldo KoperasiPay: dana dianggap masuk dari luar. */
     const referensi = "QRIS-" + order.kode_pesanan;
-
-    /* QRIS internal sudah terverifikasi saat saldo terpotong:
-       dana langsung diteruskan ke KoperasiPay penjual. */
-    await kreditDompetPenjual(
-      connection,
-      order.id_penjual,
-      order.total_bayar,
-      order.id,
-      `Pembayaran QRIS pesanan ${order.kode_pesanan}.`
-    );
 
     await connection.query(
       `UPDATE pesanan_marketplace
-          SET status_pesanan = 'confirmed',
-              metode_pembayaran = 'qris',
-              dibayar_pada = NOW(),
-              referensi_pembayaran = ?,
-              dana_penjual_dikreditkan = 1,
-              status = 'DIPROSES',
-              escrow_status = 'Diteruskan'
+          SET metode_pembayaran = 'qris',
+              referensi_pembayaran = ?
         WHERE id = ?`,
       [referensi, order.id]
+    );
+
+    /* Dana ditahan dulu; penjual menerima setelah pembeli menandai selesai. */
+    await kunciEscrow(connection, order.id);
+
+    await catatMutasiQris(
+      connection,
+      order.id_pembeli,
+      order.total_bayar,
+      order.id,
+      `Pembayaran QRIS pesanan ${order.kode_pesanan}.`
     );
 
     await connection.commit();
@@ -2550,7 +3231,7 @@ router.post("/student/orders/:id/qris/pay", requireStudent, async (req, res, nex
       kode: order.kode_pesanan,
       total: angka(order.total_bayar),
       referensi,
-      saldo: bayar.saldo,
+      saldo: null,
       status: "confirmed",
     });
   } catch (error) {
@@ -2564,18 +3245,29 @@ router.post("/student/orders/:id/qris/pay", requireStudent, async (req, res, nex
 router.get("/student/orders/:id", requireStudent, async (req, res, next) => {
   try {
     const [rows] = await pool.query(
-      `SELECT ps.id, ps.external_id, ps.kode_pesanan, ps.total_bayar,
+      `SELECT ps.id, ps.id_eksternal, ps.kode_pesanan, ps.total_bayar,
               ps.metode_pembayaran, ps.bukti_transfer_url,
               COALESCE(ps.catatan_pembeli, '') AS catatan,
               COALESCE(ps.status_pesanan, 'pending_payment') AS status,
               ps.dibuat_pada, ps.dibayar_pada, ps.referensi_pembayaran,
+              ps.dana_penjual_dikreditkan, ps.batas_rilis_otomatis,
               ps.metode_pengambilan, ps.lokasi_ambil, ps.jam_ambil,
               penjual.nama_lengkap AS penjual,
               COALESCE(l.nama_lapak, '') AS lapak
          FROM pesanan_marketplace ps
          JOIN pengguna penjual ON penjual.id = ps.id_penjual
-         LEFT JOIN lapak l ON l.id_pengguna = ps.id_penjual
-        WHERE ps.external_id = ? AND ps.id_pembeli = ? AND ps.dihapus_pada IS NULL
+         LEFT JOIN lapak l ON l.id = (
+           SELECT pr.id_lapak
+             FROM detail_pesanan_marketplace d
+             JOIN produk_marketplace pr ON pr.id = d.id_produk
+            WHERE d.id_pesanan = ps.id AND d.dihapus_pada IS NULL
+            LIMIT 1
+         )
+        WHERE ps.id_eksternal = ? AND ps.dihapus_pada IS NULL
+          AND (
+            ps.id_pembeli = ?
+            OR (ps.metode_pembayaran = 'qris' AND ps.status_pesanan = 'pending_payment')
+          )
         LIMIT 1`,
       [req.params.id, req.student.id]
     );
@@ -2588,7 +3280,7 @@ router.get("/student/orders/:id", requireStudent, async (req, res, next) => {
 
     const [items] = await pool.query(
       `SELECT d.id, d.nama_produk_saat_beli, d.harga_satuan_saat_beli,
-              d.jumlah, d.subtotal, pr.external_id AS produk_id,
+              d.jumlah, d.subtotal, pr.id_eksternal AS id_produk,
               COALESCE(pr.gambar_url, '') AS gambar_url
          FROM detail_pesanan_marketplace d
          LEFT JOIN produk_marketplace pr ON pr.id = d.id_produk
@@ -2598,7 +3290,7 @@ router.get("/student/orders/:id", requireStudent, async (req, res, next) => {
     );
 
     return res.json({
-      id: order.external_id,
+      id: order.id_eksternal,
       kode: order.kode_pesanan,
       total: angka(order.total_bayar),
       metode: order.metode_pembayaran || "transfer",
@@ -2609,15 +3301,25 @@ router.get("/student/orders/:id", requireStudent, async (req, res, next) => {
       tanggal: formatWaktuIndo(order.dibuat_pada),
       dibayarPada: order.dibayar_pada ? formatWaktuIndo(order.dibayar_pada) : "",
       referensi: order.referensi_pembayaran || "",
+      danaDitahan:
+        order.status === "confirmed" && !Number(order.dana_penjual_dikreditkan),
+      bisaDiselesaikan:
+        order.status === "confirmed" && !Number(order.dana_penjual_dikreditkan),
+      batasRefund: order.batas_rilis_otomatis
+        ? formatWaktuIndo(order.batas_rilis_otomatis)
+        : "",
       pengambilan: order.metode_pengambilan || "Ambil di lapak",
       lokasiAmbil: order.lokasi_ambil || "",
       jamAmbil: order.jam_ambil || "",
       penjual: order.penjual,
       lapak: order.lapak,
-      bisaDibatalkan: ["pending_payment", "waiting_verification"].includes(order.status),
+      bisaDibatalkan:
+        ["pending_payment", "waiting_verification"].includes(order.status) ||
+        (order.status === "confirmed" &&
+          !Number(order.dana_penjual_dikreditkan)),
       items: items.map((item) => ({
         id: item.id,
-        produkId: item.produk_id,
+        produkId: item.id_produk,
         nama: item.nama_produk_saat_beli,
         harga: angka(item.harga_satuan_saat_beli),
         jumlah: Number(item.jumlah),
@@ -2637,10 +3339,10 @@ router.put("/student/orders/:id/cancel", requireStudent, async (req, res, next) 
     await connection.beginTransaction();
 
     const [rows] = await connection.query(
-      `SELECT id, status_pesanan, metode_pembayaran, total_bayar,
-              dibayar_pada, dana_penjual_dikreditkan
+      `SELECT id, kode_pesanan, status_pesanan, metode_pembayaran, total_bayar,
+              dibayar_pada, dana_penjual_dikreditkan, id_penjual, id_pembeli
          FROM pesanan_marketplace
-        WHERE external_id = ? AND id_pembeli = ? AND dihapus_pada IS NULL
+        WHERE id_eksternal = ? AND id_pembeli = ? AND dihapus_pada IS NULL
         LIMIT 1
         FOR UPDATE`,
       [req.params.id, req.student.id]
@@ -2653,6 +3355,35 @@ router.put("/student/orders/:id/cancel", requireStudent, async (req, res, next) 
 
     const order = rows[0];
     const status = order.status_pesanan || "pending_payment";
+
+    /* Pesanan yang sudah diproses: dana masih ditahan -> kembalikan ke pembeli. */
+    if (status === "confirmed") {
+      if (Number(order.dana_penjual_dikreditkan)) {
+        await connection.rollback();
+        return res.status(400).json({
+          error: "Dana pesanan sudah diteruskan ke penjual dan tidak dapat dibatalkan.",
+        });
+      }
+
+      await kembalikanEscrow(
+        connection,
+        order,
+        `Pembatalan pesanan ${order.kode_pesanan} oleh pembeli.`
+      );
+
+      await connection.commit();
+
+      await tulisLog(
+        req.student.id,
+        "Mahasiswa",
+        "Batalkan Pesanan",
+        "pesanan_marketplace",
+        order.id,
+        `Pesanan ${order.kode_pesanan} dibatalkan, dana dikembalikan ke pembeli.`
+      ).catch(() => {});
+
+      return res.json({ ok: true, status: "refunded", refund: angka(order.total_bayar) });
+    }
 
     if (!["pending_payment", "waiting_verification"].includes(status)) {
       await connection.rollback();
@@ -2696,7 +3427,7 @@ router.put("/student/orders/:id/cancel", requireStudent, async (req, res, next) 
     await connection.query(
       `UPDATE pesanan_marketplace
           SET status_pesanan = 'rejected', status = 'DIBATALKAN',
-              escrow_status = 'Dikembalikan'
+              escrow_status = 'Dikembalikan', batas_rilis_otomatis = NULL
         WHERE id = ?`,
       [order.id]
     );
@@ -2721,6 +3452,209 @@ router.put("/student/orders/:id/cancel", requireStudent, async (req, res, next) 
   }
 });
 
+/* Pembeli menandai pesanan selesai -> dana escrow diteruskan ke penjual. */
+router.post("/student/orders/:id/selesai", requireStudent, async (req, res, next) => {
+  const connection = await pool.getConnection();
+
+  try {
+    await connection.beginTransaction();
+
+    const [rows] = await connection.query(
+      `SELECT id, kode_pesanan, status_pesanan, total_bayar,
+              dana_penjual_dikreditkan, id_penjual, id_pembeli
+         FROM pesanan_marketplace
+        WHERE id_eksternal = ? AND id_pembeli = ? AND dihapus_pada IS NULL
+        LIMIT 1
+        FOR UPDATE`,
+      [req.params.id, req.student.id]
+    );
+
+    if (rows.length === 0) {
+      await connection.rollback();
+      return res.status(404).json({ error: "Pesanan tidak ditemukan." });
+    }
+
+    const order = rows[0];
+
+    if (order.status_pesanan !== "confirmed") {
+      await connection.rollback();
+      return res.status(400).json({
+        error: "Pesanan belum dikonfirmasi atau sudah diselesaikan.",
+      });
+    }
+
+    await lepasEscrow(
+      connection,
+      order,
+      `Pencairan pesanan ${order.kode_pesanan} setelah pembeli menandai selesai.`
+    );
+
+    await connection.commit();
+
+    await tulisLog(
+      req.student.id,
+      "Mahasiswa",
+      "Pesanan Selesai",
+      "pesanan_marketplace",
+      order.id,
+      `Pembeli menandai pesanan ${order.kode_pesanan} selesai.`
+    ).catch(() => {});
+
+    return res.json({ ok: true, status: "completed" });
+  } catch (error) {
+    await connection.rollback().catch(() => {});
+    return next(error);
+  } finally {
+    connection.release();
+  }
+});
+
+/* ================= PAJAK BULANAN MAHASISWA ================= */
+
+router.get("/student/pajak", requireStudent, async (req, res, next) => {
+  try {
+    const [rows] = await pool.query(
+      `SELECT id, periode, nominal, status, jatuh_tempo, dibayar_pada, referensi
+         FROM pajak_bulanan
+        WHERE id_pengguna = ?
+        ORDER BY periode DESC
+        LIMIT 24`,
+      [req.student.id]
+    );
+
+    return res.json({
+      tagihan: rows.map((row) => ({
+        id: row.id,
+        periode: row.periode,
+        nominal: angka(row.nominal),
+        status: row.status,
+        jatuhTempo: String(row.jatuh_tempo).slice(0, 10),
+        dibayarPada: row.dibayar_pada ? formatWaktuIndo(row.dibayar_pada) : "",
+        referensi: row.referensi || "",
+      })),
+    });
+  } catch (error) {
+    return next(error);
+  }
+});
+
+router.post("/student/pajak/:id/qris", requireStudent, async (req, res, next) => {
+  try {
+    const [rows] = await pool.query(
+      `SELECT id, periode, nominal, status, referensi
+         FROM pajak_bulanan
+        WHERE id = ? AND id_pengguna = ?
+        LIMIT 1`,
+      [req.params.id, req.student.id]
+    );
+
+    if (rows.length === 0) {
+      return res.status(404).json({ error: "Tagihan pajak tidak ditemukan." });
+    }
+
+    const tagihan = rows[0];
+
+    if (tagihan.status === "paid") {
+      return res.status(400).json({ error: "Tagihan pajak sudah dibayar." });
+    }
+
+    let token = tagihan.referensi || "";
+
+    if (!token.startsWith("PAJAK-")) {
+      token = "PAJAK-" + uuid();
+
+      await pool.query(
+        "UPDATE pajak_bulanan SET referensi = ? WHERE id = ?",
+        [token, tagihan.id]
+      );
+    }
+
+    const publicBase =
+      process.env.PUBLIC_APP_URL || `${req.protocol}://${req.get("host")}`;
+    const paymentUrl = `${publicBase.replace(/\/$/, "")}/bayar-pajak/${token}`;
+
+    const dataUrl = await QRCode.toDataURL(paymentUrl, {
+      width: 560,
+      margin: 2,
+      errorCorrectionLevel: "M",
+      color: { dark: "#0d3f36", light: "#ffffff" },
+    });
+
+    return res.json({
+      id: tagihan.id,
+      periode: tagihan.periode,
+      total: angka(tagihan.nominal),
+      paymentUrl,
+      qrDataUrl: dataUrl,
+    });
+  } catch (error) {
+    return next(error);
+  }
+});
+
+router.post("/student/pajak/:id/bayar", requireStudent, async (req, res, next) => {
+  const connection = await pool.getConnection();
+
+  try {
+    await connection.beginTransaction();
+
+    const [rows] = await connection.query(
+      `SELECT id, periode, nominal, status
+         FROM pajak_bulanan
+        WHERE id = ? AND id_pengguna = ?
+        LIMIT 1
+        FOR UPDATE`,
+      [req.params.id, req.student.id]
+    );
+
+    if (rows.length === 0) {
+      await connection.rollback();
+      return res.status(404).json({ error: "Tagihan pajak tidak ditemukan." });
+    }
+
+    const tagihan = rows[0];
+
+    if (tagihan.status === "paid") {
+      await connection.rollback();
+      return res.status(400).json({ error: "Tagihan pajak sudah dibayar." });
+    }
+
+    const bayar = await debitDompet(
+      connection,
+      req.student.id,
+      tagihan.nominal,
+      null,
+      `Pajak bulanan ${tagihan.periode}.`
+    );
+
+    if (!bayar.ok) {
+      await connection.rollback();
+      return res.status(400).json({ error: bayar.reason });
+    }
+
+    await connection.query(
+      `UPDATE pajak_bulanan
+          SET status = 'paid', dibayar_pada = NOW(), referensi = ?
+        WHERE id = ?`,
+      [`PAJAK-SALDO-${tagihan.periode}`, tagihan.id]
+    );
+
+    await connection.commit();
+
+    return res.json({
+      ok: true,
+      saldo: bayar.saldo,
+      total: angka(tagihan.nominal),
+      referensi: `PAJAK-SALDO-${tagihan.periode}`,
+    });
+  } catch (error) {
+    await connection.rollback().catch(() => {});
+    return next(error);
+  } finally {
+    connection.release();
+  }
+});
+
 router.put("/student/orders/:id/proof", requireStudent, async (req, res, next) => {
   try {
     const bukti = teks(req.body?.buktiTransferUrl);
@@ -2731,7 +3665,7 @@ router.put("/student/orders/:id/proof", requireStudent, async (req, res, next) =
 
     const [rows] = await pool.query(
       `SELECT id, status_pesanan FROM pesanan_marketplace
-        WHERE external_id = ? AND id_pembeli = ? AND dihapus_pada IS NULL
+        WHERE id_eksternal = ? AND id_pembeli = ? AND dihapus_pada IS NULL
         LIMIT 1`,
       [req.params.id, req.student.id]
     );
@@ -2747,12 +3681,21 @@ router.put("/student/orders/:id/proof", requireStudent, async (req, res, next) =
     await pool.query(
       `UPDATE pesanan_marketplace
           SET bukti_transfer_url = ?, metode_pembayaran = ?,
-              status_pesanan = 'waiting_verification'
+              referensi_pembayaran = ?
         WHERE id = ?`,
-      [bukti, req.body?.metode === "qris" ? "qris" : "transfer", rows[0].id]
+      [
+        bukti,
+        req.body?.metode === "qris" ? "qris" : "transfer",
+        "TRF-" + rows[0].id,
+        rows[0].id,
+      ]
     );
 
-    return res.json({ id: req.params.id, status: "waiting_verification" });
+    /* Tanpa verifikasi admin: bukti transfer dianggap pembayaran diterima,
+       dana ditahan di escrow sampai pembeli menandai pesanan selesai. */
+    await kunciEscrow(pool, rows[0].id);
+
+    return res.json({ id: req.params.id, status: "confirmed" });
   } catch (error) {
     return next(error);
   }
@@ -2773,7 +3716,7 @@ router.post("/student/event-tenants", requireStudent, async (req, res, next) => 
     const eventId = Number(body.eventId);
 
     const [eventRows] = await pool.query(
-      "SELECT id, quota, status FROM events WHERE id = ? LIMIT 1",
+      "SELECT id, kuota, status FROM acara_kampus WHERE id = ? LIMIT 1",
       [eventId]
     );
 
@@ -2782,8 +3725,8 @@ router.post("/student/event-tenants", requireStudent, async (req, res, next) => 
     }
 
     const [duplikat] = await pool.query(
-      `SELECT id FROM event_tenants
-        WHERE event_id = ? AND user_id = ? AND status IN ('pending', 'approved')
+      `SELECT id FROM tenant_event
+        WHERE id_acara = ? AND id_pengguna = ? AND status IN ('pending', 'approved')
         LIMIT 1`,
       [eventId, req.student.id]
     );
@@ -2792,11 +3735,11 @@ router.post("/student/event-tenants", requireStudent, async (req, res, next) => 
       return res.status(409).json({ error: "Anda sudah mendaftar sebagai tenant pada event ini." });
     }
 
-    const quota = Number(eventRows[0].quota || 0);
+    const quota = Number(eventRows[0].kuota || 0);
 
     if (quota > 0) {
       const [[approved]] = await pool.query(
-        "SELECT COUNT(*) AS total FROM event_tenants WHERE event_id = ? AND status = 'approved'",
+        "SELECT COUNT(*) AS total FROM tenant_event WHERE id_acara = ? AND status = 'approved'",
         [eventId]
       );
 
@@ -2810,8 +3753,8 @@ router.post("/student/event-tenants", requireStudent, async (req, res, next) => 
     }
 
     const [result] = await pool.query(
-      `INSERT INTO event_tenants
-        (event_id, user_id, booth_name, category, product_summary, notes, status)
+      `INSERT INTO tenant_event
+        (id_acara, id_pengguna, nama_booth, kategori, ringkasan_produk, catatan, status)
        VALUES (?, ?, ?, ?, ?, ?, 'pending')`,
       [
         eventId,
@@ -2827,7 +3770,7 @@ router.post("/student/event-tenants", requireStudent, async (req, res, next) => 
       req.student.id,
       "Mahasiswa",
       "Daftar Event Tenant",
-      "event_tenants",
+      "tenant_event",
       result.insertId,
       `${req.student.nama_lengkap} — ${body.boothName}.`
     ).catch(() => {});
@@ -2869,9 +3812,9 @@ router.post("/student/emergency-loans", requireStudent, async (req, res, next) =
     const q = hitungBiaya(principal);
 
     const [result] = await pool.query(
-      `INSERT INTO emergency_loans
-        (code, user_id, principal_amount, admin_fee, disbursed_amount,
-         repayment_amount, purpose, disbursement_account, due_date, status)
+      `INSERT INTO pinjaman_darurat
+        (kode, id_pengguna, pokok_pinjaman, biaya_admin, jumlah_dicairkan,
+         total_pengembalian, tujuan, rekening_pencairan, tanggal_jatuh_tempo, status)
        VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, 'pending')`,
       [
         "DD-" + uuid().slice(0, 8).toUpperCase(),
@@ -2890,7 +3833,7 @@ router.post("/student/emergency-loans", requireStudent, async (req, res, next) =
       req.student.id,
       "Mahasiswa",
       "Ajukan Dana Darurat",
-      "emergency_loans",
+      "pinjaman_darurat",
       result.insertId,
       `${req.student.nama_lengkap} mengajukan Rp${q.principal.toLocaleString("id-ID")}.`
     ).catch(() => {});
@@ -2901,24 +3844,612 @@ router.post("/student/emergency-loans", requireStudent, async (req, res, next) =
   }
 });
 
+/* ================= PAJAK BULANAN: HALAMAN PUBLIK ================= */
+
+router.get("/public/pajak/:token", async (req, res, next) => {
+  try {
+    const [rows] = await pool.query(
+      `SELECT pb.id, pb.periode, pb.nominal, pb.status, pb.referensi,
+              p.nama_lengkap
+         FROM pajak_bulanan pb
+         JOIN pengguna p ON p.id = pb.id_pengguna
+        WHERE pb.referensi = ?
+        LIMIT 1`,
+      [req.params.token]
+    );
+
+    if (rows.length === 0) {
+      return res.status(404).json({ error: "Tagihan pajak tidak ditemukan." });
+    }
+
+    const tagihan = rows[0];
+
+    return res.json({
+      kode: tagihan.referensi,
+      periode: tagihan.periode,
+      total: angka(tagihan.nominal),
+      status: tagihan.status,
+      nama: tagihan.nama_lengkap,
+      bisaDibayar: tagihan.status === "unpaid",
+    });
+  } catch (error) {
+    return next(error);
+  }
+});
+
+router.post("/public/pajak/:token/confirm", async (req, res, next) => {
+  const connection = await pool.getConnection();
+
+  try {
+    await connection.beginTransaction();
+
+    const [rows] = await connection.query(
+      `SELECT id, id_pengguna, periode, nominal, status, referensi
+         FROM pajak_bulanan
+        WHERE referensi = ?
+        LIMIT 1
+        FOR UPDATE`,
+      [req.params.token]
+    );
+
+    if (rows.length === 0) {
+      await connection.rollback();
+      return res.status(404).json({ error: "Tagihan pajak tidak ditemukan." });
+    }
+
+    const tagihan = rows[0];
+
+    if (tagihan.status === "paid") {
+      await connection.rollback();
+      return res.json({
+        ok: true,
+        alreadyPaid: true,
+        kode: tagihan.referensi,
+        total: angka(tagihan.nominal),
+      });
+    }
+
+    const referensi = tagihan.referensi;
+
+    await connection.query(
+      `UPDATE pajak_bulanan
+          SET status = 'paid', dibayar_pada = NOW()
+        WHERE id = ?`,
+      [tagihan.id]
+    );
+
+    await catatMutasiIuran(
+      connection,
+      tagihan.id_pengguna,
+      tagihan.nominal,
+      tagihan.id,
+      `Pembayaran iuran bulanan periode ${tagihan.periode}.`
+    );
+
+    await connection.commit();
+
+    return res.json({
+      ok: true,
+      kode: referensi,
+      total: angka(tagihan.nominal),
+      referensi,
+    });
+  } catch (error) {
+    await connection.rollback().catch(() => {});
+    return next(error);
+  } finally {
+    connection.release();
+  }
+});
+
+/* QRIS gabungan untuk checkout semua lapak. */
+router.get("/student/orders/grup/:grup/qris", requireStudent, async (req, res, next) => {
+  try {
+    const [rows] = await pool.query(
+      `SELECT id_eksternal, kode_pesanan, total_bayar
+         FROM pesanan_marketplace
+        WHERE grup_pembayaran = ? AND id_pembeli = ?
+          AND status_pesanan = 'pending_payment' AND dihapus_pada IS NULL`,
+      [req.params.grup, req.student.id]
+    );
+
+    if (rows.length === 0) {
+      return res.status(404).json({ error: "Pesanan grup tidak ditemukan." });
+    }
+
+    const total = rows.reduce((jumlah, row) => jumlah + angka(row.total_bayar), 0);
+    const publicBase =
+      process.env.PUBLIC_APP_URL || `${req.protocol}://${req.get("host")}`;
+    const paymentUrl = `${publicBase.replace(/\/$/, "")}/bayar-grup/${req.params.grup}`;
+
+    const qrDataUrl = await QRCode.toDataURL(paymentUrl, {
+      width: 640,
+      margin: 2,
+      errorCorrectionLevel: "M",
+      color: { dark: "#0d3f36", light: "#ffffff" },
+    });
+
+    return res.json({
+      grup: req.params.grup,
+      kode: `${rows.length} pesanan`,
+      jumlah: rows.length,
+      total,
+      paymentUrl,
+      qrDataUrl,
+    });
+  } catch (error) {
+    return next(error);
+  }
+});
+
+router.post("/student/orders/grup/:grup/qris/pay", requireStudent, async (req, res, next) => {
+  const connection = await pool.getConnection();
+
+  try {
+    await connection.beginTransaction();
+
+    const [rows] = await connection.query(
+      `SELECT id, kode_pesanan, total_bayar, id_penjual, id_pembeli, status_pesanan
+         FROM pesanan_marketplace
+        WHERE grup_pembayaran = ? AND id_pembeli = ?
+          AND dihapus_pada IS NULL
+        FOR UPDATE`,
+      [req.params.grup, req.student.id]
+    );
+
+    if (rows.length === 0) {
+      await connection.rollback();
+      return res.status(404).json({ error: "Pesanan grup tidak ditemukan." });
+    }
+
+    if (rows.some((row) => row.status_pesanan !== "pending_payment")) {
+      await connection.rollback();
+      return res.status(400).json({ error: "Sebagian pesanan sudah dibayar." });
+    }
+
+    const total = rows.reduce((jumlah, row) => jumlah + angka(row.total_bayar), 0);
+
+    /* QRIS gabungan tidak memotong saldo KoperasiPay. */
+
+    for (const order of rows) {
+      await connection.query(
+        `UPDATE pesanan_marketplace
+            SET metode_pembayaran = 'qris',
+                referensi_pembayaran = ?
+          WHERE id = ?`,
+        [`QRIS-${order.kode_pesanan}`, order.id]
+      );
+      await kunciEscrow(connection, order.id);
+
+      await catatMutasiQris(
+        connection,
+        order.id_pembeli,
+        order.total_bayar,
+        order.id,
+        `Pembayaran QRIS pesanan ${order.kode_pesanan}.`
+      );
+    }
+
+    await connection.commit();
+
+    return res.json({ ok: true, total, saldo: null, status: "confirmed" });
+  } catch (error) {
+    await connection.rollback().catch(() => {});
+    return next(error);
+  } finally {
+    connection.release();
+  }
+});
+
+router.post("/student/orders/grup/:grup/selesai", requireStudent, async (req, res, next) => {
+  const connection = await pool.getConnection();
+
+  try {
+    await connection.beginTransaction();
+
+    const [rows] = await connection.query(
+      `SELECT id, kode_pesanan, total_bayar, dana_penjual_dikreditkan, id_penjual
+         FROM pesanan_marketplace
+        WHERE grup_pembayaran = ? AND id_pembeli = ? AND status_pesanan = 'confirmed'
+          AND dihapus_pada IS NULL
+        FOR UPDATE`,
+      [req.params.grup, req.student.id]
+    );
+
+    if (rows.length === 0) {
+      await connection.rollback();
+      return res.status(400).json({ error: "Tidak ada pesanan yang dapat diselesaikan." });
+    }
+
+    for (const order of rows) {
+      await lepasEscrow(
+        connection,
+        order,
+        `Pencairan pesanan ${order.kode_pesanan} (checkout bersama).`
+      );
+    }
+
+    await connection.commit();
+    return res.json({ ok: true, jumlah: rows.length });
+  } catch (error) {
+    await connection.rollback().catch(() => {});
+    return next(error);
+  } finally {
+    connection.release();
+  }
+});
+
+router.post("/student/orders/grup/:grup/batal", requireStudent, async (req, res, next) => {
+  const connection = await pool.getConnection();
+
+  try {
+    await connection.beginTransaction();
+
+    const [rows] = await connection.query(
+      `SELECT id, kode_pesanan, total_bayar, status_pesanan,
+              dana_penjual_dikreditkan, id_pembeli, id_penjual
+         FROM pesanan_marketplace
+        WHERE grup_pembayaran = ? AND id_pembeli = ? AND dihapus_pada IS NULL
+        FOR UPDATE`,
+      [req.params.grup, req.student.id]
+    );
+
+    if (rows.length === 0) {
+      await connection.rollback();
+      return res.status(404).json({ error: "Pesanan grup tidak ditemukan." });
+    }
+
+    if (rows.some((order) => Number(order.dana_penjual_dikreditkan))) {
+      await connection.rollback();
+      return res.status(400).json({
+        error: "Sebagian dana sudah diteruskan ke penjual dan tidak dapat dibatalkan.",
+      });
+    }
+
+    for (const order of rows) {
+      if (order.status_pesanan === "confirmed") {
+        await kembalikanEscrow(
+          connection,
+          order,
+          `Pembatalan checkout bersama ${order.kode_pesanan}.`
+        );
+      } else if (order.status_pesanan !== "refunded" && order.status_pesanan !== "rejected") {
+        const [items] = await connection.query(
+          `SELECT id_produk, jumlah FROM detail_pesanan_marketplace
+            WHERE id_pesanan = ? AND dihapus_pada IS NULL`,
+          [order.id]
+        );
+
+        for (const item of items) {
+          if (item.id_produk) {
+            await connection.query(
+              "UPDATE produk_marketplace SET stok = stok + ? WHERE id = ?",
+              [Number(item.jumlah || 0), item.id_produk]
+            );
+          }
+        }
+
+        await connection.query(
+          `UPDATE pesanan_marketplace
+              SET status_pesanan = 'rejected', status = 'DIBATALKAN',
+                  escrow_status = 'Dikembalikan', batas_rilis_otomatis = NULL
+            WHERE id = ?`,
+          [order.id]
+        );
+      }
+    }
+
+    await connection.commit();
+    return res.json({ ok: true, jumlah: rows.length });
+  } catch (error) {
+    await connection.rollback().catch(() => {});
+    return next(error);
+  } finally {
+    connection.release();
+  }
+});
+
+router.post("/student/orders/batal-semua", requireStudent, async (req, res, next) => {
+  const connection = await pool.getConnection();
+
+  try {
+    await connection.beginTransaction();
+
+    const [rows] = await connection.query(
+      `SELECT id, kode_pesanan, total_bayar, status_pesanan,
+              dana_penjual_dikreditkan, id_pembeli
+         FROM pesanan_marketplace
+        WHERE id_pembeli = ? AND dihapus_pada IS NULL
+          AND status_pesanan IN ('pending_payment', 'waiting_verification', 'confirmed')
+        FOR UPDATE`,
+      [req.student.id]
+    );
+
+    if (rows.length === 0) {
+      await connection.rollback();
+      return res.status(404).json({ error: "Tidak ada pesanan yang dapat dibatalkan." });
+    }
+
+    if (rows.some((order) => Number(order.dana_penjual_dikreditkan))) {
+      await connection.rollback();
+      return res.status(400).json({
+        error: "Sebagian dana sudah diteruskan ke penjual dan tidak dapat dibatalkan.",
+      });
+    }
+
+    for (const order of rows) {
+      if (order.status_pesanan === "confirmed") {
+        await kembalikanEscrow(
+          connection,
+          order,
+          `Pembatalan semua pesanan ${order.kode_pesanan}.`
+        );
+      } else {
+        const [items] = await connection.query(
+          `SELECT id_produk, jumlah FROM detail_pesanan_marketplace
+            WHERE id_pesanan = ? AND dihapus_pada IS NULL`,
+          [order.id]
+        );
+
+        for (const item of items) {
+          if (item.id_produk) {
+            await connection.query(
+              "UPDATE produk_marketplace SET stok = stok + ? WHERE id = ?",
+              [Number(item.jumlah || 0), item.id_produk]
+            );
+          }
+        }
+
+        await connection.query(
+          `UPDATE pesanan_marketplace
+              SET status_pesanan = 'rejected', status = 'DIBATALKAN',
+                  escrow_status = 'Dikembalikan', batas_rilis_otomatis = NULL
+            WHERE id = ?`,
+          [order.id]
+        );
+      }
+    }
+
+    await connection.commit();
+
+    await tulisLog(
+      req.student.id,
+      "Mahasiswa",
+      "Batalkan Semua Pesanan",
+      "pesanan_marketplace",
+      null,
+      `${rows.length} pesanan dibatalkan oleh pembeli.`
+    ).catch(() => {});
+
+    return res.json({ ok: true, jumlah: rows.length });
+  } catch (error) {
+    await connection.rollback().catch(() => {});
+    return next(error);
+  } finally {
+    connection.release();
+  }
+});
+
+/* ================= PENGEMBALIAN DANA DARURAT ================= */
+
+router.post("/student/emergency-loans/:id/bayar", requireStudent, async (req, res, next) => {
+  const connection = await pool.getConnection();
+
+  try {
+    await connection.beginTransaction();
+
+    const [rows] = await connection.query(
+      `SELECT id, kode, id_pengguna, status, total_pengembalian
+         FROM pinjaman_darurat
+        WHERE id = ? AND id_pengguna = ?
+        LIMIT 1
+        FOR UPDATE`,
+      [req.params.id, req.student.id]
+    );
+
+    if (rows.length === 0) {
+      await connection.rollback();
+      return res.status(404).json({ error: "Pengajuan dana darurat tidak ditemukan." });
+    }
+
+    const pinjaman = rows[0];
+
+    if (!["approved", "disbursed"].includes(pinjaman.status)) {
+      await connection.rollback();
+      return res.status(400).json({
+        error: "Dana darurat ini tidak dalam masa pengembalian.",
+      });
+    }
+
+    const bayar = await debitDompet(
+      connection,
+      req.student.id,
+      pinjaman.total_pengembalian,
+      pinjaman.id,
+      `Pengembalian dana darurat ${pinjaman.kode}.`
+    );
+
+    if (!bayar.ok) {
+      await connection.rollback();
+      return res.status(400).json({ error: bayar.reason });
+    }
+
+    await connection.query(
+      "UPDATE pinjaman_darurat SET status = 'repaid' WHERE id = ?",
+      [pinjaman.id]
+    );
+
+    const [[aktif]] = await connection.query(
+      `SELECT COUNT(*) AS jumlah FROM pinjaman_darurat
+        WHERE id_pengguna = ? AND status IN ('approved', 'disbursed')`,
+      [req.student.id]
+    );
+
+    if (!Number(aktif?.jumlah)) {
+      await connection.query(
+        "DELETE FROM pajak_bulanan WHERE id_pengguna = ? AND status = 'unpaid'",
+        [req.student.id]
+      );
+    }
+
+    await connection.commit();
+
+    await tulisLog(
+      req.student.id,
+      "Mahasiswa",
+      "Kembalikan Dana Darurat",
+      "pinjaman_darurat",
+      pinjaman.id,
+      `Dana darurat ${pinjaman.kode} dikembalikan penuh.`
+    ).catch(() => {});
+
+    return res.json({
+      ok: true,
+      saldo: bayar.saldo,
+      total: angka(pinjaman.total_pengembalian),
+      status: "repaid",
+    });
+  } catch (error) {
+    await connection.rollback().catch(() => {});
+    return next(error);
+  } finally {
+    connection.release();
+  }
+});
+
+/* QRIS gabungan: halaman publik untuk checkout semua lapak. */
+router.get("/public/qris-grup/:grup", async (req, res, next) => {
+  try {
+    const [rows] = await pool.query(
+      `SELECT ps.kode_pesanan, ps.total_bayar, ps.status_pesanan,
+              ps.id_penjual, p.nama_lengkap AS penjual,
+              ps.metode_pengambilan, ps.lokasi_ambil, ps.jam_ambil
+         FROM pesanan_marketplace ps
+         JOIN pengguna p ON p.id = ps.id_penjual
+        WHERE ps.grup_pembayaran = ? AND ps.dihapus_pada IS NULL
+        ORDER BY ps.id`,
+      [req.params.grup]
+    );
+
+    if (rows.length === 0) {
+      return res.status(404).json({ error: "Pesanan grup tidak ditemukan." });
+    }
+
+    const total = rows.reduce((jumlah, row) => jumlah + angka(row.total_bayar), 0);
+
+    return res.json({
+      kode: `${rows.length} pesanan`,
+      total,
+      status: rows.every((row) => row.status_pesanan === "confirmed")
+        ? "confirmed"
+        : "pending_payment",
+      bisaDibayar: rows.some((row) => row.status_pesanan === "pending_payment"),
+      pengambilan: rows[0].metode_pengambilan || "Ambil di lapak",
+      lokasiAmbil: rows[0].lokasi_ambil || LOKASI_AMBIL_DEFAULT,
+      jamAmbil: rows[0].jam_ambil || "",
+      pesanan: rows.map((row) => ({
+        kode: row.kode_pesanan,
+        total: angka(row.total_bayar),
+        penjual: row.penjual,
+      })),
+    });
+  } catch (error) {
+    return next(error);
+  }
+});
+
 /* ================= MULAI DARI SINI BUTUH LOGIN ADMIN ================= */
+
+router.post("/public/qris-grup/:grup/confirm", async (req, res, next) => {
+  const connection = await pool.getConnection();
+
+  try {
+    await connection.beginTransaction();
+
+    const [rows] = await connection.query(
+      `SELECT id, kode_pesanan, total_bayar, status_pesanan, metode_pembayaran,
+              id_pembeli, dana_penjual_dikreditkan, referensi_pembayaran
+         FROM pesanan_marketplace
+        WHERE grup_pembayaran = ? AND dihapus_pada IS NULL
+        FOR UPDATE`,
+      [req.params.grup]
+    );
+
+    if (rows.length === 0) {
+      await connection.rollback();
+      return res.status(404).json({ error: "QRIS grup tidak ditemukan." });
+    }
+
+    const total = rows.reduce((jumlah, row) => jumlah + angka(row.total_bayar), 0);
+
+    if (rows.every((row) => ["confirmed", "completed"].includes(row.status_pesanan))) {
+      await connection.rollback();
+      return res.json({ ok: true, alreadyPaid: true, total, status: "confirmed" });
+    }
+
+    if (rows.some((row) => row.status_pesanan !== "pending_payment")) {
+      await connection.rollback();
+      return res.status(400).json({ error: "Sebagian pesanan tidak dapat dibayar." });
+    }
+
+    for (const order of rows) {
+      await connection.query(
+        `UPDATE pesanan_marketplace
+            SET metode_pembayaran = 'qris', referensi_pembayaran = ?
+          WHERE id = ?`,
+        [`QRIS-GRUP-${order.kode_pesanan}`, order.id]
+      );
+
+      await kunciEscrow(connection, order.id);
+
+      await catatMutasiQris(
+        connection,
+        order.id_pembeli,
+        order.total_bayar,
+        order.id,
+        `Pembayaran QRIS pesanan ${order.kode_pesanan}.`
+      );
+    }
+
+    await connection.commit();
+
+    return res.json({
+      ok: true,
+      total,
+      jumlah: rows.length,
+      status: "confirmed",
+    });
+  } catch (error) {
+    await connection.rollback().catch(() => {});
+    return next(error);
+  } finally {
+    connection.release();
+  }
+});
 
 /* ================= QRIS PUBLIK (SCAN KAMERA BIASA) ================= */
 
 router.get("/public/qris/:token", async (req, res, next) => {
   try {
     const [rows] = await pool.query(
-      `SELECT ps.id, ps.external_id, ps.kode_pesanan, ps.total_bayar,
+      `SELECT ps.id, ps.id_eksternal, ps.kode_pesanan, ps.total_bayar,
+              ps.metode_pembayaran,
               COALESCE(ps.status_pesanan, 'pending_payment') AS status,
               COALESCE(ps.catatan_pembeli, '') AS catatan,
               ps.metode_pengambilan, ps.lokasi_ambil, ps.jam_ambil,
-              ps.dibuat_pada,
+              ps.dibuat_pada, ps.referensi_pembayaran,
               penjual.nama_lengkap AS penjual,
               COALESCE(l.nama_lapak, '') AS lapak
          FROM pesanan_marketplace ps
          JOIN pengguna penjual ON penjual.id = ps.id_penjual
-         LEFT JOIN lapak l ON l.id_pengguna = ps.id_penjual
-        WHERE ps.external_id = ? AND ps.dihapus_pada IS NULL
+         LEFT JOIN lapak l ON l.id = (
+           SELECT pr.id_lapak
+             FROM detail_pesanan_marketplace d
+             JOIN produk_marketplace pr ON pr.id = d.id_produk
+            WHERE d.id_pesanan = ps.id AND d.dihapus_pada IS NULL
+            LIMIT 1
+         )
+        WHERE ps.id_eksternal = ? AND ps.dihapus_pada IS NULL
         LIMIT 1`,
       [req.params.token]
     );
@@ -2928,6 +4459,10 @@ router.get("/public/qris/:token", async (req, res, next) => {
     }
 
     const order = rows[0];
+
+    if (order.metode_pembayaran !== "qris") {
+      return res.status(400).json({ error: "Pesanan ini bukan pembayaran QRIS." });
+    }
 
     const [items] = await pool.query(
       `SELECT d.nama_produk_saat_beli AS nama, d.harga_satuan_saat_beli AS harga,
@@ -2940,10 +4475,13 @@ router.get("/public/qris/:token", async (req, res, next) => {
     );
 
     return res.json({
-      id: order.external_id,
+      id: order.id_eksternal,
       kode: order.kode_pesanan,
       total: angka(order.total_bayar),
       status: order.status,
+      bisaDibayar: order.status === "pending_payment",
+      metode: order.metode_pembayaran,
+      referensi: order.referensi_pembayaran || "",
       catatan: order.catatan,
       pengambilan: order.metode_pengambilan || "Ambil di lapak",
       lokasiAmbil: order.lokasi_ambil || "",
@@ -2971,10 +4509,10 @@ router.post("/public/qris/:token/confirm", async (req, res, next) => {
     await connection.beginTransaction();
 
     const [rows] = await connection.query(
-      `SELECT id, kode_pesanan, total_bayar, id_penjual, status_pesanan,
-              dana_penjual_dikreditkan
+      `SELECT id, kode_pesanan, total_bayar, id_penjual, id_pembeli, status_pesanan,
+              metode_pembayaran, dana_penjual_dikreditkan, referensi_pembayaran
          FROM pesanan_marketplace
-        WHERE external_id = ? AND dihapus_pada IS NULL
+        WHERE id_eksternal = ? AND dihapus_pada IS NULL
         LIMIT 1
         FOR UPDATE`,
       [req.params.token]
@@ -2987,6 +4525,11 @@ router.post("/public/qris/:token/confirm", async (req, res, next) => {
 
     const order = rows[0];
 
+    if (order.metode_pembayaran !== "qris") {
+      await connection.rollback();
+      return res.status(400).json({ error: "Pesanan ini bukan pembayaran QRIS." });
+    }
+
     if (["confirmed", "completed"].includes(order.status_pesanan)) {
       await connection.rollback();
       return res.json({
@@ -2994,6 +4537,7 @@ router.post("/public/qris/:token/confirm", async (req, res, next) => {
         alreadyPaid: true,
         kode: order.kode_pesanan,
         total: angka(order.total_bayar),
+        referensi: order.referensi_pembayaran || "",
       });
     }
 
@@ -3002,25 +4546,24 @@ router.post("/public/qris/:token/confirm", async (req, res, next) => {
       return res.status(400).json({ error: "Pesanan tidak dapat dibayar." });
     }
 
-    if (!Number(order.dana_penjual_dikreditkan)) {
-      await kreditDompetPenjual(
-        connection,
-        order.id_penjual,
-        order.total_bayar,
-        order.id,
-        `QRIS anonim pesanan ${order.kode_pesanan}.`
-      );
-    }
-
     const referensi = "QRIS-ANON-" + order.kode_pesanan;
 
     await connection.query(
       `UPDATE pesanan_marketplace
-          SET status_pesanan = 'confirmed', status = 'DIPROSES',
-              dibayar_pada = NOW(), referensi_pembayaran = ?,
-              dana_penjual_dikreditkan = 1, escrow_status = 'Diteruskan'
+          SET referensi_pembayaran = ?
         WHERE id = ?`,
       [referensi, order.id]
+    );
+
+    /* Dana ditahan di escrow sampai pembeli menandai selesai. */
+    await kunciEscrow(connection, order.id);
+
+    await catatMutasiQris(
+      connection,
+      order.id_pembeli,
+      order.total_bayar,
+      order.id,
+      `Pembayaran QRIS pesanan ${order.kode_pesanan}.`
     );
 
     await connection.commit();
@@ -3063,14 +4606,14 @@ router.post("/student/wallet/topup/request", requireStudent, async (req, res, ne
     const code = "TOPUP-" + uuid().slice(0, 8).toUpperCase();
 
     await pool.query(
-      `UPDATE wallet_topups SET status = 'rejected'
-        WHERE user_id = ? AND status = 'pending'`,
+      `UPDATE topup_dompet SET status = 'rejected'
+        WHERE id_pengguna = ? AND status = 'pending'`,
       [req.student.id]
     );
 
     await pool.query(
-      `INSERT INTO wallet_topups
-        (code, user_id, nominal, otp_hash, expires_at)
+      `INSERT INTO topup_dompet
+        (kode, id_pengguna, nominal, hash_otp, kedaluwarsa_pada)
        VALUES (?, ?, ?, ?, DATE_ADD(NOW(), INTERVAL 10 MINUTE))`,
       [code, req.student.id, nominal, hash]
     );
@@ -3119,10 +4662,10 @@ router.post("/student/wallet/topup/confirm", requireStudent, async (req, res, ne
     await connection.beginTransaction();
 
     const [rows] = await connection.query(
-      `SELECT id, nominal, otp_hash, attempts
-         FROM wallet_topups
-        WHERE code = ? AND user_id = ? AND status = 'pending'
-          AND expires_at > NOW()
+      `SELECT id, nominal, hash_otp, percobaan
+         FROM topup_dompet
+        WHERE kode = ? AND id_pengguna = ? AND status = 'pending'
+          AND kedaluwarsa_pada > NOW()
         LIMIT 1
         FOR UPDATE`,
       [code, req.student.id]
@@ -3134,13 +4677,13 @@ router.post("/student/wallet/topup/confirm", requireStudent, async (req, res, ne
     }
 
     const topup = rows[0];
-    const cocok = await bcrypt.compare(otp, topup.otp_hash);
+    const cocok = await bcrypt.compare(otp, topup.hash_otp);
 
     if (!cocok) {
-      const attempts = Number(topup.attempts) + 1;
+      const attempts = Number(topup.percobaan) + 1;
 
       await connection.query(
-        "UPDATE wallet_topups SET attempts = ?, status = ? WHERE id = ?",
+        "UPDATE topup_dompet SET percobaan = ?, status = ? WHERE id = ?",
         [attempts, attempts >= 5 ? "rejected" : "pending", topup.id]
       );
       await connection.commit();
@@ -3162,8 +4705,8 @@ router.post("/student/wallet/topup/confirm", requireStudent, async (req, res, ne
     );
 
     await connection.query(
-      `UPDATE wallet_topups
-          SET status = 'confirmed', confirmed_at = NOW()
+      `UPDATE topup_dompet
+          SET status = 'confirmed', dikonfirmasi_pada = NOW()
         WHERE id = ?`,
       [topup.id]
     );
@@ -3196,33 +4739,40 @@ router.post("/student/wallet/topup/confirm", requireStudent, async (req, res, ne
 router.use(requireAuth);
 
 /* Unggah gambar produk / bukti transfer (multipart/form-data). */
-router.post("/uploads", upload.single("file"), async (req, res, next) => {
-  try {
-    if (!req.file) {
-      return res.status(400).json({ error: "Berkas gambar wajib diunggah." });
+/* Satu penanganan unggah untuk admin dan mahasiswa. */
+function tanganiUnggah({ denganLog }) {
+  return async (req, res, next) => {
+    try {
+      if (!req.file) {
+        return res.status(400).json({ error: "Berkas gambar wajib diunggah." });
+      }
+
+      const url = `/uploads/${req.file.filename}`;
+
+      if (denganLog) {
+        await tulisLog(
+          req.user.id,
+          req.user.jabatan,
+          "Unggah Berkas",
+          "uploads",
+          1,
+          `${req.file.originalname} (${req.file.size} byte).`
+        );
+      }
+
+      return res.status(201).json({
+        url,
+        filename: req.file.filename,
+        size: req.file.size,
+        mime: req.file.mimetype,
+      });
+    } catch (error) {
+      return next(error);
     }
+  };
+}
 
-    const url = `/uploads/${req.file.filename}`;
-
-    await tulisLog(
-      req.user.id,
-      req.user.jabatan,
-      "Unggah Berkas",
-      "uploads",
-      1,
-      `${req.file.originalname} (${req.file.size} byte).`
-    );
-
-    return res.status(201).json({
-      url,
-      filename: req.file.filename,
-      size: req.file.size,
-      mime: req.file.mimetype,
-    });
-  } catch (error) {
-    return next(error);
-  }
-});
+router.post("/uploads", upload.single("file"), tanganiUnggah({ denganLog: true }));
 
 router.get("/bootstrap", async (req, res, next) => {
   try {
@@ -3290,13 +4840,13 @@ router.put("/members/:id/verify", async (req, res, next) => {
     const action = teks(req.body?.action);
     const reason = teks(req.body?.reason);
 
-    if (!["approve", "reject"].includes(action)) {
+    if (!["approve", "reject", "unverify"].includes(action)) {
       return res.status(400).json({ error: "Aksi verifikasi tidak valid." });
     }
 
     const [rows] = await pool.query(
-      `SELECT id, nama_lengkap, nim FROM pengguna
-        WHERE external_id = ? AND peran = 'anggota' AND dihapus_pada IS NULL
+      `SELECT id, nama_lengkap, nim, status_verifikasi FROM pengguna
+        WHERE id_eksternal = ? AND peran = 'anggota' AND dihapus_pada IS NULL
         LIMIT 1`,
       [req.params.id]
     );
@@ -3306,6 +4856,33 @@ router.put("/members/:id/verify", async (req, res, next) => {
     }
 
     const member = rows[0];
+
+    if (action === "unverify") {
+      if (member.status_verifikasi !== "TERVERIFIKASI") {
+        return res.status(400).json({ error: "Anggota belum terverifikasi." });
+      }
+
+      await pool.query(
+        `UPDATE pengguna
+            SET status_verifikasi = 'MENUNGGU',
+                alasan_penolakan = ?,
+                tanggal_terverifikasi = NULL
+          WHERE id = ?`,
+        [reason || "Verifikasi dibatalkan oleh pengurus.", member.id]
+      );
+
+      await tulisLog(
+        req.user.id,
+        req.user.jabatan || req.user.peran,
+        "Batalkan Verifikasi Anggota",
+        "pengguna",
+        member.id,
+        `Verifikasi ${member.nama_lengkap} (${member.nim}) dibatalkan. ${reason || ""}`
+      ).catch(() => {});
+
+      return res.json({ id: req.params.id, status: "pending" });
+    }
+
     const statusDb = action === "approve" ? "TERVERIFIKASI" : "DITOLAK";
 
     await pool.query(
@@ -3336,7 +4913,7 @@ router.delete("/members/:id", async (req, res, next) => {
   try {
     await pool.query(
       `UPDATE pengguna SET dihapus_pada = NOW()
-        WHERE external_id = ? AND peran = 'anggota'`,
+        WHERE id_eksternal = ? AND peran = 'anggota'`,
       [req.params.id]
     );
     await tulisLog(req.user.id, req.user.jabatan, "Hapus Anggota", "pengguna", 1, `Menghapus anggota ${req.params.id}.`);
@@ -3352,7 +4929,9 @@ router.post("/master-students", async (req, res, next) => {
   try {
     const body = req.body || {};
     const nim = teks(body.nim);
-    const campusEmail = teks(body.campusEmail || body.campus_email).toLowerCase();
+    const campusEmail = teks(
+      body.campusEmail || body.campus_email || body.email_kampus
+    ).toLowerCase();
     const fullName = teks(body.fullName);
     const major = teks(body.major);
     const angkatan = Number(body.angkatan);
@@ -3362,12 +4941,12 @@ router.post("/master-students", async (req, res, next) => {
     }
 
     const [result] = await pool.query(
-      `INSERT INTO master_students (nim, campus_email, full_name, major, angkatan)
+      `INSERT INTO mahasiswa_induk (nim, email_kampus, nama_lengkap, program_studi, angkatan)
        VALUES (?, ?, ?, ?, ?)`,
       [nim, campusEmail, fullName, major, angkatan]
     );
 
-    await tulisLog(req.user.id, req.user.jabatan, "Tambah Master Mahasiswa", "master_students", result.insertId, `${fullName} (${nim}).`);
+    await tulisLog(req.user.id, req.user.jabatan, "Tambah Master Mahasiswa", "mahasiswa_induk", result.insertId, `${fullName} (${nim}).`);
     return res.status(201).json({ id: result.insertId });
   } catch (error) {
     if (error.code === "ER_DUP_ENTRY") {
@@ -3381,8 +4960,8 @@ router.put("/master-students/:id", async (req, res, next) => {
   try {
     const body = req.body || {};
     await pool.query(
-      `UPDATE master_students
-          SET nim = ?, campus_email = ?, full_name = ?, major = ?, angkatan = ?
+      `UPDATE mahasiswa_induk
+          SET nim = ?, email_kampus = ?, nama_lengkap = ?, program_studi = ?, angkatan = ?
         WHERE id = ?`,
       [
         teks(body.nim),
@@ -3393,7 +4972,7 @@ router.put("/master-students/:id", async (req, res, next) => {
         req.params.id,
       ]
     );
-    await tulisLog(req.user.id, req.user.jabatan, "Edit Master Mahasiswa", "master_students", Number(req.params.id), `Memperbarui data ${body.fullName}.`);
+    await tulisLog(req.user.id, req.user.jabatan, "Edit Master Mahasiswa", "mahasiswa_induk", Number(req.params.id), `Memperbarui data ${body.fullName}.`);
     return res.json({ id: req.params.id });
   } catch (error) {
     return next(error);
@@ -3402,8 +4981,8 @@ router.put("/master-students/:id", async (req, res, next) => {
 
 router.delete("/master-students/:id", async (req, res, next) => {
   try {
-    await pool.query("DELETE FROM master_students WHERE id = ?", [req.params.id]);
-    await tulisLog(req.user.id, req.user.jabatan, "Hapus Master Mahasiswa", "master_students", Number(req.params.id), `Menghapus master mahasiswa ${req.params.id}.`);
+    await pool.query("DELETE FROM mahasiswa_induk WHERE id = ?", [req.params.id]);
+    await tulisLog(req.user.id, req.user.jabatan, "Hapus Master Mahasiswa", "mahasiswa_induk", Number(req.params.id), `Menghapus master mahasiswa ${req.params.id}.`);
     return res.json({ ok: true });
   } catch (error) {
     return next(error);
@@ -3427,7 +5006,7 @@ router.post("/lapaks", async (req, res, next) => {
     }
 
     const [result] = await pool.query(
-      `INSERT INTO lapak (external_id, id_pengguna, nama_lapak, deskripsi,
+      `INSERT INTO lapak (id_eksternal, id_pengguna, nama_lapak, deskripsi,
                           whatsapp, kategori, status)
        VALUES (?, ?, ?, ?, ?, ?, ?)`,
       [
@@ -3461,7 +5040,7 @@ router.put("/lapaks/:id", async (req, res, next) => {
       `UPDATE lapak
           SET id_pengguna = ?, nama_lapak = ?, deskripsi = ?,
               whatsapp = ?, kategori = ?, status = ?
-        WHERE external_id = ? AND dihapus_pada IS NULL`,
+        WHERE id_eksternal = ? AND dihapus_pada IS NULL`,
       [
         owner.id,
         teks(body.nama),
@@ -3482,7 +5061,7 @@ router.put("/lapaks/:id", async (req, res, next) => {
 
 router.delete("/lapaks/:id", async (req, res, next) => {
   try {
-    await pool.query("UPDATE lapak SET dihapus_pada = NOW() WHERE external_id = ?", [req.params.id]);
+    await pool.query("UPDATE lapak SET dihapus_pada = NOW() WHERE id_eksternal = ?", [req.params.id]);
     await tulisLog(req.user.id, req.user.jabatan, "Hapus Lapak", "lapak", 1, `Menghapus lapak ${req.params.id}.`);
     return res.json({ ok: true });
   } catch (error) {
@@ -3496,7 +5075,7 @@ router.post("/products", async (req, res, next) => {
   try {
     const body = req.body || {};
     const [lapakRows] = await pool.query(
-      "SELECT id, id_pengguna, nama_lapak FROM lapak WHERE external_id = ? AND dihapus_pada IS NULL LIMIT 1",
+      "SELECT id, id_pengguna, nama_lapak FROM lapak WHERE id_eksternal = ? AND dihapus_pada IS NULL LIMIT 1",
       [body.lapakId]
     );
 
@@ -3513,7 +5092,7 @@ router.post("/products", async (req, res, next) => {
 
     const [result] = await pool.query(
       `INSERT INTO produk_marketplace
-        (external_id, id_penjual, id_lapak, kategori, nama_produk, deskripsi,
+        (id_eksternal, id_penjual, id_lapak, kategori, nama_produk, deskripsi,
          harga, satuan_harga, stok, kategori_ui, gambar_url, status)
        VALUES (?, ?, ?, 'MAKANAN_PRODUK', ?, ?, ?, 'PER_ITEM', ?, ?, ?, ?)`,
       [
@@ -3541,7 +5120,7 @@ router.put("/products/:id", async (req, res, next) => {
   try {
     const body = req.body || {};
     const [lapakRows] = await pool.query(
-      "SELECT id, id_pengguna FROM lapak WHERE external_id = ? AND dihapus_pada IS NULL LIMIT 1",
+      "SELECT id, id_pengguna FROM lapak WHERE id_eksternal = ? AND dihapus_pada IS NULL LIMIT 1",
       [body.lapakId]
     );
 
@@ -3553,7 +5132,7 @@ router.put("/products/:id", async (req, res, next) => {
       `UPDATE produk_marketplace
           SET id_penjual = ?, id_lapak = ?, nama_produk = ?, deskripsi = ?,
               harga = ?, stok = ?, kategori_ui = ?, gambar_url = ?, status = ?
-        WHERE external_id = ? AND dihapus_pada IS NULL`,
+        WHERE id_eksternal = ? AND dihapus_pada IS NULL`,
       [
         lapakRows[0].id_pengguna,
         lapakRows[0].id,
@@ -3577,7 +5156,7 @@ router.put("/products/:id", async (req, res, next) => {
 
 router.delete("/products/:id", async (req, res, next) => {
   try {
-    await pool.query("UPDATE produk_marketplace SET dihapus_pada = NOW() WHERE external_id = ?", [req.params.id]);
+    await pool.query("UPDATE produk_marketplace SET dihapus_pada = NOW() WHERE id_eksternal = ?", [req.params.id]);
     await tulisLog(req.user.id, req.user.jabatan, "Hapus Produk", "produk_marketplace", 1, `Menghapus produk ${req.params.id}.`);
     return res.json({ ok: true });
   } catch (error) {
@@ -3608,7 +5187,7 @@ router.post("/orders", async (req, res, next) => {
     const [produkRows] = await connection.query(
       `SELECT id, id_penjual, nama_produk, harga, stok, status
          FROM produk_marketplace
-        WHERE external_id = ? AND dihapus_pada IS NULL
+        WHERE id_eksternal = ? AND dihapus_pada IS NULL
         LIMIT 1
         FOR UPDATE`,
       [body.produkId]
@@ -3632,7 +5211,7 @@ router.post("/orders", async (req, res, next) => {
 
     const [order] = await connection.query(
       `INSERT INTO pesanan_marketplace
-        (kode_pesanan, external_id, id_pembeli, id_penjual, total_bayar,
+        (kode_pesanan, id_eksternal, id_pembeli, id_penjual, total_bayar,
          komisi_koperasi, status, escrow_status, metode_pembayaran,
          bukti_transfer_url, status_pesanan, catatan_pembeli)
        VALUES (?, ?, ?, ?, ?, 0, 'DIBAYAR_TERTAHAN', 'Ditahan', ?, ?, ?, ?)`,
@@ -3644,7 +5223,7 @@ router.post("/orders", async (req, res, next) => {
         total,
         metode,
         bukti,
-        bukti ? "waiting_verification" : "pending_payment",
+        bukti ? "confirmed" : "pending_payment",
         teks(body.catatan),
       ]
     );
@@ -3687,14 +5266,14 @@ router.put("/orders/:id/status", async (req, res, next) => {
     }
 
     const [rows] = await connection.query(
-      `SELECT ps.id, ps.status_pesanan, ps.id_penjual, ps.total_bayar,
-              ps.dana_penjual_dikreditkan,
+      `SELECT ps.id, ps.status_pesanan, ps.id_penjual, ps.id_pembeli,
+              ps.total_bayar, ps.dana_penjual_dikreditkan, ps.dibayar_pada,
               d.id_produk, d.jumlah, pr.nama_produk
          FROM pesanan_marketplace ps
          LEFT JOIN detail_pesanan_marketplace d
                 ON d.id_pesanan = ps.id AND d.dihapus_pada IS NULL
          LEFT JOIN produk_marketplace pr ON pr.id = d.id_produk
-        WHERE ps.external_id = ? AND ps.dihapus_pada IS NULL
+        WHERE ps.id_eksternal = ? AND ps.dihapus_pada IS NULL
         LIMIT 1`,
       [req.params.id]
     );
@@ -3716,6 +5295,12 @@ router.put("/orders/:id/status", async (req, res, next) => {
       });
     }
 
+    if (status === "completed") {
+      return res.status(400).json({
+        error: "Penyelesaian pesanan dilakukan oleh pembeli dari portal mahasiswa.",
+      });
+    }
+
     const legacy =
       status === "completed"
         ? "SELESAI"
@@ -3730,38 +5315,77 @@ router.put("/orders/:id/status", async (req, res, next) => {
     await connection.query(
       `UPDATE pesanan_marketplace
           SET status_pesanan = ?, status = ?,
-              escrow_status = CASE WHEN ? = 'completed' THEN 'Diteruskan'
-                                   WHEN ? = 'rejected' THEN 'Dikembalikan'
-                                   ELSE escrow_status END
+              escrow_status = CASE WHEN ? = 'rejected' THEN 'Dikembalikan'
+                                   ELSE escrow_status END,
+              batas_rilis_otomatis = CASE
+                WHEN ? = 'confirmed' AND dana_penjual_dikreditkan = 0
+                  THEN DATE_ADD(NOW(), INTERVAL ? DAY)
+                WHEN ? = 'rejected' THEN NULL
+                ELSE batas_rilis_otomatis END
         WHERE id = ?`,
-      [status, legacy, status, status, order.id]
+      [status, legacy, status, status, BATAS_ESCROW_HARI, status, order.id]
     );
 
-    /* Kembalikan stok ketika pesanan ditolak. */
-    if (status === "rejected" && order.id_produk) {
+    if (status === "confirmed") {
       await connection.query(
-        "UPDATE produk_marketplace SET stok = stok + ? WHERE id = ?",
-        [Number(order.jumlah || 0), order.id_produk]
+        "UPDATE pesanan_marketplace SET dibayar_pada = COALESCE(dibayar_pada, NOW()) WHERE id = ?",
+        [order.id]
       );
     }
 
-    /* Dana penjual masuk ke KoperasiPay setelah pembayaran dikonfirmasi. */
-    if (
-      ["confirmed", "completed"].includes(status) &&
-      !Number(order.dana_penjual_dikreditkan)
-    ) {
-      await kreditDompetPenjual(
-        connection,
-        order.id_penjual,
-        order.total_bayar,
-        order.id,
-        `Pencairan pesanan ${req.params.id} (${order.nama_produk || "produk"}).`
-      );
-
-      await connection.query(
-        "UPDATE pesanan_marketplace SET dana_penjual_dikreditkan = 1 WHERE id = ?",
+    /* Kembalikan stok ketika pesanan ditolak. */
+    if (status === "rejected") {
+      const [items] = await connection.query(
+        `SELECT id_produk, jumlah FROM detail_pesanan_marketplace
+          WHERE id_pesanan = ? AND dihapus_pada IS NULL`,
         [order.id]
       );
+
+      for (const item of items) {
+        if (item.id_produk) {
+          await connection.query(
+            "UPDATE produk_marketplace SET stok = stok + ? WHERE id = ?",
+            [Number(item.jumlah || 0), item.id_produk]
+          );
+        }
+      }
+    }
+
+    if (status === "rejected") {
+      /* Dana penjual sudah cair -> tarik kembali dulu. */
+      if (Number(order.dana_penjual_dikreditkan)) {
+        const tarik = await debitDompet(
+          connection,
+          order.id_penjual,
+          order.total_bayar,
+          order.id,
+          `Penarikan dana pembatalan pesanan ${req.params.id}.`
+        );
+
+        if (!tarik.ok) {
+          await connection.rollback();
+          return res.status(400).json({
+            error:
+              "Saldo penjual tidak cukup untuk refund otomatis. Selesaikan manual lalu batalkan.",
+          });
+        }
+
+        await connection.query(
+          "UPDATE pesanan_marketplace SET dana_penjual_dikreditkan = 0 WHERE id = ?",
+          [order.id]
+        );
+      }
+
+      /* Dana yang masih ditahan escrow tetap dikembalikan ke pembeli. */
+      if (order.dibayar_pada) {
+        await kreditDompetRefund(
+          connection,
+          order.id_pembeli,
+          order.total_bayar,
+          order.id,
+          `Refund pesanan ${req.params.id}.`
+        );
+      }
     }
 
     await connection.commit();
@@ -3782,7 +5406,7 @@ router.put("/orders/:id", async (req, res, next) => {
     await pool.query(
       `UPDATE pesanan_marketplace
           SET metode_pembayaran = ?, bukti_transfer_url = ?, catatan_pembeli = ?
-        WHERE external_id = ? AND dihapus_pada IS NULL`,
+        WHERE id_eksternal = ? AND dihapus_pada IS NULL`,
       [
         body.metode === "qris" ? "qris" : "transfer",
         teks(body.buktiTransferUrl),
@@ -3792,12 +5416,16 @@ router.put("/orders/:id", async (req, res, next) => {
     );
 
     if (teks(body.buktiTransferUrl)) {
-      await pool.query(
-        `UPDATE pesanan_marketplace
-            SET status_pesanan = 'waiting_verification'
-          WHERE external_id = ? AND status_pesanan = 'pending_payment'`,
+      const [orderRows] = await pool.query(
+        `SELECT id FROM pesanan_marketplace
+          WHERE id_eksternal = ? AND status_pesanan = 'pending_payment'
+          LIMIT 1`,
         [req.params.id]
       );
+
+      if (orderRows.length) {
+        await kunciEscrow(pool, orderRows[0].id);
+      }
     }
 
     await tulisLog(req.user.id, req.user.jabatan, "Unggah Bukti Transfer", "pesanan_marketplace", 1, `Bukti transfer pesanan ${req.params.id}.`);
@@ -3816,7 +5444,7 @@ router.delete("/orders/:id", async (req, res, next) => {
          FROM pesanan_marketplace ps
          LEFT JOIN detail_pesanan_marketplace d
                 ON d.id_pesanan = ps.id AND d.dihapus_pada IS NULL
-        WHERE ps.external_id = ? AND ps.dihapus_pada IS NULL
+        WHERE ps.id_eksternal = ? AND ps.dihapus_pada IS NULL
         LIMIT 1`,
       [req.params.id]
     );
@@ -3860,7 +5488,7 @@ router.post("/events", async (req, res, next) => {
     }
 
     const [result] = await pool.query(
-      `INSERT INTO events (title, description, event_date, location, quota, status)
+      `INSERT INTO acara_kampus (judul, deskripsi, tanggal_acara, lokasi, kuota, status)
        VALUES (?, ?, ?, ?, ?, ?)`,
       [
         teks(body.title),
@@ -3872,7 +5500,7 @@ router.post("/events", async (req, res, next) => {
       ]
     );
 
-    await tulisLog(req.user.id, req.user.jabatan, "Tambah Event", "events", result.insertId, body.title);
+    await tulisLog(req.user.id, req.user.jabatan, "Tambah Event", "acara_kampus", result.insertId, body.title);
     return res.status(201).json({ id: result.insertId });
   } catch (error) {
     return next(error);
@@ -3883,8 +5511,8 @@ router.put("/events/:id", async (req, res, next) => {
   try {
     const body = req.body || {};
     await pool.query(
-      `UPDATE events
-          SET title = ?, description = ?, event_date = ?, location = ?, quota = ?, status = ?
+      `UPDATE acara_kampus
+          SET judul = ?, deskripsi = ?, tanggal_acara = ?, lokasi = ?, kuota = ?, status = ?
         WHERE id = ?`,
       [
         teks(body.title),
@@ -3896,7 +5524,7 @@ router.put("/events/:id", async (req, res, next) => {
         req.params.id,
       ]
     );
-    await tulisLog(req.user.id, req.user.jabatan, "Edit Event", "events", Number(req.params.id), body.title);
+    await tulisLog(req.user.id, req.user.jabatan, "Edit Event", "acara_kampus", Number(req.params.id), body.title);
     return res.json({ id: req.params.id });
   } catch (error) {
     return next(error);
@@ -3905,8 +5533,8 @@ router.put("/events/:id", async (req, res, next) => {
 
 router.delete("/events/:id", async (req, res, next) => {
   try {
-    await pool.query("DELETE FROM events WHERE id = ?", [req.params.id]);
-    await tulisLog(req.user.id, req.user.jabatan, "Hapus Event", "events", Number(req.params.id), `Event ${req.params.id}.`);
+    await pool.query("DELETE FROM acara_kampus WHERE id = ?", [req.params.id]);
+    await tulisLog(req.user.id, req.user.jabatan, "Hapus Event", "acara_kampus", Number(req.params.id), `Event ${req.params.id}.`);
     return res.json({ ok: true });
   } catch (error) {
     return next(error);
@@ -3924,7 +5552,7 @@ router.post("/event-tenants", async (req, res, next) => {
     }
 
     const [eventRows] = await pool.query(
-      "SELECT id, quota, status FROM events WHERE id = ? LIMIT 1",
+      "SELECT id, kuota, status FROM acara_kampus WHERE id = ? LIMIT 1",
       [eventId]
     );
 
@@ -3937,8 +5565,8 @@ router.post("/event-tenants", async (req, res, next) => {
     }
 
     const [duplikat] = await pool.query(
-      `SELECT id FROM event_tenants
-        WHERE event_id = ? AND user_id = ? AND status IN ('pending', 'approved')
+      `SELECT id FROM tenant_event
+        WHERE id_acara = ? AND id_pengguna = ? AND status IN ('pending', 'approved')
         LIMIT 1`,
       [eventId, user.id]
     );
@@ -3947,11 +5575,11 @@ router.post("/event-tenants", async (req, res, next) => {
       return res.status(409).json({ error: "Mahasiswa ini sudah terdaftar sebagai tenant pada event tersebut." });
     }
 
-    const quota = Number(eventRows[0].quota || 0);
+    const quota = Number(eventRows[0].kuota || 0);
 
     if (quota > 0) {
       const [[approved]] = await pool.query(
-        "SELECT COUNT(*) AS total FROM event_tenants WHERE event_id = ? AND status = 'approved'",
+        "SELECT COUNT(*) AS total FROM tenant_event WHERE id_acara = ? AND status = 'approved'",
         [eventId]
       );
 
@@ -3961,8 +5589,8 @@ router.post("/event-tenants", async (req, res, next) => {
     }
 
     const [result] = await pool.query(
-      `INSERT INTO event_tenants
-        (event_id, user_id, booth_name, category, product_summary, notes, status)
+      `INSERT INTO tenant_event
+        (id_acara, id_pengguna, nama_booth, kategori, ringkasan_produk, catatan, status)
        VALUES (?, ?, ?, 'Event Tenant', ?, ?, 'pending')`,
       [
         eventId,
@@ -3973,7 +5601,7 @@ router.post("/event-tenants", async (req, res, next) => {
       ]
     );
 
-    await tulisLog(req.user.id, req.user.jabatan, "Daftar Event Tenant", "event_tenants", result.insertId, `${user.nama_lengkap} — ${body.boothName}.`);
+    await tulisLog(req.user.id, req.user.jabatan, "Daftar Event Tenant", "tenant_event", result.insertId, `${user.nama_lengkap} — ${body.boothName}.`);
     return res.status(201).json({ id: result.insertId });
   } catch (error) {
     return next(error);
@@ -3990,9 +5618,9 @@ router.put("/event-tenants/:id/status", async (req, res, next) => {
     }
 
     const [rows] = await pool.query(
-      `SELECT t.id, t.event_id, t.status, e.quota
-         FROM event_tenants t
-         JOIN events e ON e.id = t.event_id
+      `SELECT t.id, t.id_acara, t.status, e.kuota
+         FROM tenant_event t
+         JOIN acara_kampus e ON e.id = t.id_acara
         WHERE t.id = ? LIMIT 1`,
       [req.params.id]
     );
@@ -4010,23 +5638,23 @@ router.put("/event-tenants/:id/status", async (req, res, next) => {
       });
     }
 
-    if (nextStatus === "approved" && Number(tenant.quota) > 0) {
+    if (nextStatus === "approved" && Number(tenant.kuota) > 0) {
       const [[approved]] = await pool.query(
-        "SELECT COUNT(*) AS total FROM event_tenants WHERE event_id = ? AND status = 'approved'",
-        [tenant.event_id]
+        "SELECT COUNT(*) AS total FROM tenant_event WHERE id_acara = ? AND status = 'approved'",
+        [tenant.id_acara]
       );
 
-      if (Number(approved.total) >= Number(tenant.quota)) {
+      if (Number(approved.total) >= Number(tenant.kuota)) {
         return res.status(400).json({ error: "Kuota tenant event ini sudah penuh." });
       }
     }
 
     await pool.query(
-      `UPDATE event_tenants SET status = ?, admin_note = ? WHERE id = ?`,
+      `UPDATE tenant_event SET status = ?, catatan_admin = ? WHERE id = ?`,
       [nextStatus, note, tenant.id]
     );
 
-    await tulisLog(req.user.id, req.user.jabatan, action === "approve" ? "ACC Tenant" : "Tolak Tenant", "event_tenants", tenant.id, note);
+    await tulisLog(req.user.id, req.user.jabatan, action === "approve" ? "ACC Tenant" : "Tolak Tenant", "tenant_event", tenant.id, note);
     return res.json({ id: req.params.id, status: nextStatus });
   } catch (error) {
     return next(error);
@@ -4035,8 +5663,8 @@ router.put("/event-tenants/:id/status", async (req, res, next) => {
 
 router.delete("/event-tenants/:id", async (req, res, next) => {
   try {
-    await pool.query("DELETE FROM event_tenants WHERE id = ?", [req.params.id]);
-    await tulisLog(req.user.id, req.user.jabatan, "Hapus Tenant", "event_tenants", Number(req.params.id), `Tenant ${req.params.id}.`);
+    await pool.query("DELETE FROM tenant_event WHERE id = ?", [req.params.id]);
+    await tulisLog(req.user.id, req.user.jabatan, "Hapus Tenant", "tenant_event", Number(req.params.id), `Tenant ${req.params.id}.`);
     return res.json({ ok: true });
   } catch (error) {
     return next(error);
@@ -4079,9 +5707,9 @@ router.post("/emergency-loans", async (req, res, next) => {
     const q = hitungBiaya(principal);
 
     const [result] = await pool.query(
-      `INSERT INTO emergency_loans
-        (code, user_id, principal_amount, admin_fee, disbursed_amount,
-         repayment_amount, purpose, disbursement_account, due_date, status)
+      `INSERT INTO pinjaman_darurat
+        (kode, id_pengguna, pokok_pinjaman, biaya_admin, jumlah_dicairkan,
+         total_pengembalian, tujuan, rekening_pencairan, tanggal_jatuh_tempo, status)
        VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, 'pending')`,
       [
         "DD-" + uuid().slice(0, 8).toUpperCase(),
@@ -4096,7 +5724,7 @@ router.post("/emergency-loans", async (req, res, next) => {
       ]
     );
 
-    await tulisLog(req.user.id, req.user.jabatan, "Ajukan Dana Darurat", "emergency_loans", result.insertId, `${user.nama_lengkap} mengajukan Rp${q.principal.toLocaleString("id-ID")}.`);
+    await tulisLog(req.user.id, req.user.jabatan, "Ajukan Dana Darurat", "pinjaman_darurat", result.insertId, `${user.nama_lengkap} mengajukan Rp${q.principal.toLocaleString("id-ID")}.`);
     return res.status(201).json({ id: result.insertId, ...q });
   } catch (error) {
     return next(error);
@@ -4114,7 +5742,7 @@ router.put("/emergency-loans/:id/status", async (req, res, next) => {
     }
 
     const [rows] = await pool.query(
-      "SELECT id, status FROM emergency_loans WHERE id = ? LIMIT 1",
+      "SELECT id, id_pengguna, status, pokok_pinjaman, jumlah_dicairkan FROM pinjaman_darurat WHERE id = ? LIMIT 1",
       [req.params.id]
     );
 
@@ -4135,11 +5763,66 @@ router.put("/emergency-loans/:id/status", async (req, res, next) => {
     }
 
     await pool.query(
-      `UPDATE emergency_loans SET status = ?, admin_note = ? WHERE id = ?`,
+      `UPDATE pinjaman_darurat SET status = ?, catatan_admin = ? WHERE id = ?`,
       [status, note, rows[0].id]
     );
 
-    await tulisLog(req.user.id, req.user.jabatan, "Ubah Status Dana Darurat", "emergency_loans", rows[0].id, `Status menjadi ${status}. ${note}`);
+    if (["approved", "disbursed"].includes(status)) {
+      const [[pencairan]] = await pool.query(
+        `SELECT COUNT(*) AS jumlah FROM mutasi_dompet
+          WHERE id_referensi = ? AND sumber_transaksi = 'CAIR_PINJAMAN'`,
+        [rows[0].id]
+      );
+
+      if (!Number(pencairan?.jumlah)) {
+        await kreditDompetPinjaman(
+          pool,
+          rows[0].id_pengguna,
+          rows[0].jumlah_dicairkan || rows[0].pokok_pinjaman,
+          rows[0].id,
+          `Pencairan dana darurat ${rows[0].id} ke KoperasiPay.`
+        );
+      }
+    }
+
+    if (status === "disbursed") {
+      await pastikanPajakBulanan(rows[0].id_pengguna).catch(() => {});
+    }
+
+    if (status === "rejected") {
+      const [[terlanjur]] = await pool.query(
+        `SELECT COALESCE(SUM(nominal), 0) AS total FROM mutasi_dompet
+          WHERE id_referensi = ? AND sumber_transaksi = 'CAIR_PINJAMAN'`,
+        [rows[0].id]
+      );
+
+      if (angka(terlanjur?.total) > 0) {
+        await debitDompet(
+          pool,
+          rows[0].id_pengguna,
+          angka(terlanjur.total),
+          rows[0].id,
+          `Penarikan pencairan dana darurat ${rows[0].id} dibatalkan.`
+        );
+      }
+    }
+
+    if (["repaid", "rejected"].includes(status)) {
+      const [[aktif]] = await pool.query(
+        `SELECT COUNT(*) AS jumlah FROM pinjaman_darurat
+          WHERE id_pengguna = ? AND status IN ('approved', 'disbursed')`,
+        [rows[0].id_pengguna]
+      );
+
+      if (!Number(aktif?.jumlah)) {
+        await pool.query(
+          "DELETE FROM pajak_bulanan WHERE id_pengguna = ? AND status = 'unpaid'",
+          [rows[0].id_pengguna]
+        );
+      }
+    }
+
+    await tulisLog(req.user.id, req.user.jabatan, "Ubah Status Dana Darurat", "pinjaman_darurat", rows[0].id, `Status menjadi ${status}. ${note}`);
     return res.json({ id: req.params.id, status });
   } catch (error) {
     return next(error);
@@ -4148,8 +5831,29 @@ router.put("/emergency-loans/:id/status", async (req, res, next) => {
 
 router.delete("/emergency-loans/:id", async (req, res, next) => {
   try {
-    await pool.query("DELETE FROM emergency_loans WHERE id = ?", [req.params.id]);
-    await tulisLog(req.user.id, req.user.jabatan, "Hapus Dana Darurat", "emergency_loans", Number(req.params.id), `Pengajuan ${req.params.id}.`);
+    const [rows] = await pool.query(
+      "SELECT id_pengguna FROM pinjaman_darurat WHERE id = ? LIMIT 1",
+      [req.params.id]
+    );
+
+    await pool.query("DELETE FROM pinjaman_darurat WHERE id = ?", [req.params.id]);
+
+    if (rows[0]?.id_pengguna) {
+      const [[aktif]] = await pool.query(
+        `SELECT COUNT(*) AS jumlah FROM pinjaman_darurat
+          WHERE id_pengguna = ? AND status IN ('approved', 'disbursed')`,
+        [rows[0].id_pengguna]
+      );
+
+      if (!Number(aktif?.jumlah)) {
+        await pool.query(
+          "DELETE FROM pajak_bulanan WHERE id_pengguna = ? AND status = 'unpaid'",
+          [rows[0].id_pengguna]
+        );
+      }
+    }
+
+    await tulisLog(req.user.id, req.user.jabatan, "Hapus Dana Darurat", "pinjaman_darurat", Number(req.params.id), `Pengajuan ${req.params.id}.`);
     return res.json({ ok: true });
   } catch (error) {
     return next(error);
@@ -4248,7 +5952,7 @@ router.post("/admins", async (req, res, next) => {
 
     const [result] = await pool.query(
       `INSERT INTO pengguna
-        (external_id, nama_lengkap, email, kata_sandi, no_hp, peran,
+        (id_eksternal, nama_lengkap, email, kata_sandi, no_hp, peran,
          kategori_akun, nik, status_verifikasi, jabatan)
        VALUES (?, ?, ?, ?, ?, 'admin_aplikasi', 'umum', ?, ?, ?)`,
       [
@@ -4298,7 +6002,7 @@ router.put("/admins/:id", async (req, res, next) => {
 
     await pool.query(
       `UPDATE pengguna SET ${fields.join(", ")}
-        WHERE external_id = ? AND peran IN ('admin_aplikasi', 'kepala_koperasi')`,
+        WHERE id_eksternal = ? AND peran IN ('admin_aplikasi', 'kepala_koperasi')`,
       values
     );
 
@@ -4314,13 +6018,13 @@ router.put("/admins/:id", async (req, res, next) => {
 
 router.delete("/admins/:id", async (req, res, next) => {
   try {
-    if (req.params.id === req.user.external_id) {
+    if (req.params.id === req.user.id_eksternal) {
       return res.status(400).json({ error: "Anda tidak dapat menghapus akun yang sedang digunakan." });
     }
 
     const [rows] = await pool.query(
       `SELECT id, peran FROM pengguna
-        WHERE external_id = ? AND dihapus_pada IS NULL LIMIT 1`,
+        WHERE id_eksternal = ? AND dihapus_pada IS NULL LIMIT 1`,
       [req.params.id]
     );
 

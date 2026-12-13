@@ -371,7 +371,7 @@
         android:layout_height="wrap_content"
         android:gravity="center"
         android:padding="8dp"
-        android:text="KoperasiKita • Riwayat Transaksi Demo"
+        android:text="KoperasiKita - Riwayat Transaksi"
         android:textColor="@color/kk_text_secondary"
         android:textSize="10sp" />
 

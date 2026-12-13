@@ -283,25 +283,13 @@
                         android:textSize="13sp" />
 
                     <RadioButton
-                        android:id="@+id/rbCatPreloved"
-                        android:layout_width="match_parent"
-                        android:layout_height="64dp"
-                        android:layout_marginBottom="8dp"
-                        android:background="@drawable/bg_kk_category"
-                        android:buttonTint="@color/kk_teal"
-                        android:paddingHorizontal="12dp"
-                        android:text="Barang Bekas (Preloved)"
-                        android:textColor="@color/kk_text_primary"
-                        android:textSize="13sp" />
-
-                    <RadioButton
                         android:id="@+id/rbCatRental"
                         android:layout_width="match_parent"
                         android:layout_height="64dp"
                         android:background="@drawable/bg_kk_category"
                         android:buttonTint="@color/kk_teal"
                         android:paddingHorizontal="12dp"
-                        android:text="Sewa Alat (P2P Rental)"
+                        android:text="Sewa / Paket Wisuda"
                         android:textColor="@color/kk_text_primary"
                         android:textSize="13sp" />
 
@@ -552,7 +540,7 @@
             android:layout_marginTop="18dp"
             android:layout_marginBottom="12dp"
             android:gravity="center"
-            android:text="KoperasiKita • Mode Simulasi"
+            android:text="KoperasiKita"
             android:textColor="@color/kk_text_secondary"
             android:textSize="11sp" />
 

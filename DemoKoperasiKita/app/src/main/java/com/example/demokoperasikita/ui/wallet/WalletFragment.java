@@ -1,5 +1,8 @@
 package com.example.demokoperasikita.ui.wallet;
 
+import android.graphics.Bitmap;
+import android.graphics.BitmapFactory;
+import android.net.Uri;
 import android.os.Bundle;
 import android.view.LayoutInflater;
 import android.view.View;
@@ -9,6 +12,8 @@ import android.widget.TextView;
 
 import androidx.annotation.NonNull;
 import androidx.annotation.Nullable;
+import androidx.activity.result.ActivityResultLauncher;
+import androidx.activity.result.contract.ActivityResultContracts;
 import androidx.appcompat.app.AlertDialog;
 import androidx.fragment.app.Fragment;
 import androidx.navigation.Navigation;
@@ -19,6 +24,12 @@ import com.example.demokoperasikita.R;
 import com.example.demokoperasikita.adapter.MutationAdapter;
 import com.example.demokoperasikita.model.User;
 import com.example.demokoperasikita.repository.KoperasiDemoRepository;
+import com.example.demokoperasikita.utils.Konfirmasi;
+import com.google.zxing.BinaryBitmap;
+import com.google.zxing.MultiFormatReader;
+import com.google.zxing.RGBLuminanceSource;
+import com.google.zxing.common.HybridBinarizer;
+import java.io.InputStream;
 
 public class WalletFragment extends Fragment {
 
@@ -36,6 +47,14 @@ public class WalletFragment extends Fragment {
     private RecyclerView rvMutations;
 
     private MutationAdapter adapter;
+
+    private final ActivityResultLauncher<String> pilihGambarQris =
+            registerForActivityResult(
+                    new ActivityResultContracts.GetContent(),
+                    uri -> {
+                        if (uri != null) prosesScanQris(uri);
+                    }
+            );
 
     @Nullable
     @Override
@@ -143,27 +162,130 @@ public class WalletFragment extends Fragment {
                     );
                 });
 
-        // TARIK SALDO
+        // SCAN QRIS
+        View btnScan = view.findViewById(R.id.btnScanQris);
 
-        view.findViewById(R.id.btnWithdraw)
-                .setOnClickListener(v -> {
+        if (btnScan != null) {
+            btnScan.setOnClickListener(v -> pilihGambarQris.launch("image/*"));
+        }
 
-                    navigateIfVerified(
-                            view,
-                            R.id.withdrawFragment
-                    );
-                });
+        // RESIGN belum tersedia sebagai endpoint anggota.
+        View btnResign = view.findViewById(R.id.btnResign);
 
-        // RESIGN
+        if (btnResign != null) {
+            btnResign.setVisibility(View.GONE);
+        }
+    }
 
-        view.findViewById(R.id.btnResign)
-                .setOnClickListener(v -> {
+    private String bacaQr(Bitmap asli) {
+        int max = Math.max(asli.getWidth(), asli.getHeight());
+        Bitmap bitmap = asli;
 
-                    navigateIfVerified(
-                            view,
-                            R.id.resignFragment
-                    );
-                });
+        if (max > 1600) {
+            float skala = 1600f / max;
+            bitmap = Bitmap.createScaledBitmap(
+                    asli,
+                    Math.max(1, Math.round(asli.getWidth() * skala)),
+                    Math.max(1, Math.round(asli.getHeight() * skala)),
+                    true
+            );
+        }
+
+        for (int rotasi = 0; rotasi < 360; rotasi += 90) {
+            Bitmap proses;
+
+            if (rotasi == 0) {
+                proses = bitmap;
+            } else {
+                android.graphics.Matrix matrix = new android.graphics.Matrix();
+                matrix.postRotate(rotasi);
+                proses = Bitmap.createBitmap(
+                        bitmap, 0, 0,
+                        bitmap.getWidth(), bitmap.getHeight(),
+                        matrix,
+                        true
+                );
+            }
+
+            int width = proses.getWidth();
+            int height = proses.getHeight();
+            int[] pixels = new int[width * height];
+            proses.getPixels(pixels, 0, width, 0, 0, width, height);
+
+            RGBLuminanceSource source = new RGBLuminanceSource(width, height, pixels);
+            BinaryBitmap binary = new BinaryBitmap(new HybridBinarizer(source));
+
+            try {
+                java.util.EnumMap<com.google.zxing.DecodeHintType, Object> hints =
+                        new java.util.EnumMap<>(com.google.zxing.DecodeHintType.class);
+                hints.put(com.google.zxing.DecodeHintType.TRY_HARDER, Boolean.TRUE);
+                hints.put(
+                        com.google.zxing.DecodeHintType.POSSIBLE_FORMATS,
+                        java.util.Collections.singletonList(com.google.zxing.BarcodeFormat.QR_CODE)
+                );
+
+                MultiFormatReader reader = new MultiFormatReader();
+                reader.setHints(hints);
+
+                return reader.decodeWithState(binary).getText();
+            } catch (Exception ignored) {
+                // coba rotasi berikutnya
+            } finally {
+                new MultiFormatReader().reset();
+            }
+        }
+
+        return null;
+    }
+
+    private void prosesScanQris(Uri uri) {
+        try {
+            InputStream input = requireContext().getContentResolver().openInputStream(uri);
+            Bitmap bitmap = BitmapFactory.decodeStream(input);
+
+            if (input != null) input.close();
+
+            if (bitmap == null) {
+                Konfirmasi.tampilkan(requireContext(), "QR tidak terbaca",
+                        "Gambar tidak dapat dibuka. Coba pilih tangkapan layar QRIS lain.",
+                        "Mengerti", true, null);
+                return;
+            }
+
+            String isi = bacaQr(bitmap);
+
+            if (isi == null) {
+                Konfirmasi.tampilkan(requireContext(), "QR tidak terbaca",
+                        "Coba pilih gambar QRIS yang lebih jelas atau lebih besar.",
+                        "Mengerti", true, null);
+                return;
+            }
+
+            Konfirmasi.tampilkan(
+                    requireContext(),
+                    "Konfirmasi Pembayaran QRIS",
+                    "Bayar QRIS ini sekarang dari aplikasi?",
+                    "Ya, bayar",
+                    false,
+                    () -> repository.payScannedQris(isi, (error, info) -> {
+                        if (!isAdded()) return;
+
+                        if (error != null) {
+                            Konfirmasi.tampilkan(requireContext(), "Pembayaran gagal",
+                                    error, "Mengerti", true, null);
+                            return;
+                        }
+
+                        Konfirmasi.tampilkan(requireContext(), "Pembayaran berhasil",
+                                "QRIS berhasil dibayar. Pesananmu sudah diproses penjual.",
+                                "Selesai", false, null);
+                    })
+            );
+        } catch (Exception error) {
+            Konfirmasi.tampilkan(requireContext(), "QR tidak terbaca",
+                    "Pastikan gambar memuat QRIS KoperasiKita dengan jelas.",
+                    "Mengerti", true, null);
+        }
     }
 
     // =========================================

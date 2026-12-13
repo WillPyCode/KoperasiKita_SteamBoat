@@ -14,6 +14,9 @@ import {
   CalendarDays
 } from "lucide-react";
 
+import { rupiah } from "../utils/format";
+import { labelAktivitas } from "../utils/aktivitas";
+
 import Sidebar from "../components/Sidebar";
 import Header from "../components/Header";
 
@@ -32,25 +35,11 @@ import "./Dashboard.css";
 
 /* FORMAT RUPIAH */
 
-const rupiah = (value) =>
-  new Intl.NumberFormat("id-ID", {
-    style: "currency",
-    currency: "IDR",
-    maximumFractionDigits: 0
-  }).format(Number(value || 0));
+
 
 /* FORMAT WAKTU */
 
-const formatWaktu = (value) => {
-  if (!value) return "-";
-  const date = new Date(value);
-  if (Number.isNaN(date.getTime())) return "-";
 
-  return date.toLocaleString("id-ID", {
-    dateStyle: "medium",
-    timeStyle: "short"
-  });
-};
 
 /* DAFTAR HALAMAN ADMIN */
 
@@ -157,7 +146,8 @@ export default function Dashboard() {
     products,
     lapaks,
     logs,
-    stats
+    stats,
+    error
   } = useKoperasi();
 
   const handleMenuClick = (name) => {
@@ -181,7 +171,7 @@ export default function Dashboard() {
 
   const aktivitasRows = (logs || []).slice(0, 5).map((item, index) => ({
     id: item.id,
-    cells: [index + 1, item.aktivitas, formatWaktu(item.waktu)]
+    cells: [index + 1, item.admin, labelAktivitas(item.aktivitas)]
   }));
 
   /* MENUNGGU PERSETUJUAN */
@@ -195,16 +185,6 @@ export default function Dashboard() {
         nama: item.nama,
         nominal: "-",
         menu: "Verifikasi Anggota"
-      })),
-
-    ...(orders || [])
-      .filter((item) => item.status === "waiting_verification")
-      .map((item) => ({
-        id: `order-${item.id}`,
-        jenis: "Bukti Pembayaran",
-        nama: item.pembeli,
-        nominal: rupiah(item.total),
-        menu: "Pesanan & Pembayaran"
       })),
 
     ...(emergencyLoans || [])
@@ -272,6 +252,12 @@ export default function Dashboard() {
         <Header />
 
         <main className="dashboard-content">
+          {error && (
+            <p className="module-error" role="alert">
+              {error}
+            </p>
+          )}
+
           {activeMenu === "Dashboard" && (
             <>
               <div className="dashboard-heading">
@@ -305,10 +291,16 @@ export default function Dashboard() {
                 />
 
                 <SummaryCard
+                  title="Modal Koperasi"
+                  value={rupiah(999000000)}
+                  icon={Wallet}
+                  color="green"
+                />
+
+                <SummaryCard
                   title="Menunggu Verifikasi"
                   value={
                     (stats?.pendingMembers || 0) +
-                    (stats?.pendingOrders || 0) +
                     (stats?.pendingTenants || 0) +
                     (stats?.pendingLoans || 0)
                   }
@@ -321,7 +313,7 @@ export default function Dashboard() {
                 <DashboardTable
                   title="Aktivitas Terbaru"
                   icon={List}
-                  columns={["No", "Aktivitas", "Waktu"]}
+                  columns={["No", "Nama", "Aktivitas"]}
                   rows={aktivitasRows}
                   message="Belum ada aktivitas"
                   description="Aktivitas akan muncul di sini setelah ada data."
@@ -352,7 +344,7 @@ export default function Dashboard() {
                 ]}
                 rows={transaksiRows}
                 message="Belum ada pesanan"
-                description="Pesanan marketplace akan muncul di sini setelah ada transaksi."
+                description="Riwayat pesanan marketplace akan muncul di sini."
                 onViewAll={() => handleMenuClick("Pesanan & Pembayaran")}
               />
             </>

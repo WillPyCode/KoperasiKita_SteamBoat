@@ -22,7 +22,6 @@ import androidx.navigation.Navigation;
 import com.example.demokoperasikita.R;
 import com.example.demokoperasikita.repository.KoperasiDemoRepository;
 import com.example.demokoperasikita.ui.auth.LoginActivity;
-import com.example.demokoperasikita.ui.demo.DemoSimulatorBottomSheet;
 import com.example.demokoperasikita.ui.notification.NotificationActivity;
 
 import java.util.Locale;
@@ -80,6 +79,33 @@ public class ProfileFragment extends Fragment {
         setupNavigation(view);
 
         observeUser();
+
+        observeLoans();
+    }
+
+    private void observeLoans() {
+
+        repository.getLoans().observe(
+                getViewLifecycleOwner(),
+                list -> {
+                    int aktif = 0;
+                    int lunas = 0;
+
+                    if (list != null) {
+                        for (com.example.demokoperasikita.model.Loan loan : list) {
+                            if ("LUNAS".equals(loan.getStatus())) {
+                                lunas += 1;
+                            } else if ("AKTIF".equals(loan.getStatus())
+                                    || "MENUNGGU_PERSETUJUAN".equals(loan.getStatus())) {
+                                aktif += 1;
+                            }
+                        }
+                    }
+
+                    tvProfileTier1.setText(aktif + " Kali");
+                    tvProfileTier2.setText(lunas + " Kali");
+                }
+        );
     }
 
     // =========================================
@@ -108,6 +134,8 @@ public class ProfileFragment extends Fragment {
                 R.id.tvProfileNik
         );
 
+        tvProfileNik.setVisibility(View.GONE);
+
         tvProfileNim = view.findViewById(
                 R.id.tvProfileNim
         );
@@ -131,16 +159,14 @@ public class ProfileFragment extends Fragment {
 
     private void setupNavigation(View view) {
 
-        // VERIFIKASI KYC
+        // Fitur yang belum tersedia sebagai endpoint anggota disembunyikan.
+        View btnKyc = view.findViewById(R.id.btnProfileKyc);
+        View btnAudit = view.findViewById(R.id.btnProfileAuditLog);
+        View btnDemo = view.findViewById(R.id.btnProfileAdminDemo);
 
-        view.findViewById(R.id.btnProfileKyc)
-                .setOnClickListener(v -> {
-
-                    Navigation.findNavController(view)
-                            .navigate(
-                                    R.id.kycVerificationFragment
-                            );
-                });
+        if (btnKyc != null) btnKyc.setVisibility(View.GONE);
+        if (btnAudit != null) btnAudit.setVisibility(View.GONE);
+        if (btnDemo != null) btnDemo.setVisibility(View.GONE);
 
         // RIWAYAT TRANSAKSI
 
@@ -153,46 +179,12 @@ public class ProfileFragment extends Fragment {
                             );
                 });
 
-        // AUDIT LOG
-
-        view.findViewById(R.id.btnProfileAuditLog)
-                .setOnClickListener(v -> {
-
-                    Navigation.findNavController(view)
-                            .navigate(
-                                    R.id.auditLogFragment
-                            );
-                });
-
         // PENGATURAN
 
         view.findViewById(R.id.btnProfileSettings)
                 .setOnClickListener(v -> {
 
                     showSettingsDialog();
-                });
-
-        // CONTROL DEMO
-        // TETAP MENGGUNAKAN CODING LAMA
-
-        view.findViewById(R.id.btnProfileAdminDemo)
-                .setOnClickListener(v -> {
-
-                    if (getParentFragmentManager()
-                            .findFragmentByTag(
-                                    "DemoSimulatorBottomSheet"
-                            ) != null) {
-
-                        return;
-                    }
-
-                    DemoSimulatorBottomSheet sheet =
-                            new DemoSimulatorBottomSheet();
-
-                    sheet.show(
-                            getParentFragmentManager(),
-                            "DemoSimulatorBottomSheet"
-                    );
                 });
 
         // LOGOUT
@@ -276,20 +268,6 @@ public class ProfileFragment extends Fragment {
                                 "Belum terverifikasi"
                         );
                     }
-
-                    // PINJAMAN LUNAS
-
-                    tvProfileTier1.setText(
-
-                            user.getPinjamanLunasTier1Count()
-                                    + " Kali"
-                    );
-
-                    tvProfileTier2.setText(
-
-                            user.getPinjamanLunasTier2Count()
-                                    + " Kali"
-                    );
 
                     // STATUS VERIFIKASI
 
@@ -795,6 +773,8 @@ public class ProfileFragment extends Fragment {
     }
 
     private void logout() {
+
+        repository.logout();
 
         Intent intent =
                 new Intent(

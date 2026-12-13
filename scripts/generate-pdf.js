@@ -3,8 +3,6 @@ const path = require("node:path");
 const PDFDocument = require("pdfkit");
 
 const ROOT = path.resolve(__dirname, "..");
-const DESKTOP = path.join(process.env.USERPROFILE || "C:\\Users\\Remansson", "Desktop");
-const OUTPUT_DESKTOP = path.join(DESKTOP, "KoperasiKita_Panduan_Aplikasi.pdf");
 const OUTPUT_PROJECT = path.join(ROOT, "docs", "KoperasiKita_Panduan_Aplikasi.pdf");
 
 fs.mkdirSync(path.dirname(OUTPUT_PROJECT), { recursive: true });
@@ -35,7 +33,7 @@ const doc = new PDFDocument({
   },
 });
 
-const stream = fs.createWriteStream(OUTPUT_DESKTOP);
+const stream = fs.createWriteStream(OUTPUT_PROJECT);
 doc.pipe(stream);
 
 /* =============================== HELPERS =============================== */
@@ -684,11 +682,15 @@ paragraph(
 table(
   ["Nama", "NIM", "Email kampus", "Kata sandi"],
   [
-    ["Remansson", "2532001", "remansson@student.univ.ac.id", "mahasiswa123"],
-    ["Jonny Anderson", "2532002", "jonny.anderson@student.univ.ac.id", "mahasiswa123"],
-    ["Wiliam Gautama Yang", "2532003", "wiliam.gautama@student.univ.ac.id", "mahasiswa123"],
-    ["Nia Benedict Villocino", "2532004", "nia.villocino@student.univ.ac.id", "mahasiswa123"],
-    ["Cantika Anandita", "2532005", "cantika.anandita@student.univ.ac.id", "mahasiswa123"],
+    ["Budi Sandira", "2532001", "budi.sandira@student.univ.ac.id", "mahasiswa123"],
+    ["Irwan Bulolo", "2532002", "irwan.bulolo@student.univ.ac.id", "mahasiswa123"],
+    ["Pari Wijaya", "2532003", "pari.wijaya@student.univ.ac.id", "mahasiswa123"],
+    ["Reza Gultom", "2532004", "reza.gultom@student.univ.ac.id", "mahasiswa123"],
+    ["Albert Hans", "2532005", "albert.hans@student.univ.ac.id", "mahasiswa123"],
+    ["Juan Sanjaya", "2532006", "juan.sanjaya@student.univ.ac.id", "mahasiswa123"],
+    ["Pandi Dita", "2532007", "pandi.dita@student.univ.ac.id", "mahasiswa123"],
+    ["Alex Henouch", "2532008", "alex.henouch@student.univ.ac.id", "mahasiswa123"],
+    ["Putri Sari", "2532009", "putri.sari@student.univ.ac.id", "mahasiswa123"],
   ],
   [127, 52, 216, 104],
   { fontSize: 8.1 }
@@ -707,7 +709,7 @@ table(
 
 callout(
   "Cara cepat mencoba",
-  "Masuk sebagai Remansson untuk melihat akun yang sudah punya lapak dan produk. " +
+  "Masuk sebagai Budi Sandira untuk melihat akun yang sudah punya lapak dan produk. " +
     "Gunakan Mahasiswa Uji untuk mencoba alur daftar, lalu setujui dari panel admin.",
   "gold"
 );
@@ -999,8 +1001,6 @@ for (let i = range.start; i < range.start + range.count; i += 1) {
 doc.end();
 
 stream.on("finish", () => {
-  fs.copyFileSync(OUTPUT_DESKTOP, OUTPUT_PROJECT);
   console.log("PDF dibuat:");
-  console.log(OUTPUT_DESKTOP);
   console.log(OUTPUT_PROJECT);
 });

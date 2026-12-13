@@ -34,7 +34,7 @@
 }
 
 .anggota-tabs button.active {
-  background: #9168b6;
+  background: #159b78;
   color: white;
 }
 
@@ -51,7 +51,7 @@
 
 .anggota-tabs button:not(.active) .kyc-count {
   background: #ede5f6;
-  color: #7825ae;
+  color: #0b7a5e;
 }
 
 /* SEARCH DAN FILTER */
@@ -87,7 +87,7 @@
 }
 
 .anggota-search:focus-within {
-  border-color: #9168b6;
+  border-color: #159b78;
 }
 
 .anggota-filter {
@@ -112,7 +112,7 @@
   gap: 8px;
   min-height: 43px;
   padding: 10px 18px;
-  background: #9168b6;
+  background: #159b78;
   color: white;
   border: none;
   border-radius: 9px;
@@ -122,7 +122,7 @@
 }
 
 .anggota-primary:hover {
-  background: #8054a9;
+  background: #159b78;
 }
 
 /* TABEL DATA */
@@ -253,7 +253,7 @@
   align-items: center;
   background: transparent;
   border: none;
-  color: #9168b6;
+  color: #159b78;
   cursor: pointer;
 }
 
@@ -324,9 +324,9 @@
 }
 
 .kyc-review {
-  border: 1px solid #9168b6;
+  border: 1px solid #159b78;
   background: transparent;
-  color: #9168b6;
+  color: #159b78;
 }
 
 .kyc-approve {
@@ -416,7 +416,7 @@
 
 .anggota-form input:focus,
 .anggota-form select:focus {
-  border-color: #9168b6;
+  border-color: #159b78;
 }
 
 .anggota-modal-footer {

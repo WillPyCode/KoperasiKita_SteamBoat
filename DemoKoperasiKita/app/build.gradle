@@ -16,6 +16,15 @@ android {
         versionName "1.0"
 
         testInstrumentationRunner "androidx.test.runner.AndroidJUnitRunner"
+
+        // Alamat backend KoperasiKita.
+        // 10.0.2.2 = localhost komputer saat aplikasi berjalan di emulator Android.
+        // Untuk HP fisik, ganti dengan IP LAN komputer, mis. http://192.168.1.10:3000
+        buildConfigField "String", "API_BASE_URL", "\"http://10.0.2.2:3000\""
+    }
+
+    buildFeatures {
+        buildConfig true
     }
 
     buildTypes {
@@ -43,6 +52,7 @@ dependencies {
     implementation 'androidx.lifecycle:lifecycle-livedata:2.8.7'
     implementation 'androidx.recyclerview:recyclerview:1.4.0'
     implementation 'androidx.cardview:cardview:1.0.0'
+    implementation 'com.google.zxing:core:3.5.3'
 
     testImplementation libs.junit
     androidTestImplementation libs.espresso.core

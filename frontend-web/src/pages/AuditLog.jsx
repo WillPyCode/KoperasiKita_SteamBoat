@@ -1,10 +1,7 @@
 import { useState } from "react";
 import {
   Activity,
-  CalendarDays,
-  CheckCircle,
-  ShieldAlert,
-  ShieldCheck,
+  CalendarDays,  ShieldCheck,
   Search,
   Download,
   RotateCcw,
@@ -13,30 +10,50 @@ import {
   X
 } from "lucide-react";
 
+import { formatWaktu } from "../utils/format";
+import { labelAktivitas } from "../utils/aktivitas";
+
 import { useKoperasi } from "../context/KoperasiContext";
 
 import "./AuditLog.css";
 
+const MODUL_LABEL = {
+  pengguna: "Anggota",
+  mahasiswa_induk: "Master Mahasiswa",
+  lapak: "Marketplace",
+  produk_marketplace: "Marketplace",
+  pesanan_marketplace: "Pesanan",
+  acara_kampus: "Event",
+  tenant_event: "Event",
+  pinjaman_darurat: "Dana Darurat",
+  pengaturan_sistem: "Pengaturan",
+  uploads: "Uploads",
+  log_aktivitas: "Sistem",
+  Autentikasi: "Autentikasi",
+  Pengaturan: "Pengaturan",
+  Keamanan: "Keamanan",
+  Sistem: "Sistem"
+};
+
+const labelModul = (nilai) => MODUL_LABEL[nilai] || "Sistem";
+
 const modules = [
-  "pengguna",
-  "master_students",
-  "lapak",
-  "produk_marketplace",
-  "pesanan_marketplace",
-  "events",
-  "event_tenants",
-  "emergency_loans",
-  "pengaturan_sistem",
+  "Autentikasi",
+  "Anggota",
+  "Master Mahasiswa",
+  "Marketplace",
+  "Pesanan",
+  "Event",
+  "Dana Darurat",
+  "Pengaturan",
+  "Uploads",
+  "Keamanan",
   "Sistem"
 ];
 
 /* FORMAT TANGGAL DAN WAKTU */
 
-const formatWaktu = (value) =>
-  new Date(value).toLocaleString("id-ID", {
-    dateStyle: "medium",
-    timeStyle: "short"
-  });
+
 
 const tanggalLokal = (value) =>
   new Date(value).toLocaleDateString("en-CA");
@@ -72,9 +89,6 @@ export default function AuditLog() {
   const [moduleFilter, setModuleFilter] =
     useState("Semua");
 
-  const [statusFilter, setStatusFilter] =
-    useState("Semua");
-
   const [dateFilter, setDateFilter] =
     useState("");
 
@@ -88,14 +102,6 @@ export default function AuditLog() {
     (item) => tanggalLokal(item.waktu) === today
   );
 
-  const berhasil = logs.filter(
-    (item) => item.status === "Berhasil"
-  );
-
-  const gagal = logs.filter(
-    (item) => item.status === "Gagal"
-  );
-
   /* FILTER AKTIVITAS */
 
   const filteredLogs = logs.filter((item) => {
@@ -104,18 +110,14 @@ export default function AuditLog() {
     const matchesSearch = [
       item.id,
       item.admin,
-      item.modul,
-      item.aktivitas,
+      labelModul(item.modul),
+      labelAktivitas(item.aktivitas),
       item.keterangan
     ].join(" ").toLowerCase().includes(keyword);
 
     const matchesModule =
       moduleFilter === "Semua" ||
-      item.modul === moduleFilter;
-
-    const matchesStatus =
-      statusFilter === "Semua" ||
-      item.status === statusFilter;
+      labelModul(item.modul) === moduleFilter;
 
     const matchesDate =
       !dateFilter ||
@@ -124,7 +126,6 @@ export default function AuditLog() {
     return (
       matchesSearch &&
       matchesModule &&
-      matchesStatus &&
       matchesDate
     );
   });
@@ -134,7 +135,6 @@ export default function AuditLog() {
   const resetFilter = () => {
     setSearch("");
     setModuleFilter("Semua");
-    setStatusFilter("Semua");
     setDateFilter("");
   };
 
@@ -151,19 +151,15 @@ export default function AuditLog() {
   /* EXPORT CSV */
 
   const exportLog = () => {
-    if (filteredLogs.length === 0) {
-      alert("Belum ada aktivitas untuk diexport.");
-      return;
-    }
+    if (filteredLogs.length === 0) return;
 
     const headers = [
       "ID Log",
-      "Waktu",
+      "Tanggal/Waktu",
       "Admin",
       "Role",
-      "Modul",
+      "Jenis",
       "Aktivitas",
-      "Status",
       "Keterangan"
     ];
 
@@ -172,9 +168,8 @@ export default function AuditLog() {
       formatWaktu(item.waktu),
       item.admin,
       item.role,
-      item.modul,
-      item.aktivitas,
-      item.status,
+      labelModul(item.modul),
+      labelAktivitas(item.aktivitas),
       item.keterangan
     ]);
 
@@ -246,20 +241,6 @@ export default function AuditLog() {
           color="purple"
         />
 
-        <AuditCard
-          title="Aktivitas Berhasil"
-          value={berhasil.length}
-          icon={CheckCircle}
-          color="green"
-        />
-
-        <AuditCard
-          title="Aktivitas Gagal"
-          value={gagal.length}
-          icon={ShieldAlert}
-          color="red"
-        />
-
       </div>
 
       {/* SEARCH DAN FILTER */}
@@ -271,7 +252,7 @@ export default function AuditLog() {
           <Search size={19} />
 
           <input
-            placeholder="Cari admin, modul, atau aktivitas..."
+            placeholder="Cari nama, jenis, atau aktivitas..."
             value={search}
             onChange={(e) => setSearch(e.target.value)}
           />
@@ -285,24 +266,12 @@ export default function AuditLog() {
             setModuleFilter(e.target.value)
           }
         >
-          <option value="Semua">Semua Modul</option>
+          <option value="Semua">Semua Jenis</option>
 
           {modules.map((item) => (
             <option key={item}>{item}</option>
           ))}
 
-        </select>
-
-        <select
-          className="audit-filter"
-          value={statusFilter}
-          onChange={(e) =>
-            setStatusFilter(e.target.value)
-          }
-        >
-          <option value="Semua">Semua Status</option>
-          <option>Berhasil</option>
-          <option>Gagal</option>
         </select>
 
       </div>
@@ -342,6 +311,12 @@ export default function AuditLog() {
         <button
           className="audit-primary"
           onClick={exportLog}
+          disabled={filteredLogs.length === 0}
+          title={
+            filteredLogs.length === 0
+              ? "Belum ada aktivitas untuk diekspor."
+              : "Ekspor log yang sedang ditampilkan"
+          }
         >
           <Download size={18} />
           Export Log
@@ -365,11 +340,10 @@ export default function AuditLog() {
             <thead>
               <tr>
                 <th>No</th>
-                <th>Waktu</th>
+                <th>Tanggal/Waktu</th>
                 <th>Admin</th>
-                <th>Modul</th>
+                <th>Jenis</th>
                 <th>Aktivitas</th>
-                <th>Status</th>
                 <th>Aksi</th>
               </tr>
             </thead>
@@ -419,9 +393,9 @@ export default function AuditLog() {
 
                     <td>{item.admin}</td>
 
-                    <td>{item.modul}</td>
+                    <td>{labelModul(item.modul)}</td>
 
-                    <td>{item.aktivitas}</td>
+                    <td>{labelAktivitas(item.aktivitas)}</td>
 
                     <td>
                       <span
@@ -496,19 +470,18 @@ export default function AuditLog() {
             </div>
 
             <h3 className="audit-detail-title">
-              {selected.aktivitas}
+              {labelAktivitas(selected.aktivitas)}
             </h3>
 
             <div className="audit-detail-list">
 
               {[
                 ["ID Log", selected.id],
-                ["Waktu", formatWaktu(selected.waktu)],
+                ["Tanggal/Waktu", formatWaktu(selected.waktu)],
                 ["Admin", selected.admin],
                 ["Role", selected.role],
-                ["Modul", selected.modul],
-                ["Aktivitas", selected.aktivitas],
-                ["Status", selected.status],
+                ["Jenis", labelModul(selected.modul)],
+                ["Aktivitas", labelAktivitas(selected.aktivitas)],
                 ["Keterangan", selected.keterangan]
               ].map(([label, value]) => (
 

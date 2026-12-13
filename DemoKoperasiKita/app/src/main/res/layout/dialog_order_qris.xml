@@ -1,0 +1,59 @@
+<?xml version="1.0" encoding="utf-8"?>
+<LinearLayout xmlns:android="http://schemas.android.com/apk/res/android"
+    xmlns:app="http://schemas.android.com/apk/res-auto"
+    android:layout_width="match_parent"
+    android:layout_height="wrap_content"
+    android:orientation="vertical"
+    android:paddingStart="20dp"
+    android:paddingTop="8dp"
+    android:paddingEnd="20dp"
+    android:paddingBottom="4dp">
+
+    <TextView
+        android:id="@+id/tvQrisKode"
+        android:layout_width="match_parent"
+        android:layout_height="wrap_content"
+        android:gravity="center"
+        android:text="KP-XXXX"
+        android:textColor="@color/kk_text_secondary"
+        android:textSize="12sp" />
+
+    <TextView
+        android:id="@+id/tvQrisTotal"
+        android:layout_width="match_parent"
+        android:layout_height="wrap_content"
+        android:layout_marginTop="4dp"
+        android:gravity="center"
+        android:text="Rp0"
+        android:textColor="@color/kk_teal_dark"
+        android:textSize="22sp"
+        android:textStyle="bold" />
+
+    <FrameLayout
+        android:layout_width="match_parent"
+        android:layout_height="wrap_content"
+        android:layout_marginTop="14dp"
+        android:background="@drawable/bg_kk_info"
+        android:padding="14dp">
+
+        <ImageView
+            android:id="@+id/ivQrisImage"
+            android:layout_width="230dp"
+            android:layout_height="230dp"
+            android:layout_gravity="center_horizontal"
+            android:adjustViewBounds="true"
+            android:contentDescription="QRIS KoperasiKita"
+            android:scaleType="fitCenter" />
+    </FrameLayout>
+
+    <TextView
+        android:layout_width="match_parent"
+        android:layout_height="wrap_content"
+        android:layout_marginTop="12dp"
+        android:gravity="center"
+        android:text="Pindai QRIS ini memakai aplikasi KoperasiPay di perangkat lain. Status pesanan diperbarui otomatis setelah pembayaran berhasil."
+        android:textColor="@color/kk_text_secondary"
+        android:textSize="12sp"
+        android:lineSpacingExtra="3dp" />
+
+</LinearLayout>

@@ -379,19 +379,11 @@ public class AddItemFragment extends Fragment {
                     "Harga Jasa"
             );
 
-        } else if (checkedId == R.id.rbCatPreloved) {
-
-            tvItemCategoryInfo.setText(
-                    "Untuk barang bekas yang masih "
-                            + "layak digunakan, seperti buku, "
-                            + "pakaian, atau perlengkapan kampus."
-            );
-
         } else if (checkedId == R.id.rbCatRental) {
 
             tvItemCategoryInfo.setText(
-                    "Untuk penyewaan alat seperti kamera, "
-                            + "proyektor, dan perlengkapan kegiatan."
+                    "Untuk penyewaan alat, dekorasi, "
+                            + "atau paket wisuda."
             );
 
             tvItemPriceLabel.setText(
@@ -418,18 +410,14 @@ public class AddItemFragment extends Fragment {
 
         if (checkedId == R.id.rbCatJasa) {
 
-            return "Jasa & Skill";
-
-        } else if (checkedId == R.id.rbCatPreloved) {
-
-            return "Barang Bekas (Preloved)";
+            return "Jasa";
 
         } else if (checkedId == R.id.rbCatRental) {
 
-            return "Sewa Alat (P2P Rental)";
+            return "Sewa";
         }
 
-        return "Produk & Makanan Harian";
+        return "Kuliner";
     }
 
     private String getRentalUnit() {
@@ -734,7 +722,7 @@ public class AddItemFragment extends Fragment {
                         : "Tidak ada")
 
                         + "\n\nProduk akan ditampilkan "
-                        + "pada Marketplace KoperasiKita demo.";
+                        + "pada Marketplace KoperasiKita.";
 
         activeDialog =
                 new AlertDialog.Builder(requireContext())
@@ -824,53 +812,49 @@ public class AddItemFragment extends Fragment {
                 "Memproses..."
         );
 
-        try {
+        repository.addMarketplaceItem(
+                title,
+                desc,
+                price,
+                category,
+                isFestival,
+                rentalUnit,
+                imgUri,
+                (error, info) -> {
 
-            // METHOD REPOSITORY ASLI
-            // TIDAK DIUBAH
+                    submitting = false;
 
-            repository.addMarketplaceItem(
-                    title,
-                    desc,
-                    price,
-                    category,
-                    isFestival,
-                    rentalUnit,
-                    imgUri
-            );
+                    if (getView() != null) {
 
-            Toast.makeText(
-                    requireContext(),
-                    "Lapak berhasil ditayangkan "
-                            + "di Marketplace demo!",
-                    Toast.LENGTH_LONG
-            ).show();
+                        btnSubmitAddItem.setEnabled(true);
 
-            productImageUri = null;
+                        btnSubmitAddItem.setText(
+                                "Publikasikan Produk"
+                        );
+                    }
 
-            Navigation.findNavController(
-                    requireView()
-            ).navigateUp();
+                    if (error != null) {
 
-        } catch (RuntimeException e) {
+                        showMessage(error);
+                        return;
+                    }
 
-            showMessage(
-                    "Produk belum dapat dipublikasikan."
-            );
+                    Toast.makeText(
+                            requireContext(),
+                            info,
+                            Toast.LENGTH_LONG
+                    ).show();
 
-        } finally {
+                    productImageUri = null;
 
-            submitting = false;
+                    if (getView() != null) {
 
-            if (getView() != null) {
-
-                btnSubmitAddItem.setEnabled(true);
-
-                btnSubmitAddItem.setText(
-                        "Publikasikan Produk"
-                );
-            }
-        }
+                        Navigation.findNavController(
+                                requireView()
+                        ).navigateUp();
+                    }
+                }
+        );
     }
 
     // ========================================

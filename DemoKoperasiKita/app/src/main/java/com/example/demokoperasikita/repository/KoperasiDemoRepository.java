@@ -3,49 +3,102 @@ package com.example.demokoperasikita.repository;
 import androidx.lifecycle.LiveData;
 import androidx.lifecycle.MutableLiveData;
 
-import com.example.demokoperasikita.model.AuditLog;
+import com.example.demokoperasikita.KoperasiApp;
+import com.example.demokoperasikita.model.AppNotification;
+import com.example.demokoperasikita.model.CartItem;
 import com.example.demokoperasikita.model.CooperativePool;
+import com.example.demokoperasikita.model.EventItem;
+import com.example.demokoperasikita.model.TenantRegistration;
 import com.example.demokoperasikita.model.Loan;
 import com.example.demokoperasikita.model.MarketplaceItem;
 import com.example.demokoperasikita.model.Mutation;
 import com.example.demokoperasikita.model.Order;
-import com.example.demokoperasikita.model.ResignRequest;
-import com.example.demokoperasikita.model.TopUpRequest;
 import com.example.demokoperasikita.model.User;
-import com.example.demokoperasikita.model.WithdrawRequest;
+import com.example.demokoperasikita.network.ApiClient;
+import com.example.demokoperasikita.network.SessionStore;
+
+import org.json.JSONArray;
+import org.json.JSONObject;
 
 import java.text.NumberFormat;
+import java.text.SimpleDateFormat;
 import java.util.ArrayList;
+import java.util.Date;
 import java.util.List;
 import java.util.Locale;
-import java.util.UUID;
+import java.util.TimeZone;
 
+/**
+ * Sumber data tunggal aplikasi Android.
+ *
+ * Seluruh data anggota diambil dari API KoperasiKita yang sama dengan portal web
+ * (/api/v2). Tidak ada lagi data contoh yang disimpan di perangkat.
+ */
 public class KoperasiDemoRepository {
 
     private static KoperasiDemoRepository instance;
 
-    private final List<User> userList = new ArrayList<>();
-    private final List<MarketplaceItem> itemList = new ArrayList<>();
-    private final List<Order> orderList = new ArrayList<>();
-    private final List<Loan> loanList = new ArrayList<>();
-    private final List<Mutation> mutationList = new ArrayList<>();
-    private final List<AuditLog> auditLogList = new ArrayList<>();
-    private final List<TopUpRequest> topUpList = new ArrayList<>();
-    private final List<WithdrawRequest> withdrawList = new ArrayList<>();
-    private final List<ResignRequest> resignList = new ArrayList<>();
-
     private final MutableLiveData<User> currentUser = new MutableLiveData<>();
-    private final MutableLiveData<List<MarketplaceItem>> marketplaceItems = new MutableLiveData<>(new ArrayList<>());
-    private final MutableLiveData<List<Order>> orders = new MutableLiveData<>(new ArrayList<>());
-    private final MutableLiveData<List<Loan>> loans = new MutableLiveData<>(new ArrayList<>());
-    private final MutableLiveData<List<Mutation>> mutations = new MutableLiveData<>(new ArrayList<>());
-    private final MutableLiveData<List<AuditLog>> auditLogs = new MutableLiveData<>(new ArrayList<>());
-    private final MutableLiveData<List<User>> pendingKycUsers = new MutableLiveData<>(new ArrayList<>());
-    private final MutableLiveData<List<TopUpRequest>> pendingTopUps = new MutableLiveData<>(new ArrayList<>());
-    private final MutableLiveData<List<WithdrawRequest>> pendingWithdraws = new MutableLiveData<>(new ArrayList<>());
-    private final MutableLiveData<List<ResignRequest>> pendingResigns = new MutableLiveData<>(new ArrayList<>());
-    private final MutableLiveData<List<Loan>> pendingLoans = new MutableLiveData<>(new ArrayList<>());
-    private final MutableLiveData<CooperativePool> cooperativePool = new MutableLiveData<>(new CooperativePool());
+    private final MutableLiveData<List<MarketplaceItem>> marketplaceItems =
+            new MutableLiveData<>(new ArrayList<>());
+    private final MutableLiveData<List<Order>> orders =
+            new MutableLiveData<>(new ArrayList<>());
+    private final MutableLiveData<List<CartItem>> cart =
+            new MutableLiveData<>(new ArrayList<>());
+    private final MutableLiveData<List<MarketplaceItem>> myProducts =
+            new MutableLiveData<>(new ArrayList<>());
+    private final MutableLiveData<List<EventItem>> events =
+            new MutableLiveData<>(new ArrayList<>());
+    private final MutableLiveData<List<TenantRegistration>> eventTenants =
+            new MutableLiveData<>(new ArrayList<>());
+    private volatile String namaLapakSaya = "";
+    private final java.util.Set<String> lapakSayaIds = new java.util.HashSet<>();
+    private final MutableLiveData<List<Loan>> loans =
+            new MutableLiveData<>(new ArrayList<>());
+    private final MutableLiveData<List<Mutation>> mutations =
+            new MutableLiveData<>(new ArrayList<>());
+    private final MutableLiveData<CooperativePool> cooperativePool =
+            new MutableLiveData<>(new CooperativePool());
+    private final MutableLiveData<List<AppNotification>> notifications =
+            new MutableLiveData<>(new ArrayList<>());
+
+    private final ApiClient api = ApiClient.getInstance();
+
+    /* Tagihan iuran bulanan yang membuat portal terkunci (HTTP 402). */
+    private volatile JSONObject pajakTertunda = null;
+
+    public JSONObject getPajakTertunda() {
+        return pajakTertunda;
+    }
+
+    public void clearPajakTertunda() {
+        pajakTertunda = null;
+    }
+
+    public interface ResultCallback {
+        /**
+         * @param error pesan kesalahan, atau null bila berhasil.
+         * @param info  pesan tambahan dari server (opsional).
+         */
+        void onDone(String error, String info);
+    }
+
+    public interface TopUpCallback {
+        void onReady(TopUpChallenge challenge, String error);
+    }
+
+    public static final class TopUpChallenge {
+
+        public final String code;
+        public final String devOtp;
+        public final String message;
+
+        TopUpChallenge(String code, String devOtp, String message) {
+            this.code = code;
+            this.devOtp = devOtp;
+            this.message = message;
+        }
+    }
 
     public static synchronized KoperasiDemoRepository getInstance() {
         if (instance == null) {
@@ -55,758 +108,1641 @@ public class KoperasiDemoRepository {
     }
 
     private KoperasiDemoRepository() {
-        seedInitialData();
-    }
-
-    private void seedInitialData() {
-        // 1. User Preset: Budi (Mahasiswa Verified)
-        User budi = new User("usr_budi", "Budi Santoso", "budi.mhs@kampus.ac.id", "123456", "mahasiswa", "TERVERIFIKASI", 150000, 25000, 60000);
-        budi.setNik("3171012345670001");
-        budi.setNim("2101015001");
-        budi.setPinjamanLunasTier1Count(2); // Tier 2 eligible
-        long timestamp45DaysAgo = System.currentTimeMillis() - (45L * 24 * 60 * 60 * 1000L);
-        budi.setTanggalRegistrasi(timestamp45DaysAgo);
-        budi.setTanggalTerverifikasi(timestamp45DaysAgo);
-        userList.add(budi);
-
-        // 2. User Preset: Siti (Mahasiswa Belum Verif)
-        User siti = new User("usr_siti", "Siti Rahma", "siti.baru@kampus.ac.id", "123456", "mahasiswa", "BELUM_VERIF", 0, 0, 0);
-        siti.setTanggalRegistrasi(System.currentTimeMillis());
-        userList.add(siti);
-
-        // 3. User Preset: Dr. Hendra (Dosen Verified)
-        User hendra = new User("usr_hendra", "Dr. Hendra Wijaya, M.T.", "dr.hendra@kampus.ac.id", "123456", "dosen", "TERVERIFIKASI", 300000, 25000, 0);
-        hendra.setNik("3171012345670002");
-        hendra.setTanggalRegistrasi(timestamp45DaysAgo);
-        hendra.setTanggalTerverifikasi(timestamp45DaysAgo);
-        userList.add(hendra);
-
-        // 4. User Preset: Andi (Umum Verified)
-        User andi = new User("usr_andi", "Andi Pratama, S.Kom.", "andi.alumni@gmail.com", "123456", "umum", "TERVERIFIKASI", 200000, 25000, 0);
-        andi.setNik("3171012345670003");
-        andi.setTanggalRegistrasi(timestamp45DaysAgo);
-        andi.setTanggalTerverifikasi(timestamp45DaysAgo);
-        userList.add(andi);
-
-        // Auto login Budi as default initial user
-        currentUser.setValue(budi);
-
-        // Seed Marketplace Items (4 Categories)
-        // (1) Produk & Makanan Harian
-        itemList.add(new MarketplaceItem("item_1", "usr_hendra", "Dr. Hendra Wijaya", "Rice Bowl Ayam Geprek Sambal Matah",
-                "Menu makan siang katering koperasi kampus. Hemat & Lezat!", 18000, "Produk & Makanan Harian", true, "", null));
-        itemList.add(new MarketplaceItem("item_2", "usr_budi", "Budi Santoso", "Kopi Susu Gula Aren Kampus (500ml)",
-                "Kopi racikan mahasiswa prodi Agribisnis. Fresh brew!", 15000, "Produk & Makanan Harian", false, "", null));
-
-        // (2) Jasa & Skill
-        itemList.add(new MarketplaceItem("item_3", "usr_budi", "Budi Santoso", "Jasa Desain Poster & Slide PPT",
-                "Desain modern untuk presentasi tugas akhir & seminar.", 35000, "Jasa & Skill", false, "", null));
-        itemList.add(new MarketplaceItem("item_4", "usr_andi", "Andi Pratama", "Les Privat Coding Java & Android Studio",
-                "Bimbingan 1-on-1 pembuatan aplikasi Android dari nol.", 50000, "Jasa & Skill", false, "JAM", null));
-
-        // (3) Barang Bekas (Preloved)
-        itemList.add(new MarketplaceItem("item_5", "usr_budi", "Budi Santoso", "Buku RPL Pressman Ed.8 (Bekas)",
-                "Kondisi mulus 90%, tidak ada coretan pulpen.", 45000, "Barang Bekas (Preloved)", false, "", null));
-        itemList.add(new MarketplaceItem("item_6", "usr_andi", "Andi Pratama", "Kalkulator Scientific Casio FX-991EX",
-                "Original Casio 100%, lengkap dus & buku garansi.", 120000, "Barang Bekas (Preloved)", false, "", null));
-
-        // (4) Sewa Alat (P2P Rental)
-        itemList.add(new MarketplaceItem("item_7", "usr_hendra", "Dr. Hendra Wijaya", "Sewa Kamera Mirrorless Sony A6000",
-                "Termasuk lensa kit 16-50mm + memori 64GB + tas.", 75000, "Sewa Alat (P2P Rental)", false, "HARI", null));
-        itemList.add(new MarketplaceItem("item_8", "usr_andi", "Andi Pratama", "Sewa Projector Epson HD 3000 Lumens",
-                "Projector terang cocok untuk nobar atau presentasi prodi.", 25000, "Sewa Alat (P2P Rental)", false, "JAM", null));
-
-        marketplaceItems.setValue(new ArrayList<>(itemList));
-
-        // Initial Seed Mutations for Budi
-        mutationList.add(new Mutation(UUID.randomUUID().toString(), "usr_budi", "TOPUP", 200000, "Top-Up awal via Transfer BCA", System.currentTimeMillis() - 86400000L * 5, "BERHASIL"));
-        mutationList.add(new Mutation(UUID.randomUUID().toString(), "usr_budi", "AUTO_DEBIT", 11000, "Iuran Bulanan (Rp 10rb Simpanan + Rp 1rb Admin)", System.currentTimeMillis() - 86400000L * 2, "BERHASIL"));
-        mutations.setValue(new ArrayList<>(mutationList));
-
-        // Seed Audit Logs
-        auditLogList.add(new AuditLog(UUID.randomUUID().toString(), System.currentTimeMillis() - 86400000L * 10, "INITIAL_SEED", "Sistem KoperasiKita diinisialisasi dengan preset data.", "SYSTEM"));
-        auditLogList.add(new AuditLog(UUID.randomUUID().toString(), System.currentTimeMillis() - 86400000L * 5, "VERIFIKASI_USER", "User Budi Santoso disetujui verifikasi KTP + KTM.", "ADMIN"));
-        auditLogs.setValue(new ArrayList<>(auditLogList));
-
-        // Seed sample pending topup for demo inspection
-        topUpList.add(new TopUpRequest(UUID.randomUUID().toString(), "usr_siti", "Siti Rahma", 50000, null, "MENUNGGU", System.currentTimeMillis()));
-        pendingTopUps.setValue(new ArrayList<>(topUpList));
-
-        recalculatePool();
-        refreshPendingLists();
-    }
-
-    public static String formatRupiah(double amount) {
-        NumberFormat format = NumberFormat.getCurrencyInstance(new Locale("in", "ID"));
-        return format.format(amount).replace(",00", "").replace("Rp", "Rp ");
-    }
-
-    private void recalculatePool() {
-        double totalJaminan = 0;
-        double totalSimpanan = 0;
-        double totalPinjamanAktif = 0;
-        double pendapatanAdmin = 10000; // Seeded initial admin revenue
-
-        for (User u : userList) {
-            totalJaminan += u.getUangJaminan();
-            totalSimpanan += u.getSimpananWajib();
-        }
-
-        for (Loan l : loanList) {
-            if ("AKTIF".equals(l.getStatus())) {
-                totalPinjamanAktif += l.getRemainingAmount();
-            }
-        }
-
-        CooperativePool pool = new CooperativePool(totalJaminan, totalSimpanan, totalPinjamanAktif, pendapatanAdmin);
-        cooperativePool.setValue(pool);
-    }
-
-    private void refreshPendingLists() {
-        List<User> kycList = new ArrayList<>();
-        for (User u : userList) {
-            if ("MENUNGGU_VERIFIKASI".equals(u.getStatusVerifikasi()) || "MENUNGGU_UPGRADE".equals(u.getStatusVerifikasi())) {
-                kycList.add(u);
-            }
-        }
-        pendingKycUsers.setValue(kycList);
-
-        List<TopUpRequest> topUps = new ArrayList<>();
-        for (TopUpRequest r : topUpList) {
-            if ("MENUNGGU".equals(r.getStatus())) topUps.add(r);
-        }
-        pendingTopUps.setValue(topUps);
-
-        List<WithdrawRequest> withdraws = new ArrayList<>();
-        for (WithdrawRequest r : withdrawList) {
-            if ("MENUNGGU".equals(r.getStatus())) withdraws.add(r);
-        }
-        pendingWithdraws.setValue(withdraws);
-
-        List<ResignRequest> resigns = new ArrayList<>();
-        for (ResignRequest r : resignList) {
-            if ("MENUNGGU".equals(r.getStatus())) resigns.add(r);
-        }
-        pendingResigns.setValue(resigns);
-
-        List<Loan> loansPending = new ArrayList<>();
-        for (Loan l : loanList) {
-            if ("MENUNGGU_PERSETUJUAN".equals(l.getStatus())) loansPending.add(l);
-        }
-        pendingLoans.setValue(loansPending);
-    }
-
-    private void addAuditLog(String action, String detail, String actor) {
-        AuditLog log = new AuditLog(UUID.randomUUID().toString(), System.currentTimeMillis(), action, detail, actor);
-        auditLogList.add(0, log);
-        auditLogs.setValue(new ArrayList<>(auditLogList));
     }
 
     // ==========================================
-    // GETTERS FOR LIVEDATA
+    // PENGAMBIL DATA LIVEDATA
     // ==========================================
+
     public LiveData<User> getCurrentUser() { return currentUser; }
     public LiveData<List<MarketplaceItem>> getMarketplaceItems() { return marketplaceItems; }
     public LiveData<List<Order>> getOrders() { return orders; }
+    public LiveData<List<CartItem>> getCart() { return cart; }
+    public LiveData<List<MarketplaceItem>> getMyProducts() { return myProducts; }
+    public LiveData<List<EventItem>> getEvents() { return events; }
+    public LiveData<List<TenantRegistration>> getEventTenants() { return eventTenants; }
+    public String getNamaLapakSaya() { return namaLapakSaya; }
+    public boolean isLapakSaya(String lapakId) { return lapakId != null && lapakSayaIds.contains(lapakId); }
     public LiveData<List<Loan>> getLoans() { return loans; }
     public LiveData<List<Mutation>> getMutations() { return mutations; }
-    public LiveData<List<AuditLog>> getAuditLogs() { return auditLogs; }
-    public LiveData<List<User>> getPendingKycUsers() { return pendingKycUsers; }
-    public LiveData<List<TopUpRequest>> getPendingTopUps() { return pendingTopUps; }
-    public LiveData<List<WithdrawRequest>> getPendingWithdraws() { return pendingWithdraws; }
-    public LiveData<List<ResignRequest>> getPendingResigns() { return pendingResigns; }
-    public LiveData<List<Loan>> getPendingLoans() { return pendingLoans; }
     public LiveData<CooperativePool> getCooperativePool() { return cooperativePool; }
+    public LiveData<List<AppNotification>> getNotifications() { return notifications; }
 
     // ==========================================
-    // AUTH & USER OPERATIONS
+    // AUTENTIKASI
     // ==========================================
-    public boolean login(String email, String password) {
-        for (User u : userList) {
-            if (u.getEmail().equalsIgnoreCase(email) && u.getPassword().equals(password)) {
-                currentUser.setValue(u);
-                addAuditLog("LOGIN", "User " + u.getNama() + " (" + u.getEmail() + ") berhasil login.", u.getNama());
-                return true;
-            }
+
+    public void loginAdmin(String email, String password, ResultCallback callback) {
+        JSONObject body = new JSONObject();
+
+        try {
+            body.put("email", email);
+            body.put("password", password);
+        } catch (Exception ignored) {
         }
-        return false;
+
+        api.post("/api/auth/login", body, result -> {
+            if (!result.isSuccess()) {
+                callback.onDone(result.error(), null);
+                return;
+            }
+
+            JSONObject user = result.body.optJSONObject("user");
+            String token = result.body.optString("token", "");
+
+            if (token.isEmpty()) {
+                callback.onDone("Respons admin tidak lengkap.", null);
+                return;
+            }
+
+            SessionStore.save(
+                    KoperasiApp.context(),
+                    token,
+                    user != null ? user.optString("id", "") : "",
+                    user != null ? user.optString("email", email) : email,
+                    user != null ? user.optString("nama", "Admin") : "Admin"
+            );
+
+            callback.onDone(null, "Login admin berhasil.");
+        });
     }
 
-    public boolean register(String nama, String email, String password, String kategori) {
-        for (User u : userList) {
-            if (u.getEmail().equalsIgnoreCase(email)) {
-                return false; // Email exists
+    public void login(String email, String password, ResultCallback callback) {
+        JSONObject body = new JSONObject();
+
+        try {
+            body.put("email", email);
+            body.put("password", password);
+        } catch (Exception ignored) {
+        }
+
+        api.post("/api/v2/public/student-login", body, result -> {
+            if (!result.isSuccess()) {
+                callback.onDone(result.error(), null);
+                return;
+            }
+
+            JSONObject student = result.body.optJSONObject("student");
+            String token = result.body.optString("token", "");
+
+            if (student == null || token.isEmpty()) {
+                callback.onDone("Respons login tidak lengkap.", null);
+                return;
+            }
+
+            SessionStore.save(
+                    KoperasiApp.context(),
+                    token,
+                    student.optString("id", ""),
+                    student.optString("email", email),
+                    student.optString("nama", "")
+            );
+
+            loadDashboard(callback);
+        });
+    }
+
+    public void registerStudent(
+            String nim,
+            String email,
+            String telepon,
+            String password,
+            ResultCallback callback
+    ) {
+        JSONObject body = new JSONObject();
+
+        try {
+            body.put("nim", nim);
+            body.put("campus_email", email);
+            body.put("telepon", telepon);
+            body.put("password", password);
+        } catch (Exception ignored) {
+        }
+
+        api.post("/api/v2/public/register-student", body, result -> {
+            if (!result.isSuccess()) {
+                callback.onDone(result.error(), null);
+                return;
+            }
+
+            callback.onDone(null, result.message());
+        });
+    }
+
+    public void restoreSession(ResultCallback callback) {
+        if (!SessionStore.hasSession(KoperasiApp.context())) {
+            callback.onDone("Sesi tidak ditemukan.", null);
+            return;
+        }
+
+        loadDashboard(callback);
+    }
+
+    public void logout() {
+        SessionStore.clear(KoperasiApp.context());
+
+        currentUser.postValue(null);
+        marketplaceItems.postValue(new ArrayList<>());
+        cart.postValue(new ArrayList<>());
+        orders.postValue(new ArrayList<>());
+        loans.postValue(new ArrayList<>());
+        mutations.postValue(new ArrayList<>());
+        notifications.postValue(new ArrayList<>());
+        cooperativePool.postValue(new CooperativePool());
+    }
+
+    public void refresh(ResultCallback callback) {
+        loadDashboard(callback);
+    }
+
+    public boolean isLoggedIn() {
+        return SessionStore.hasSession(KoperasiApp.context());
+    }
+
+    // ==========================================
+    // RINGKASAN BERANDA
+    // ==========================================
+
+    private void loadDashboard(ResultCallback callback) {
+        api.get("/api/v2/student/bootstrap", bootstrapResult -> {
+            if (!bootstrapResult.isSuccess()) {
+                if (bootstrapResult.status == 402
+                        && bootstrapResult.body.optJSONObject("tagihan") != null) {
+                    pajakTertunda = bootstrapResult.body.optJSONObject("tagihan");
+                    callback.onDone("PAJAK_BULANAN", null);
+                    return;
+                }
+
+                if (bootstrapResult.status == 401 || bootstrapResult.status == 403) {
+                    SessionStore.clear(KoperasiApp.context());
+                }
+
+                callback.onDone(bootstrapResult.error(), null);
+                return;
+            }
+
+            pajakTertunda = null;
+
+            applyBootstrap(bootstrapResult.body);
+
+            api.get("/api/v2/student/products?limit=60", productResult -> {
+                if (productResult.isSuccess()) {
+                    applyCatalog(productResult.body);
+                }
+
+                api.get("/api/v2/student/pool", poolResult -> {
+                    if (poolResult.isSuccess()) {
+                        applyPool(poolResult.body);
+                    }
+
+                    api.get("/api/v2/student/events", eventResult -> {
+                        if (eventResult.isSuccess()) {
+                            applyEvents(eventResult.body);
+                        }
+
+                        callback.onDone(null, "Data berhasil dimuat.");
+                    });
+                });
+            });
+        });
+    }
+
+    private void applyBootstrap(JSONObject body) {
+        JSONObject profile = body.optJSONObject("profile");
+        JSONObject wallet = body.optJSONObject("wallet");
+
+        applyCart(body.optJSONObject("cart"));
+
+        if (profile != null && wallet != null) {
+            User user = new User(
+                    profile.optString("id", ""),
+                    profile.optString("nama", ""),
+                    profile.optString("email", ""),
+                    "",
+                    "mahasiswa",
+                    "TERVERIFIKASI",
+                    wallet.optDouble("saldo", 0),
+                    wallet.optDouble("jaminan", 0),
+                    wallet.optDouble("simpananWajib", 0)
+            );
+
+            user.setNim(profile.optString("nim", ""));
+            user.setNik(profile.optString("nik", ""));
+            user.setSaldoTertahan(wallet.optDouble("tertahan", 0));
+            user.setTunggakanIuran(wallet.optDouble("tunggakan", 0));
+            user.setTanggalRegistrasi(parseIsoTime(profile.optString("tanggalDaftar", "")));
+            user.setTanggalTerverifikasi(parseIsoTime(profile.optString("tanggalTerverifikasi", "")));
+            currentUser.postValue(user);
+        }
+
+        /* Produk dan lapak milik sendiri (untuk menu Lapak Saya). */
+        JSONArray lapakRows = body.optJSONArray("lapak");
+
+        if (lapakRows != null && lapakRows.length() > 0) {
+            lapakSayaIds.clear();
+
+            for (int i = 0; i < lapakRows.length(); i++) {
+                JSONObject lapak = lapakRows.optJSONObject(i);
+
+                if (lapak != null) {
+                    lapakSayaIds.add(lapak.optString("id", ""));
+                }
+            }
+
+            JSONObject lapak = lapakRows.optJSONObject(0);
+            namaLapakSaya = lapak != null ? lapak.optString("nama", "") : "";
+        } else {
+            lapakSayaIds.clear();
+            namaLapakSaya = "";
+        }
+
+        List<MarketplaceItem> produkSaya = new ArrayList<>();
+        JSONArray productRows = body.optJSONArray("products");
+
+        if (productRows != null) {
+            for (int i = 0; i < productRows.length(); i++) {
+                JSONObject row = productRows.optJSONObject(i);
+
+                if (row == null) continue;
+
+                MarketplaceItem item = new MarketplaceItem(
+                        row.optString("id", ""),
+                        "",
+                        row.optString("lapak", ""),
+                        row.optString("nama", "Produk"),
+                        row.optString("deskripsi", ""),
+                        row.optDouble("harga", 0),
+                        row.optString("kategori", "Lainnya"),
+                        false,
+                        "",
+                        row.optString("gambarUrl", "")
+                );
+
+                item.setStock(row.optInt("stok", 0));
+                item.setLapakId(row.optString("lapakId", ""));
+                produkSaya.add(item);
             }
         }
-        String id = "usr_" + UUID.randomUUID().toString().substring(0, 8);
-        User newUser = new User(id, nama, email, password, kategori, "BELUM_VERIF", 0, 0, 0);
-        userList.add(newUser);
-        currentUser.setValue(newUser);
-        addAuditLog("REGISTER", "Registrasi akun baru (" + kategori + ") atas nama " + nama, nama);
-        return true;
+
+        myProducts.postValue(produkSaya);
+
+        /* Riwayat pendaftaran tenant milik mahasiswa. */
+        List<TenantRegistration> tenantList = new ArrayList<>();
+        JSONArray tenantRows = body.optJSONArray("eventTenants");
+
+        if (tenantRows != null) {
+            for (int i = 0; i < tenantRows.length(); i++) {
+                JSONObject row = tenantRows.optJSONObject(i);
+
+                if (row == null) continue;
+
+                TenantRegistration t = new TenantRegistration();
+                t.setId(row.optLong("id", 0));
+                t.setEvent(row.optString("event", ""));
+                t.setDate(row.optString("date", ""));
+                t.setBoothName(row.optString("boothName", ""));
+                t.setCategory(row.optString("category", ""));
+                t.setProductSummary(row.optString("productSummary", ""));
+                t.setNotes(row.optString("notes", ""));
+                t.setStatus(row.optString("status", "pending"));
+                t.setStatusLabel(row.optString("statusLabel", ""));
+                t.setAdminNote(row.optString("adminNote", ""));
+                tenantList.add(t);
+            }
+        }
+
+        eventTenants.postValue(tenantList);
+
+        List<Order> orderList = new ArrayList<>();
+        JSONArray orderRows = body.optJSONArray("orders");
+
+        if (orderRows != null) {
+            String buyerId = profile != null ? profile.optString("id", "") : "";
+            String buyerName = profile != null ? profile.optString("nama", "") : "";
+
+            // Gabungkan pesanan "Checkout Semua" agar tampil satu kartu.
+            java.util.Map<String, Order> grupMap = new java.util.LinkedHashMap<>();
+            java.util.Map<String, java.util.List<String>> grupPenjual = new java.util.HashMap<>();
+            java.util.Map<String, java.util.LinkedHashSet<String>> grupStatus = new java.util.HashMap<>();
+
+            for (int i = 0; i < orderRows.length(); i++) {
+                JSONObject row = orderRows.optJSONObject(i);
+
+                if (row == null) {
+                    continue;
+                }
+
+                String grup = row.optString("grup", "");
+                String status = mapOrderStatus(row.optString("status", ""));
+                Order order = new Order(
+                        row.optString("id", ""),
+                        buyerId,
+                        buyerName,
+                        "",
+                        row.optString("lapak", ""),
+                        row.optString("penjual", ""),
+                        row.optString("produk", "Pesanan Marketplace"),
+                        row.optDouble("total", 0),
+                        0,
+                        "",
+                        status,
+                        parseIsoTime(row.optString("tanggalIso", ""))
+                );
+
+                order.setKode(row.optString("kode", row.optString("id", "")));
+                order.setGrup(grup);
+                order.setMetode(row.optString("metode", "koperasipay"));
+                order.setPengambilan(row.optString("pengambilan", "Ambil di lapak"));
+                order.setLokasiAmbil(row.optString("lokasiAmbil", "Gedung A"));
+                order.setJamAmbil(row.optString("jamAmbil", ""));
+                order.setReferensi(row.optString("referensi", ""));
+                order.setTanggal(row.optString("tanggal", ""));
+                order.setBisaDiselesaikan(row.optBoolean("bisaDiselesaikan", false));
+                order.setBisaDibatalkan(row.optBoolean("bisaDibatalkan", false));
+
+                if (grup.isEmpty()) {
+                    orderList.add(order);
+                    continue;
+                }
+
+                Order induk = grupMap.get(grup);
+
+                if (induk == null) {
+                    grupMap.put(grup, order);
+                    grupPenjual.put(grup, new ArrayList<>());
+                    grupStatus.put(grup, new java.util.LinkedHashSet<>());
+                } else {
+                    induk = grupMap.get(grup);
+                    induk.setTotalPrice(induk.getTotalPrice() + order.getTotalPrice());
+                    induk.setJumlahPesanan(induk.getJumlahPesanan() + 1);
+                    induk.setItemTitle("Checkout Bersama Â· " + induk.getJumlahPesanan() + " pesanan");
+                    induk.setBisaDiselesaikan(induk.isBisaDiselesaikan() && order.isBisaDiselesaikan());
+                    induk.setBisaDibatalkan(induk.isBisaDibatalkan() || order.isBisaDibatalkan());
+                }
+
+                if (!row.optString("penjual", "").isEmpty()) {
+                    grupPenjual.get(grup).add(row.optString("penjual", ""));
+                }
+
+                grupStatus.get(grup).add(status);
+            }
+
+            for (java.util.Map.Entry<String, Order> entry : grupMap.entrySet()) {
+                Order induk = entry.getValue();
+                java.util.List<String> penjual = grupPenjual.get(entry.getKey());
+                java.util.LinkedHashSet<String> status = grupStatus.get(entry.getKey());
+
+                if (penjual != null && !penjual.isEmpty()) {
+                    induk.setSellerName(android.text.TextUtils.join(", ", penjual));
+                }
+
+                if (status != null && status.size() == 1) {
+                    induk.setStatus(status.iterator().next());
+                } else {
+                    induk.setStatus("DIBAYAR_TERTAHAN");
+                }
+
+                induk.setItemTitle("Checkout Bersama Â· "
+                        + Math.max(1, induk.getJumlahPesanan()) + " pesanan");
+
+                orderList.add(induk);
+            }
+        }
+
+        orders.postValue(orderList);
+
+        List<Loan> loanList = new ArrayList<>();
+        JSONArray loanRows = body.optJSONArray("loans");
+
+        if (loanRows != null && profile != null) {
+            for (int i = 0; i < loanRows.length(); i++) {
+                JSONObject row = loanRows.optJSONObject(i);
+
+                if (row == null) {
+                    continue;
+                }
+
+                Loan loan = new Loan(
+                        row.optString("id", ""),
+                        profile.optString("id", ""),
+                        profile.optString("nama", ""),
+                        1,
+                        row.optDouble("principal", 0),
+                        1,
+                        0,
+                        mapLoanStatus(row.optString("status", ""))
+                );
+
+                loan.setTotalRepayment(row.optDouble("repayment", loan.getTotalRepayment()));
+                loan.setRemainingAmount(row.optDouble("repayment", loan.getRemainingAmount()));
+                loan.setInterestAmount(row.optDouble("adminFee", 0));
+                loan.setDueDate(parseIsoTime(row.optString("dueDate", "")));
+
+                loanList.add(loan);
+            }
+        }
+
+        loans.postValue(loanList);
+
+        List<Mutation> mutationList = new ArrayList<>();
+        JSONArray mutationRows = wallet != null ? wallet.optJSONArray("mutations") : null;
+
+        if (mutationRows != null && profile != null) {
+            for (int i = 0; i < mutationRows.length(); i++) {
+                JSONObject row = mutationRows.optJSONObject(i);
+
+                if (row == null) {
+                    continue;
+                }
+
+                String arah = row.optString("arah", "").toUpperCase(Locale.ROOT);
+                boolean masuk = "MASUK".equals(arah);
+                String keterangan = row.optString("keterangan", "");
+
+                Mutation mutation = new Mutation(
+                        row.optString("kode", ""),
+                        profile.optString("id", ""),
+                        masuk ? "TOPUP" : "PAYMENT",
+                        row.optDouble("nominal", 0),
+                        keterangan,
+                        parseIsoTime(row.optString("tanggal", "")),
+                        "BERHASIL"
+                );
+
+                mutationList.add(mutation);
+            }
+        }
+
+        mutations.postValue(mutationList);
+
+        List<AppNotification> notificationList = new ArrayList<>();
+        JSONArray notificationRows = body.optJSONArray("notifications");
+
+        if (notificationRows != null) {
+            for (int i = 0; i < notificationRows.length(); i++) {
+                JSONObject row = notificationRows.optJSONObject(i);
+
+                if (row == null) {
+                    continue;
+                }
+
+                notificationList.add(new AppNotification(
+                        row.optString("id", ""),
+                        row.optString("title", ""),
+                        row.optString("message", ""),
+                        row.optString("type", "info")
+                ));
+            }
+        }
+
+        notifications.postValue(notificationList);
     }
+
+    private void applyCatalog(JSONObject body) {
+        List<MarketplaceItem> items = new ArrayList<>();
+        JSONArray rows = body.optJSONArray("products");
+
+        if (rows != null) {
+            for (int i = 0; i < rows.length(); i++) {
+                JSONObject row = rows.optJSONObject(i);
+
+                if (row == null) {
+                    continue;
+                }
+
+                MarketplaceItem item = new MarketplaceItem(
+                        row.optString("id", ""),
+                        "",
+                        row.optString("penjual", "Anggota Koperasi"),
+                        row.optString("nama", ""),
+                        row.optString("deskripsi", ""),
+                        row.optDouble("harga", 0),
+                        row.optString("kategori", "Lainnya"),
+                        false,
+                        "",
+                        row.optString("gambarUrl", "")
+                );
+
+                item.setStock(row.optInt("stok", 0));
+                item.setLapakId(row.optString("lapakId", ""));
+                items.add(item);
+            }
+        }
+
+        marketplaceItems.postValue(items);
+    }
+
+    private void applyPool(JSONObject body) {
+        cooperativePool.postValue(new CooperativePool(
+                body.optDouble("totalUangJaminan", 0),
+                body.optDouble("totalSimpananWajib", 0),
+                body.optDouble("totalPinjamanAktif", 0),
+                body.optDouble("pendapatanAdmin", 0)
+        ));
+    }
+
+    private void applyEvents(JSONObject body) {
+        List<EventItem> list = new ArrayList<>();
+        JSONArray rows = body.optJSONArray("events");
+
+        if (rows != null) {
+            for (int i = 0; i < rows.length(); i++) {
+                JSONObject row = rows.optJSONObject(i);
+
+                if (row == null) continue;
+
+                EventItem event = new EventItem();
+                event.setId(row.optLong("id", 0));
+                event.setTitle(row.optString("title", "Event Kampus"));
+                event.setDescription(row.optString("description", ""));
+                event.setDate(row.optString("date", ""));
+                event.setDateLabel(row.optString("dateLabel", ""));
+                event.setLocation(row.optString("location", ""));
+                event.setQuota(row.optInt("quota", 0));
+                event.setTenantCount(row.optInt("tenantCount", 0));
+                event.setStatus(row.optString("status", ""));
+                list.add(event);
+            }
+        }
+
+        events.postValue(list);
+    }
+
+    public void fetchEvents(ResultCallback callback) {
+        api.get("/api/v2/student/events", result -> {
+            if (!result.isSuccess()) {
+                callback.onDone(result.error(), null);
+                return;
+            }
+
+            applyEvents(result.body);
+            callback.onDone(null, null);
+        });
+    }
+
+    public void registerTenant(
+            long eventId,
+            String boothName,
+            String category,
+            String productSummary,
+            String notes,
+            ResultCallback callback
+    ) {
+        JSONObject body = new JSONObject();
+
+        try {
+            body.put("eventId", eventId);
+            body.put("boothName", boothName);
+            body.put("category", category);
+            body.put("productSummary", productSummary);
+            body.put("notes", notes);
+        } catch (Exception ignored) {
+        }
+
+        api.post("/api/v2/student/event-tenants", body, result -> {
+            if (!result.isSuccess()) {
+                callback.onDone(result.error(), null);
+                return;
+            }
+
+            loadDashboard((error, info) ->
+                    callback.onDone(error, "Pendaftaran tenant terkirim dan menunggu persetujuan."));
+        });
+    }
+
+    public void deleteProduct(String productId, ResultCallback callback) {
+        api.delete("/api/v2/student/products/" + productId, result -> {
+            if (!result.isSuccess()) {
+                callback.onDone(result.error(), null);
+                return;
+            }
+
+            loadDashboard((error, info) ->
+                    callback.onDone(error, "Produk dihapus."));
+        });
+    }
+
+    public void updateProduct(
+            MarketplaceItem item,
+            double harga,
+            int stok,
+            boolean aktif,
+            ResultCallback callback
+    ) {
+        JSONObject body = new JSONObject();
+
+        try {
+            body.put("lapakId", item.getLapakId());
+            body.put("nama", item.getTitle());
+            body.put("deskripsi", item.getDescription());
+            body.put("harga", Math.round(harga));
+            body.put("stok", stok);
+            body.put("kategori", item.getCategory());
+            body.put("gambarUrl", item.getImageUri());
+            body.put("status", aktif ? "Aktif" : "Nonaktif");
+        } catch (Exception ignored) {
+        }
+
+        User user = currentUser.getValue();
+
+        api.put("/api/v2/student/products/" + item.getId(), body, result -> {
+            if (!result.isSuccess()) {
+                callback.onDone(result.error(), null);
+                return;
+            }
+
+            loadDashboard((error, info) ->
+                    callback.onDone(error, "Produk diperbarui."));
+        });
+    }
+
+    // ==========================================
+    // KERANJANG
+    // ==========================================
+
+    private void applyCart(JSONObject body) {
+        List<CartItem> list = new ArrayList<>();
+
+        if (body != null) {
+            JSONArray rows = body.optJSONArray("items");
+
+            if (rows != null) {
+                for (int i = 0; i < rows.length(); i++) {
+                    JSONObject row = rows.optJSONObject(i);
+
+                    if (row == null) continue;
+
+                    CartItem item = new CartItem();
+                    item.setId(row.optString("id", ""));
+                    item.setProdukId(row.optString("produkId", ""));
+                    item.setNama(row.optString("nama", "Produk"));
+                    item.setHarga(row.optDouble("harga", 0));
+                    item.setStok(row.optInt("stok", 0));
+                    item.setGambarUrl(row.optString("gambarUrl", ""));
+                    item.setKategori(row.optString("kategori", "Lainnya"));
+                    item.setLapakId(row.optString("lapakId", ""));
+                    item.setLapak(row.optString("lapak", ""));
+                    item.setPenjual(row.optString("penjual", ""));
+                    item.setJumlah(row.optInt("jumlah", 1));
+                    item.setSubtotal(row.optDouble("subtotal", 0));
+                    list.add(item);
+                }
+            }
+        }
+
+        cart.postValue(list);
+    }
+
+    public void addToCart(String produkId, int jumlah, ResultCallback callback) {
+        JSONObject body = new JSONObject();
+
+        try {
+            body.put("produkId", produkId);
+            body.put("jumlah", Math.max(1, jumlah));
+        } catch (Exception ignored) {
+        }
+
+        api.post("/api/v2/student/cart", body, result -> {
+            if (!result.isSuccess()) {
+                callback.onDone(result.error(), null);
+                return;
+            }
+
+            applyCart(result.body);
+            callback.onDone(null, "Ditambahkan ke keranjang.");
+        });
+    }
+
+    public void updateCartQty(String cartId, int jumlah, ResultCallback callback) {
+        JSONObject body = new JSONObject();
+
+        try {
+            body.put("jumlah", Math.max(0, jumlah));
+        } catch (Exception ignored) {
+        }
+
+        api.put("/api/v2/student/cart/" + cartId, body, result -> {
+            if (!result.isSuccess()) {
+                callback.onDone(result.error(), null);
+                return;
+            }
+
+            applyCart(result.body);
+            callback.onDone(null, null);
+        });
+    }
+
+    public void removeCartItem(String cartId, ResultCallback callback) {
+        api.delete("/api/v2/student/cart/" + cartId, result -> {
+            if (!result.isSuccess()) {
+                callback.onDone(result.error(), null);
+                return;
+            }
+
+            applyCart(result.body);
+            callback.onDone(null, "Item dihapus dari keranjang.");
+        });
+    }
+
+    public void checkoutAllCart(String metode, ResultCallback callback) {
+        checkoutAllCart(metode, "Ambil di lapak", "Gedung A", "08:00 - 16:00", callback);
+    }
+
+    public void checkoutAllCart(
+            String metode,
+            String pengambilan,
+            String lokasiAmbil,
+            String jamAmbil,
+            ResultCallback callback
+    ) {
+        JSONObject body = new JSONObject();
+
+        try {
+            body.put("metode", "qris".equalsIgnoreCase(metode) ? "qris" : "koperasipay");
+            body.put("pengambilan", pengambilan);
+            body.put("lokasiAmbil", lokasiAmbil);
+            body.put("jamAmbil", jamAmbil);
+        } catch (Exception ignored) {
+        }
+
+        boolean qris = "qris".equalsIgnoreCase(metode);
+
+        api.post("/api/v2/student/orders/checkout-all", body, result -> {
+            if (!result.isSuccess()) {
+                callback.onDone(result.error(), null);
+                return;
+            }
+
+            loadDashboard((error, info) -> callback.onDone(
+                    error,
+                    qris
+                            ? "Pesanan dibuat. Selesaikan pembayaran QRIS di halaman Pesanan."
+                            : "Checkout berhasil dibayar dari KoperasiPay."
+            ));
+        });
+    }
+
+    public void checkoutLapakCart(String lapakId, String metode, ResultCallback callback) {
+        checkoutLapakCart(lapakId, metode, "Ambil di lapak", "Gedung A", "08:00 - 16:00", callback);
+    }
+
+    public void checkoutLapakCart(
+            String lapakId,
+            String metode,
+            String pengambilan,
+            String lokasiAmbil,
+            String jamAmbil,
+            ResultCallback callback
+    ) {
+        JSONObject body = new JSONObject();
+
+        try {
+            body.put("lapakId", lapakId);
+            body.put("metode", "qris".equalsIgnoreCase(metode) ? "qris" : "koperasipay");
+            body.put("pengambilan", pengambilan);
+            body.put("lokasiAmbil", lokasiAmbil);
+            body.put("jamAmbil", jamAmbil);
+        } catch (Exception ignored) {
+        }
+
+        boolean qris = "qris".equalsIgnoreCase(metode);
+
+        api.post("/api/v2/student/orders/checkout", body, result -> {
+            if (!result.isSuccess()) {
+                callback.onDone(result.error(), null);
+                return;
+            }
+
+            loadDashboard((error, info) -> callback.onDone(
+                    error,
+                    qris
+                            ? "Pesanan dibuat. Selesaikan pembayaran QRIS di halaman Pesanan."
+                            : "Checkout berhasil dibayar dari KoperasiPay."
+            ));
+        });
+    }
+
+    // ==========================================
+    // MARKETPLACE
+    // ==========================================
+
+    public void buyMarketplaceItem(MarketplaceItem item, int quantity, ResultCallback callback) {
+        buyMarketplaceItem(item, quantity, "koperasipay", "Ambil di lapak", "Gedung A", "08:00 - 16:00", callback);
+    }
+
+    public void buyMarketplaceItem(
+            MarketplaceItem item,
+            int quantity,
+            String metode,
+            ResultCallback callback
+    ) {
+        buyMarketplaceItem(item, quantity, metode, "Ambil di lapak", "Gedung A", "08:00 - 16:00", callback);
+    }
+
+    public void buyMarketplaceItem(
+            MarketplaceItem item,
+            int quantity,
+            String metode,
+            String pengambilan,
+            String lokasiAmbil,
+            String jamAmbil,
+            ResultCallback callback
+    ) {
+        User user = currentUser.getValue();
+
+        if (user == null) {
+            callback.onDone("Sesi pengguna tidak ditemukan.", null);
+            return;
+        }
+
+        if (!user.isVerified()) {
+            callback.onDone("Akun Anda belum terverifikasi.", null);
+            return;
+        }
+
+        int qty = Math.max(1, quantity);
+        boolean qris = "qris".equalsIgnoreCase(metode);
+        JSONObject body = new JSONObject();
+
+        try {
+            body.put("produkId", item.getId());
+            body.put("jumlah", qty);
+            body.put("metode", qris ? "qris" : "koperasipay");
+            body.put("pengambilan", pengambilan);
+            body.put("lokasiAmbil", lokasiAmbil);
+            body.put("jamAmbil", jamAmbil);
+        } catch (Exception ignored) {
+        }
+
+        api.post("/api/v2/student/orders", body, result -> {
+            if (!result.isSuccess()) {
+                callback.onDone(result.error(), null);
+                return;
+            }
+
+            loadDashboard((error, info) -> callback.onDone(
+                    error,
+                    qris
+                            ? "Pesanan dibuat. Selesaikan pembayaran QRIS."
+                            : "Pesanan berhasil dibuat dan dibayar dari KoperasiPay."
+            ));
+        });
+    }
+
+    public void addMarketplaceItem(
+            String title,
+            String description,
+            double price,
+            String category,
+            boolean isFestivalItem,
+            String rentalUnit,
+            String imageUri,
+            ResultCallback callback
+    ) {
+        User user = currentUser.getValue();
+
+        if (user == null) {
+            callback.onDone("Sesi pengguna tidak ditemukan.", null);
+            return;
+        }
+
+        api.get("/api/v2/student/lapak", lapakResult -> {
+            if (!lapakResult.isSuccess()) {
+                callback.onDone(lapakResult.error(), null);
+                return;
+            }
+
+            JSONArray lapakRows = lapakResult.body.optJSONArray("lapak");
+            String lapakId = "";
+
+            if (lapakRows != null && lapakRows.length() > 0) {
+                JSONObject lapak = lapakRows.optJSONObject(0);
+                lapakId = lapak != null ? lapak.optString("id", "") : "";
+            }
+
+            if (!lapakId.isEmpty()) {
+                publishProduct(lapakId, title, description, price, category, imageUri, callback);
+                return;
+            }
+
+            JSONObject lapakBody = new JSONObject();
+
+            try {
+                lapakBody.put("nama", "Lapak " + user.getNama());
+                lapakBody.put("deskripsi", "Lapak resmi anggota KoperasiKita.");
+                lapakBody.put("kategori", "Lainnya");
+            } catch (Exception ignored) {
+            }
+
+            api.post("/api/v2/student/lapak", lapakBody, createResult -> {
+                if (!createResult.isSuccess()) {
+                    callback.onDone(createResult.error(), null);
+                    return;
+                }
+
+                String newLapakId = createResult.body.optString("id", "");
+
+                if (newLapakId.isEmpty()) {
+                    callback.onDone("Lapak baru tidak dapat dibuat.", null);
+                    return;
+                }
+
+                publishProduct(newLapakId, title, description, price, category, imageUri, callback);
+            });
+        });
+    }
+
+    private void publishProduct(
+            String lapakId,
+            String title,
+            String description,
+            double price,
+            String category,
+            String imageUri,
+            ResultCallback callback
+    ) {
+        if (imageUri == null || imageUri.trim().isEmpty()
+                || imageUri.startsWith("http")) {
+            createProduct(lapakId, title, description, price, category, imageUri, callback);
+            return;
+        }
+
+        try {
+            android.net.Uri uri = android.net.Uri.parse(imageUri);
+            android.content.ContentResolver resolver =
+                    KoperasiApp.context().getContentResolver();
+            String mime = resolver.getType(uri);
+
+            if (mime == null) {
+                mime = "image/jpeg";
+            }
+
+            java.io.InputStream input = resolver.openInputStream(uri);
+
+            if (input == null) {
+                createProduct(lapakId, title, description, price, category, "", callback);
+                return;
+            }
+
+            java.io.ByteArrayOutputStream buffer = new java.io.ByteArrayOutputStream();
+            byte[] chunk = new byte[8192];
+            int read;
+
+            while ((read = input.read(chunk)) != -1) {
+                buffer.write(chunk, 0, read);
+            }
+
+            input.close();
+
+            String extension = mime.contains("png") ? "png" : "jpg";
+
+            api.postMultipart(
+                    "/api/v2/student/uploads",
+                    "file",
+                    "produk." + extension,
+                    mime,
+                    buffer.toByteArray(),
+                    uploadResult -> {
+                        if (!uploadResult.isSuccess()) {
+                            callback.onDone(uploadResult.error(), null);
+                            return;
+                        }
+
+                        String url = uploadResult.body.optString("url", "");
+
+                        createProduct(
+                                lapakId,
+                                title,
+                                description,
+                                price,
+                                category,
+                                url,
+                                callback
+                        );
+                    }
+            );
+
+        } catch (Exception error) {
+            createProduct(lapakId, title, description, price, category, "", callback);
+        }
+    }
+
+    private void createProduct(
+            String lapakId,
+            String title,
+            String description,
+            double price,
+            String category,
+            String imageUrl,
+            ResultCallback callback
+    ) {
+        JSONObject body = new JSONObject();
+
+        try {
+            body.put("lapakId", lapakId);
+            body.put("nama", title);
+            body.put("deskripsi", description);
+            body.put("harga", price);
+            body.put("stok", 10);
+            body.put("kategori", category);
+            body.put("gambarUrl", imageUrl == null ? "" : imageUrl);
+            body.put("status", "Aktif");
+        } catch (Exception ignored) {
+        }
+
+        api.post("/api/v2/student/products", body, result -> {
+            if (!result.isSuccess()) {
+                callback.onDone(result.error(), null);
+                return;
+            }
+
+            loadDashboard((error, info) ->
+                    callback.onDone(error, "Produk berhasil dipublikasikan."));
+        });
+    }
+
+    // ==========================================
+    // PESANAN
+    // ==========================================
+
+    public void cancelOrder(String orderId, ResultCallback callback) {
+        api.put("/api/v2/student/orders/" + orderId + "/cancel", new JSONObject(), result -> {
+            if (!result.isSuccess()) {
+                callback.onDone(result.error(), null);
+                return;
+            }
+
+            loadDashboard((error, info) ->
+                    callback.onDone(error, "Pesanan dibatalkan."));
+        });
+    }
+
+    /* Pembeli menandai pesanan diterima -> escrow diteruskan ke penjual. */
+    public void completeOrder(Order order, ResultCallback callback) {
+        if (order == null || order.getId() == null || order.getId().isEmpty()) {
+            callback.onDone("Pesanan tidak ditemukan.", null);
+            return;
+        }
+
+        String path = order.isGrup()
+                ? "/api/v2/student/orders/grup/" + order.getGrup() + "/selesai"
+                : "/api/v2/student/orders/" + order.getId() + "/selesai";
+
+        api.post(path, new JSONObject(), result -> {
+            if (!result.isSuccess()) {
+                callback.onDone(result.error(), null);
+                return;
+            }
+
+            loadDashboard((error, info) ->
+                    callback.onDone(error, "Pesanan diterima. Dana diteruskan ke penjual."));
+        });
+    }
+
+    public void cancelAllOrders(ResultCallback callback) {
+        api.post("/api/v2/student/orders/batal-semua", new JSONObject(), result -> {
+            if (!result.isSuccess()) {
+                callback.onDone(result.error(), null);
+                return;
+            }
+
+            loadDashboard((error, info) ->
+                    callback.onDone(error, "Semua pesanan berhasil dibatalkan."));
+        });
+    }
+
+    public void cancelGroupOrder(Order order, ResultCallback callback) {        if (order == null || !order.isGrup()) {
+            cancelOrder(order == null ? "" : order.getId(), callback);
+            return;
+        }
+
+        api.post("/api/v2/student/orders/grup/" + order.getGrup() + "/batal",
+                new JSONObject(), result -> {
+                    if (!result.isSuccess()) {
+                        callback.onDone(result.error(), null);
+                        return;
+                    }
+
+                    loadDashboard((error, info) ->
+                            callback.onDone(error, "Semua pesanan dalam grup dibatalkan."));
+                });
+    }
+
+    /* QRIS pesanan tunggal maupun gabungan. */
+    public void fetchOrderQris(Order order, JsonCallback callback) {
+        if (order == null) {
+            callback.onResult(null, "Pesanan tidak ditemukan.");
+            return;
+        }
+
+        String path = order.isGrup()
+                ? "/api/v2/student/orders/grup/" + order.getGrup() + "/qris"
+                : "/api/v2/student/orders/" + order.getId() + "/qris";
+
+        api.get(path, result -> {
+            if (!result.isSuccess()) {
+                callback.onResult(null, result.error());
+                return;
+            }
+
+            callback.onResult(result.body, null);
+        });
+    }
+
+    public void payOrderQris(Order order, ResultCallback callback) {
+        if (order == null) {
+            callback.onDone("Pesanan tidak ditemukan.", null);
+            return;
+        }
+
+        String path = order.isGrup()
+                ? "/api/v2/student/orders/grup/" + order.getGrup() + "/qris/pay"
+                : "/api/v2/student/orders/" + order.getId() + "/qris/pay";
+
+        api.post(path, new JSONObject(), result -> {
+            if (!result.isSuccess()) {
+                callback.onDone(result.error(), null);
+                return;
+            }
+
+            loadDashboard((error, info) ->
+                    callback.onDone(error, "Pembayaran QRIS berhasil."));
+        });
+    }
+
+    public void checkOrderStatus(Order order, JsonCallback callback) {        if (order == null) {
+            callback.onResult(null, "Pesanan tidak ditemukan.");
+            return;
+        }
+
+        if (order.isGrup()) {
+            fetchOrderQris(order, (data, error) -> {
+                // Grup yang sudah dibayar tidak lagi mengembalikan QRIS.
+                callback.onResult(null, error == null ? "paid" : "pending");
+            });
+            return;
+        }
+
+        api.get("/api/v2/student/orders/" + order.getId(), result -> {
+            if (!result.isSuccess()) {
+                callback.onResult(null, result.error());
+                return;
+            }
+
+            callback.onResult(result.body, null);
+        });
+    }
+
+    /* ==========================================
+       PAJAK / IURAN BULANAN
+       ========================================== */
+
+    public interface PaidCallback {
+        void onResult(boolean paid, String error);
+    }
+
+    /** Cek apakah pesanan sudah dibayar (untuk QRIS yang dipindai di luar). */
+    public void isOrderPaid(Order order, PaidCallback callback) {
+        if (order == null) {
+            callback.onResult(false, "Pesanan tidak ditemukan.");
+            return;
+        }
+
+        if (order.isGrup()) {
+            api.get("/api/v2/student/orders/grup/" + order.getGrup() + "/qris", result -> {
+                if (result.status == 0) {
+                    callback.onResult(false, result.error());
+                    return;
+                }
+
+                if (result.isSuccess()) {
+                    callback.onResult(false, null);
+                    return;
+                }
+
+                // Grup yang sudah lunas tidak lagi menyediakan QRIS.
+                callback.onResult(true, null);
+            });
+            return;
+        }
+
+        api.get("/api/v2/student/orders/" + order.getId(), result -> {
+            if (!result.isSuccess()) {
+                callback.onResult(false, result.error());
+                return;
+            }
+
+            String status = result.body.optString("status", "pending_payment");
+            callback.onResult(!"pending_payment".equals(status), null);
+        });
+    }
+
+    /** Bayar QRIS hasil pindai (dari kamera/galeri KoperasiPay). */
+    public void payScannedQris(String content, ResultCallback callback) {
+        String qr = content == null ? "" : content.trim();
+        String grup = "";
+        String token = "";
+
+        if (qr.contains("/bayar-pajak/")) {
+            String tokenPajak = qr.split("/bayar-pajak/")[1].split("[?#]")[0];
+
+            api.post("/api/v2/public/pajak/" + tokenPajak + "/confirm",
+                    new JSONObject(), result -> {
+                        if (!result.isSuccess()) {
+                            callback.onDone(result.error(), null);
+                            return;
+                        }
+
+                        loadDashboard((error, info) ->
+                                callback.onDone(error, "Iuran bulanan berhasil dibayar."));
+                    });
+            return;
+        }
+
+        if (qr.startsWith("KOPERASIKITA-QRIS:")) {
+            try {
+                JSONObject payload = new JSONObject(
+                        qr.substring("KOPERASIKITA-QRIS:".length()));
+                token = payload.optString("order", "");
+            } catch (Exception ignored) {
+            }
+        } else if (qr.contains("/bayar-grup/")) {
+            grup = qr.split("/bayar-grup/")[1].split("[?#]")[0];
+        } else if (qr.contains("/bayar/")) {
+            token = qr.split("/bayar/")[1].split("[?#]")[0];
+        }
+
+        if (grup.isEmpty() && token.isEmpty()) {
+            callback.onDone("QR ini bukan QRIS KoperasiKita.", null);
+            return;
+        }
+
+        String path = !grup.isEmpty()
+                ? "/api/v2/student/orders/grup/" + grup + "/qris/pay"
+                : "/api/v2/student/orders/" + token + "/qris/pay";
+
+        api.post(path, new JSONObject(), result -> {
+            if (!result.isSuccess()) {
+                callback.onDone(result.error(), null);
+                return;
+            }
+
+            loadDashboard((error, info) ->
+                    callback.onDone(error, "Pembayaran QRIS berhasil."));
+        });
+    }
+
+    public interface JsonCallback {
+        void onResult(JSONObject data, String error);
+    }
+
+    public void fetchPajakQris(String id, JsonCallback callback) {
+        api.post("/api/v2/student/pajak/" + id + "/qris", new JSONObject(), result -> {
+            if (!result.isSuccess()) {
+                callback.onResult(null, result.error());
+                return;
+            }
+
+            callback.onResult(result.body, null);
+        });
+    }
+
+    public void payPajakFromWallet(String id, ResultCallback callback) {
+        api.post("/api/v2/student/pajak/" + id + "/bayar", new JSONObject(), result -> {
+            if (!result.isSuccess()) {
+                callback.onDone(result.error(), null);
+                return;
+            }
+
+            pajakTertunda = null;
+            loadDashboard((error, info) ->
+                    callback.onDone(error, "Iuran bulanan berhasil dibayar."));
+        });
+    }
+
+    /** True jika tidak ada lagi tagihan iuran yang belum dibayar. */
+    public void cekPajakLunas(PaidCallback callback) {
+        api.get("/api/v2/student/pajak", result -> {
+            if (!result.isSuccess()) {
+                callback.onResult(false, result.error());
+                return;
+            }
+
+            org.json.JSONArray rows = result.body.optJSONArray("tagihan");
+            boolean lunas = true;
+
+            if (rows != null) {
+                for (int i = 0; i < rows.length(); i++) {
+                    org.json.JSONObject row = rows.optJSONObject(i);
+
+                    if (row != null && "unpaid".equals(row.optString("status"))) {
+                        lunas = false;
+                        break;
+                    }
+                }
+            }
+
+            callback.onResult(lunas, null);
+        });
+    }
+
+    public void checkPajakPublic(String token, JsonCallback callback) {        api.get("/api/v2/public/pajak/" + token, result -> {
+            if (!result.isSuccess()) {
+                callback.onResult(null, result.error());
+                return;
+            }
+
+            callback.onResult(result.body, null);
+        });
+    }
+
+    public void confirmPajakPublic(String token, ResultCallback callback) {
+        api.post("/api/v2/public/pajak/" + token + "/confirm", new JSONObject(), result -> {
+            if (!result.isSuccess()) {
+                callback.onDone(result.error(), null);
+                return;
+            }
+
+            pajakTertunda = null;
+            callback.onDone(null, "Pembayaran iuran diterima.");
+        });
+    }
+
+    // ==========================================
+    // DOMPET
+    // ==========================================
+
+    public void requestTopUp(double amount, TopUpCallback callback) {
+        JSONObject body = new JSONObject();
+
+        try {
+            body.put("nominal", Math.round(amount));
+        } catch (Exception ignored) {
+        }
+
+        api.post("/api/v2/student/wallet/topup/request", body, result -> {
+            if (!result.isSuccess()) {
+                callback.onReady(null, result.error());
+                return;
+            }
+
+            callback.onReady(
+                    new TopUpChallenge(
+                            result.body.optString("code", ""),
+                            result.body.optString("devOtp", ""),
+                            result.body.optString("message", "")
+                    ),
+                    null
+            );
+        });
+    }
+
+    public void confirmTopUp(String code, String otp, ResultCallback callback) {
+        JSONObject body = new JSONObject();
+
+        try {
+            body.put("code", code);
+            body.put("otp", otp);
+        } catch (Exception ignored) {
+        }
+
+        api.post("/api/v2/student/wallet/topup/confirm", body, result -> {
+            if (!result.isSuccess()) {
+                callback.onDone(result.error(), null);
+                return;
+            }
+
+            loadDashboard((error, info) ->
+                    callback.onDone(error, "Top up berhasil. Saldo KoperasiPay bertambah."));
+        });
+    }
+
+    // ==========================================
+    // PINJAMAN
+    // ==========================================
+
+    public void applyLoan(
+            double amount,
+            String purpose,
+            String account,
+            ResultCallback callback
+    ) {
+        JSONObject body = new JSONObject();
+
+        try {
+            body.put("principal", Math.round(amount));
+            body.put("purpose", purpose);
+            body.put("account", account);
+        } catch (Exception ignored) {
+        }
+
+        api.post("/api/v2/student/emergency-loans", body, result -> {
+            if (!result.isSuccess()) {
+                callback.onDone(result.error(), null);
+                return;
+            }
+
+            loadDashboard((error, info) ->
+                    callback.onDone(error, "Pengajuan dana darurat terkirim dan menunggu persetujuan pengurus."));
+        });
+    }
+
+    /* Kembalikan seluruh dana darurat dari saldo KoperasiPay. */
+    public void repayLoan(String loanId, ResultCallback callback) {
+        if (loanId == null || loanId.trim().isEmpty()) {
+            callback.onDone("Pinjaman tidak ditemukan.", null);
+            return;
+        }
+
+        api.post("/api/v2/student/emergency-loans/" + loanId + "/bayar",
+                new JSONObject(), result -> {
+                    if (!result.isSuccess()) {
+                        callback.onDone(result.error(), null);
+                        return;
+                    }
+
+                    loadDashboard((error, info) ->
+                            callback.onDone(error, "Dana darurat berhasil dikembalikan."));
+                });
+    }
+
+    public String calculatePlafondLimit(User user) {
+        if (user == null || !user.isMahasiswa()) {
+            return "Rp 0";
+        }
+
+        // Sama dengan MAKS_PINJAMAN_MIKRO di backend.
+        return formatRupiah(500000);
+    }
+
+    // ==========================================
+    // PROFIL & KEAMANAN
+    // ==========================================
+
+    public void updateProfile(String nama, String telepon, ResultCallback callback) {
+        JSONObject body = new JSONObject();
+
+        try {
+            body.put("nama", nama);
+            body.put("telepon", telepon);
+        } catch (Exception ignored) {
+        }
+
+        api.put("/api/v2/student/profile", body, result -> {
+            if (!result.isSuccess()) {
+                callback.onDone(result.error(), null);
+                return;
+            }
+
+            loadDashboard((error, info) ->
+                    callback.onDone(error, "Profil berhasil diperbarui."));
+        });
+    }
+
+    public void changePassword(String currentPassword, String newPassword, ResultCallback callback) {
+        JSONObject body = new JSONObject();
+
+        try {
+            body.put("currentPassword", currentPassword);
+            body.put("newPassword", newPassword);
+        } catch (Exception ignored) {
+        }
+
+        api.put("/api/v2/student/password", body, result -> {
+            if (!result.isSuccess()) {
+                callback.onDone(result.error(), null);
+                return;
+            }
+
+            callback.onDone(null, result.message());
+        });
+    }
+
+    public void requestPasswordReset(String identity, ResultCallback callback) {
+        JSONObject body = new JSONObject();
+        String key = identity != null && identity.contains("@") ? "email" : "telepon";
+
+        try {
+            body.put(key, identity);
+        } catch (Exception ignored) {
+        }
+
+        api.post("/api/v2/public/password-reset/request", body, result -> {
+            if (!result.isSuccess()) {
+                callback.onDone(result.error(), null);
+                return;
+            }
+
+            String info = result.body.optString("devOtp", "");
+            String message = result.body.optString("message", "Kode verifikasi dikirim.");
+
+            callback.onDone(null, info.isEmpty() ? message : message + "\nKode uji: " + info);
+        });
+    }
+
+    public void confirmPasswordReset(
+            String identity,
+            String otp,
+            String newPassword,
+            ResultCallback callback
+    ) {
+        JSONObject body = new JSONObject();
+        String key = identity != null && identity.contains("@") ? "email" : "telepon";
+
+        try {
+            body.put(key, identity);
+            body.put("otp", otp);
+            body.put("password", newPassword);
+        } catch (Exception ignored) {
+        }
+
+        api.post("/api/v2/public/password-reset/confirm", body, result -> {
+            if (!result.isSuccess()) {
+                callback.onDone(result.error(), null);
+                return;
+            }
+
+            callback.onDone(null, "Kata sandi berhasil diubah. Silakan masuk.");
+        });
+    }
+
+    // ==========================================
+    // UTILITAS
+    // ==========================================
+
+    public static String formatRupiah(double amount) {
+        NumberFormat formatter = NumberFormat.getCurrencyInstance(new Locale("id", "ID"));
+        formatter.setMaximumFractionDigits(0);
+        return formatter.format(amount).replace("Rp", "Rp ");
+    }
+
+    private static String mapOrderStatus(String status) {
+        switch (status) {
+            case "selesai":
+            case "completed":
+                return "SELESAI";
+            case "rejected":
+            case "refunded":
+            case "cancelled":
+                return "DIBATALKAN";
+            case "pending_payment":
+                return "MENUNGGU_PEMBAYARAN";
+            default:
+                return "DIBAYAR_TERTAHAN";
+        }
+    }
+
+    private static String mapLoanStatus(String status) {
+        switch (status) {
+            case "approved":
+            case "disbursed":
+                return "AKTIF";
+            case "rejected":
+                return "DITOLAK";
+            case "paid":
+            case "repaid":
+                return "LUNAS";
+            default:
+                return "MENUNGGU_PERSETUJUAN";
+        }
+    }
+
+    private static long parseIsoTime(String value) {
+        if (value == null || value.trim().isEmpty()) {
+            return System.currentTimeMillis();
+        }
+
+        String[] patterns = {
+                "yyyy-MM-dd'T'HH:mm:ss.SSSX",
+                "yyyy-MM-dd'T'HH:mm:ssX",
+                "yyyy-MM-dd"
+        };
+
+        for (String pattern : patterns) {
+            try {
+                SimpleDateFormat format = new SimpleDateFormat(pattern, Locale.US);
+                format.setTimeZone(TimeZone.getTimeZone("UTC"));
+                Date date = format.parse(value);
+                return date != null ? date.getTime() : System.currentTimeMillis();
+            } catch (Exception ignored) {
+            }
+        }
+
+        return System.currentTimeMillis();
+    }
+
+    // ==========================================
+    // FITUR YANG BELUM TERSEDIA DI API MOBILE
+    // Form KYC disimpan untuk endpoint verifikasi berikutnya.
+    // ==========================================
 
     public void updateCategoryBeforeVerif(String newCategory) {
-        User u = currentUser.getValue();
-        if (u != null && ("BELUM_VERIF".equals(u.getStatusVerifikasi()) || "DITOLAK".equals(u.getStatusVerifikasi()))) {
-            u.setKategori(newCategory);
-            currentUser.setValue(u);
-            addAuditLog("UPDATE_KATEGORI", "Mengubah kategori menjadi " + newCategory, u.getNama());
-        }
     }
 
     public void submitKyc(String nik, String nim, String ktpUri, String ktmUri, String jaminanUri) {
-        User u = currentUser.getValue();
-        if (u == null) return;
-
-        u.setNik(nik);
-        u.setNim(nim);
-        u.setFotoKtpUri(ktpUri);
-        u.setFotoKtmUri(ktmUri);
-        u.setBuktiJaminanUri(jaminanUri);
-        u.setStatusVerifikasi("MENUNGGU_VERIFIKASI");
-
-        currentUser.setValue(u);
-        refreshPendingLists();
-        addAuditLog("SUBMIT_KYC", "Pengajuan verifikasi KYC + Dokumen & Bukti Jaminan Rp 25.000", u.getNama());
     }
 
     public void requestCategoryUpgrade(String ktmUri) {
-        User u = currentUser.getValue();
-        if (u == null) return;
-        u.setFotoKtmUri(ktmUri);
-        u.setStatusVerifikasi("MENUNGGU_UPGRADE");
-        currentUser.setValue(u);
-        refreshPendingLists();
-        addAuditLog("REQUEST_UPGRADE", "Pengajuan upgrade kategori dari " + u.getKategori() + " ke Mahasiswa", u.getNama());
-    }
-
-    // ==========================================
-    // ADMIN SIMULATOR CONTROLS
-    // ==========================================
-    public void approveKyc(String userId) {
-        for (User u : userList) {
-            if (u.getId().equals(userId)) {
-                u.setStatusVerifikasi("TERVERIFIKASI");
-                u.setUangJaminan(25000); // Set default Rp 25.000 deposit
-                u.setTanggalTerverifikasi(System.currentTimeMillis());
-
-                if (currentUser.getValue() != null && currentUser.getValue().getId().equals(userId)) {
-                    currentUser.setValue(u);
-                }
-                addAuditLog("APPROVE_KYC", "Verifikasi KYC & Jaminan Rp 25.000 disetujui Admin untuk " + u.getNama(), "ADMIN");
-                recalculatePool();
-                refreshPendingLists();
-                break;
-            }
-        }
-    }
-
-    public void rejectKyc(String userId, String reason) {
-        for (User u : userList) {
-            if (u.getId().equals(userId)) {
-                u.setStatusVerifikasi("DITOLAK");
-                u.setAlasanPenolakan(reason);
-                if (currentUser.getValue() != null && currentUser.getValue().getId().equals(userId)) {
-                    currentUser.setValue(u);
-                }
-                addAuditLog("REJECT_KYC", "Verifikasi KYC ditolak untuk " + u.getNama() + ". Alasan: " + reason, "ADMIN");
-                refreshPendingLists();
-                break;
-            }
-        }
-    }
-
-    public void approveCategoryUpgrade(String userId) {
-        for (User u : userList) {
-            if (u.getId().equals(userId)) {
-                u.setKategori("mahasiswa");
-                u.setStatusVerifikasi("TERVERIFIKASI");
-                if (currentUser.getValue() != null && currentUser.getValue().getId().equals(userId)) {
-                    currentUser.setValue(u);
-                }
-                addAuditLog("APPROVE_UPGRADE", "Upgrade ke Mahasiswa disetujui untuk " + u.getNama(), "ADMIN");
-                refreshPendingLists();
-                break;
-            }
-        }
-    }
-
-    // ==========================================
-    // WALLET OPERATIONS
-    // ==========================================
-    public void submitTopUp(double amount, String proofUri) {
-        User u = currentUser.getValue();
-        if (u == null) return;
-        TopUpRequest req = new TopUpRequest(UUID.randomUUID().toString(), u.getId(), u.getNama(), amount, proofUri, "MENUNGGU", System.currentTimeMillis());
-        topUpList.add(req);
-
-        Mutation m = new Mutation(UUID.randomUUID().toString(), u.getId(), "TOPUP", amount, "Top-Up Saldo KoperasiPay (Menunggu Konfirmasi)", System.currentTimeMillis(), "MENUNGGU");
-        mutationList.add(0, m);
-        mutations.setValue(new ArrayList<>(mutationList));
-
-        refreshPendingLists();
-        addAuditLog("SUBMIT_TOPUP", "Pengajuan Top-Up " + formatRupiah(amount), u.getNama());
-    }
-
-    public void approveTopUp(String requestId) {
-        TopUpRequest req = null;
-        for (TopUpRequest r : topUpList) {
-            if (r.getId().equals(requestId)) {
-                req = r;
-                break;
-            }
-        }
-        if (req == null) return;
-        req.setStatus("DISETUJUI");
-
-        User user = null;
-        for (User u : userList) {
-            if (u.getId().equals(req.getUserId())) {
-                user = u;
-                break;
-            }
-        }
-
-        if (user != null) {
-            double amountToCredit = req.getAmount();
-
-            // Auto-deduct arrear if tunggakanIuran > 0 (BR-06)
-            if (user.getTunggakanIuran() > 0) {
-                double arrear = user.getTunggakanIuran();
-                if (amountToCredit >= arrear) {
-                    amountToCredit -= arrear;
-                    user.setTunggakanIuran(0);
-                    user.setSimpananWajib(user.getSimpananWajib() + 10000);
-                    CooperativePool pool = cooperativePool.getValue();
-                    if (pool != null) pool.setPendapatanAdmin(pool.getPendapatanAdmin() + 1000);
-
-                    mutationList.add(0, new Mutation(UUID.randomUUID().toString(), user.getId(), "AUTO_DEBIT", arrear,
-                            "Pelunasan Otomatis Tunggakan Iuran dari Top-Up (" + formatRupiah(arrear) + ")", System.currentTimeMillis(), "BERHASIL"));
-                } else {
-                    user.setTunggakanIuran(arrear - amountToCredit);
-                    amountToCredit = 0;
-                    mutationList.add(0, new Mutation(UUID.randomUUID().toString(), user.getId(), "AUTO_DEBIT", req.getAmount(),
-                            "Pembayaran Sebagian Tunggakan Iuran (" + formatRupiah(req.getAmount()) + ")", System.currentTimeMillis(), "BERHASIL"));
-                }
-            }
-
-            user.setSaldoAktif(user.getSaldoAktif() + amountToCredit);
-            if (currentUser.getValue() != null && currentUser.getValue().getId().equals(user.getId())) {
-                currentUser.setValue(user);
-            }
-
-            mutationList.add(0, new Mutation(UUID.randomUUID().toString(), user.getId(), "TOPUP", req.getAmount(),
-                    "Top-Up KoperasiPay Disetujui Admin", System.currentTimeMillis(), "BERHASIL"));
-            mutations.setValue(new ArrayList<>(mutationList));
-        }
-
-        addAuditLog("APPROVE_TOPUP", "Top-Up " + formatRupiah(req.getAmount()) + " disetujui untuk " + req.getUserName(), "ADMIN");
-        recalculatePool();
-        refreshPendingLists();
-    }
-
-    public boolean submitWithdraw(double amount, String bankName, String accountNumber) {
-        User u = currentUser.getValue();
-        if (u == null) return false;
-        if (u.getSaldoAktif() < amount) return false;
-
-        u.setSaldoAktif(u.getSaldoAktif() - amount);
-        currentUser.setValue(u);
-
-        WithdrawRequest req = new WithdrawRequest(UUID.randomUUID().toString(), u.getId(), u.getNama(), amount, bankName, accountNumber, "MENUNGGU", System.currentTimeMillis());
-        withdrawList.add(req);
-
-        mutationList.add(0, new Mutation(UUID.randomUUID().toString(), u.getId(), "WITHDRAW", amount,
-                "Penarikan Saldo ke " + bankName + " (" + accountNumber + ")", System.currentTimeMillis(), "MENUNGGU"));
-        mutations.setValue(new ArrayList<>(mutationList));
-
-        refreshPendingLists();
-        addAuditLog("SUBMIT_WITHDRAW", "Penarikan Saldo " + formatRupiah(amount) + " ke " + bankName, u.getNama());
-        return true;
-    }
-
-    public void approveWithdraw(String requestId) {
-        for (WithdrawRequest r : withdrawList) {
-            if (r.getId().equals(requestId)) {
-                r.setStatus("DISETUJUI");
-                addAuditLog("APPROVE_WITHDRAW", "Penarikan saldo " + formatRupiah(r.getAmount()) + " disetujui untuk " + r.getUserName(), "ADMIN");
-                refreshPendingLists();
-                break;
-            }
-        }
-    }
-
-    public String checkResignEligibility() {
-        User u = currentUser.getValue();
-        if (u == null) return "User tidak ditemukan.";
-
-        // Check active loan
-        for (Loan l : loanList) {
-            if (l.getUserId().equals(u.getId()) && "AKTIF".equals(l.getStatus())) {
-                return "Resign ditolak: Anda masih memiliki Pinjaman Aktif (" + formatRupiah(l.getRemainingAmount()) + ").";
-            }
-        }
-
-        // Check arrear
-        if (u.getTunggakanIuran() > 0) {
-            return "Resign ditolak: Anda masih memiliki Tunggakan Iuran Bulanan (" + formatRupiah(u.getTunggakanIuran()) + "). Harap lunasi terlebih dahulu.";
-        }
-
-        // Check escrow
-        if (u.getSaldoTertahan() > 0) {
-            return "Resign ditolak: Anda masih memiliki Saldo Tertahan Escrow (" + formatRupiah(u.getSaldoTertahan()) + ") dari transaksi marketplace.";
-        }
-
-        return null; // Eligible!
-    }
-
-    public void submitResign() {
-        User u = currentUser.getValue();
-        if (u == null) return;
-
-        long ageDays = u.getAccountAgeDays();
-        int penalty = (ageDays < 30) ? 30 : 0;
-
-        double deposit = u.getUangJaminan();
-        double depositRefund = (penalty > 0) ? (deposit * 0.70) : deposit; // 30% penalty
-        double simpananRefund = u.getSimpananWajib();
-        double totalRefund = depositRefund + simpananRefund + u.getSaldoAktif();
-
-        ResignRequest req = new ResignRequest(UUID.randomUUID().toString(), u.getId(), u.getNama(), penalty,
-                depositRefund, simpananRefund, totalRefund, "MENUNGGU", System.currentTimeMillis());
-        resignList.add(req);
-
-        refreshPendingLists();
-        addAuditLog("SUBMIT_RESIGN", "Pengajuan Keluar Koperasi (Resign) dengan estimasi pencairan " + formatRupiah(totalRefund) + " (Pinalti: " + penalty + "%)", u.getNama());
-    }
-
-    public void approveResign(String requestId) {
-        ResignRequest req = null;
-        for (ResignRequest r : resignList) {
-            if (r.getId().equals(requestId)) {
-                req = r;
-                break;
-            }
-        }
-        if (req == null) return;
-        req.setStatus("DISETUJUI");
-
-        for (User u : userList) {
-            if (u.getId().equals(req.getUserId())) {
-                u.setStatusVerifikasi("BELUM_VERIF");
-                u.setSaldoAktif(0);
-                u.setUangJaminan(0);
-                u.setSimpananWajib(0);
-                u.setTunggakanIuran(0);
-                if (currentUser.getValue() != null && currentUser.getValue().getId().equals(u.getId())) {
-                    currentUser.setValue(u);
-                }
-                mutationList.add(0, new Mutation(UUID.randomUUID().toString(), u.getId(), "RESIGN_REFUND", req.getTotalRefund(),
-                        "Pencairan Dana Resign KoperasiKita (Jaminan + Simpanan Wajib + Saldo)", System.currentTimeMillis(), "BERHASIL"));
-                mutations.setValue(new ArrayList<>(mutationList));
-                break;
-            }
-        }
-
-        addAuditLog("APPROVE_RESIGN", "Pengunduran diri disetujui & pengembalian dana " + formatRupiah(req.getTotalRefund()) + " untuk " + req.getUserName(), "ADMIN");
-        recalculatePool();
-        refreshPendingLists();
-    }
-
-    // ==========================================
-    // MARKETPLACE & ESCROW OPERATIONS
-    // ==========================================
-    public void addMarketplaceItem(String title, String description, double price, String category, boolean isFestivalItem, String rentalUnit, String imageUri) {
-        User u = currentUser.getValue();
-        if (u == null) return;
-
-        MarketplaceItem item = new MarketplaceItem(UUID.randomUUID().toString(), u.getId(), u.getNama(), title, description,
-                price, category, isFestivalItem, rentalUnit, imageUri);
-        itemList.add(0, item);
-        marketplaceItems.setValue(new ArrayList<>(itemList));
-        addAuditLog("ADD_PRODUCT", "Menambahkan produk/jasa baru: " + title, u.getNama());
-    }
-
-    public String buyMarketplaceItem(MarketplaceItem item, int rentalDuration) {
-        User buyer = currentUser.getValue();
-        if (buyer == null) return "User tidak ditemukan.";
-        if (!buyer.isVerified()) return "Akun Anda belum terverifikasi. Selesaikan verifikasi KYC terlebih dahulu.";
-
-        int qty = (rentalDuration > 0) ? rentalDuration : 1;
-        double totalPrice = item.getPrice() * qty;
-
-        if (buyer.getSaldoAktif() < totalPrice) {
-            return "Saldo KoperasiPay Anda tidak mencukupi (" + formatRupiah(buyer.getSaldoAktif()) + "). Diperlukan " + formatRupiah(totalPrice) + ". Silakan Top-Up terlebih dahulu.";
-        }
-
-        // Deduct buyer active balance
-        buyer.setSaldoAktif(buyer.getSaldoAktif() - totalPrice);
-        currentUser.setValue(buyer);
-
-        // Add to seller escrow balance
-        User seller = null;
-        for (User u : userList) {
-            if (u.getId().equals(item.getSellerId())) {
-                seller = u;
-                break;
-            }
-        }
-        if (seller != null) {
-            seller.setSaldoTertahan(seller.getSaldoTertahan() + totalPrice);
-        }
-
-        // Create Order
-        Order order = new Order(UUID.randomUUID().toString(), buyer.getId(), buyer.getNama(), item.getSellerId(),
-                item.getSellerName(), item.getId(), item.getTitle(), totalPrice, rentalDuration, item.getRentalUnit(), "DIBAYAR_TERTAHAN", System.currentTimeMillis());
-        orderList.add(0, order);
-        orders.setValue(new ArrayList<>(orderList));
-
-        // Add mutation log
-        mutationList.add(0, new Mutation(UUID.randomUUID().toString(), buyer.getId(), "PAYMENT", totalPrice,
-                "Pembelian Marketplace: " + item.getTitle() + " (Escrow Tertahan)", System.currentTimeMillis(), "BERHASIL"));
-        mutations.setValue(new ArrayList<>(mutationList));
-
-        addAuditLog("MARKETPLACE_BUY", "Pembelian item " + item.getTitle() + " seharga " + formatRupiah(totalPrice) + " (Escrow)", buyer.getNama());
-        return null; // Success!
-    }
-
-    public void completeOrder(String orderId) {
-        Order order = null;
-        for (Order o : orderList) {
-            if (o.getId().equals(orderId)) {
-                order = o;
-                break;
-            }
-        }
-        if (order == null || !"DIBAYAR_TERTAHAN".equals(order.getStatus())) return;
-
-        order.setStatus("SELESAI");
-        orders.setValue(new ArrayList<>(orderList));
-
-        // Move funds from seller's saldoTertahan to saldoAktif
-        for (User seller : userList) {
-            if (seller.getId().equals(order.getSellerId())) {
-                double amount = order.getTotalPrice();
-                seller.setSaldoTertahan(Math.max(0, seller.getSaldoTertahan() - amount));
-                seller.setSaldoAktif(seller.getSaldoAktif() + amount);
-
-                mutationList.add(0, new Mutation(UUID.randomUUID().toString(), seller.getId(), "ESCROW_RELEASE", amount,
-                        "Pencairan Dana Escrow Penjualan: " + order.getItemTitle(), System.currentTimeMillis(), "BERHASIL"));
-                mutations.setValue(new ArrayList<>(mutationList));
-
-                if (currentUser.getValue() != null && currentUser.getValue().getId().equals(seller.getId())) {
-                    currentUser.setValue(seller);
-                }
-                break;
-            }
-        }
-
-        addAuditLog("ORDER_COMPLETE", "Pesanan " + order.getItemTitle() + " dikonfirmasi selesai oleh Pembeli " + order.getBuyerName() + ". Dana Escrow dicairkan ke Penjual.", order.getBuyerName());
-    }
-
-    // ==========================================
-    // LOANS & COMPLIANCE OPERATIONS
-    // ==========================================
-    public String calculatePlafondLimit(User user) {
-        if (user == null || !user.isMahasiswa()) return "Rp 0";
-        double baseCap = 100000;
-        if (user.getPinjamanLunasTier1Count() >= 2 && user.getSimpananWajib() >= 50000) {
-            baseCap = 300000;
-        }
-        if (user.getPinjamanLunasTier2Count() >= 3 && user.getSimpananWajib() >= 100000) {
-            baseCap = 500000;
-        }
-        double multiplierCap = 2.0 * (user.getUangJaminan() + user.getSimpananWajib());
-        double limit = Math.min(baseCap, multiplierCap);
-        return formatRupiah(limit);
-    }
-
-    public String applyLoan(int tier, double amount, int tenorMonths) {
-        User u = currentUser.getValue();
-        if (u == null) return "User tidak ditemukan.";
-        if (!u.isMahasiswa()) return "Menu Pinjaman khusus untuk anggota Mahasiswa terverifikasi.";
-        if (!u.isVerified()) return "Akun Anda belum terverifikasi.";
-        if (u.getTunggakanIuran() > 0) return "Anda memiliki tunggakan iuran bulanan. Lunasi tunggakan iuran terlebih dahulu.";
-
-        // Check if user already has an active loan
-        for (Loan l : loanList) {
-            if (l.getUserId().equals(u.getId()) && ("AKTIF".equals(l.getStatus()) || "MENUNGGU_PERSETUJUAN".equals(l.getStatus()))) {
-                return "Anda masih memiliki pengajuan/pinjaman aktif yang belum lunas.";
-            }
-        }
-
-        // Validate Tier Qualification
-        if (tier == 2) {
-            if (u.getPinjamanLunasTier1Count() < 2 || u.getSimpananWajib() < 50000) {
-                return "Syarat Tier 2: Harus lunas minimal 2x Tier 1 tepat waktu dan Simpanan Wajib min. Rp 50.000.";
-            }
-        } else if (tier == 3) {
-            if (u.getPinjamanLunasTier2Count() < 3 || u.getSimpananWajib() < 100000) {
-                return "Syarat Tier 3: Harus lunas minimal 3x Tier 2 tepat waktu dan Simpanan Wajib min. Rp 100.000.";
-            }
-        }
-
-        // Check Personal Plafond Limit: MIN(plafonTier, 2 * (uangJaminan + simpananWajib))
-        double maxTierCap = (tier == 1) ? 100000 : (tier == 2) ? 300000 : 500000;
-        double personalLimit = Math.min(maxTierCap, 2.0 * (u.getUangJaminan() + u.getSimpananWajib()));
-        if (amount > personalLimit) {
-            return "Jumlah pinjaman (" + formatRupiah(amount) + ") melebihi Plafon Maksimal Personal Anda (" + formatRupiah(personalLimit) + ").";
-        }
-
-        // Check Cooperative Kas Pool Limit (75%)
-        CooperativePool pool = cooperativePool.getValue();
-        if (pool != null) {
-            double totalAfterLoan = pool.getTotalPinjamanAktif() + amount;
-            if (totalAfterLoan > pool.getPoolLimit75()) {
-                return "Pengajuan ditolak oleh Pengaman Kas Koperasi: Likuiditas Kas Koperasi telah mencapai batas aman (Pool Limit 75%). Silakan coba nominal lebih kecil.";
-            }
-        }
-
-        double rate = (tier == 3) ? 0.0125 : 0.015;
-        Loan loan = new Loan(UUID.randomUUID().toString(), u.getId(), u.getNama(), tier, amount, tenorMonths, rate, "MENUNGGU_PERSETUJUAN");
-        loanList.add(0, loan);
-        loans.setValue(new ArrayList<>(loanList));
-
-        refreshPendingLists();
-        addAuditLog("APPLY_LOAN", "Pengajuan Pinjaman Tier " + tier + " sebesar " + formatRupiah(amount) + " (Tenor " + tenorMonths + " bulan)", u.getNama());
-        return null; // Success!
-    }
-
-    public void approveLoan(String loanId) {
-        Loan loan = null;
-        for (Loan l : loanList) {
-            if (l.getId().equals(loanId)) {
-                loan = l;
-                break;
-            }
-        }
-        if (loan == null) return;
-        loan.setStatus("AKTIF");
-        loan.setStartDate(System.currentTimeMillis());
-        loan.setDueDate(System.currentTimeMillis() + (30L * 24 * 60 * 60 * 1000L * loan.getTenorMonths()));
-        loan.setGracePeriodEndDate(loan.getDueDate() + (3L * 24 * 60 * 60 * 1000L));
-
-        // Disburse principal to user's saldoAktif
-        for (User u : userList) {
-            if (u.getId().equals(loan.getUserId())) {
-                u.setSaldoAktif(u.getSaldoAktif() + loan.getAmount());
-                if (currentUser.getValue() != null && currentUser.getValue().getId().equals(u.getId())) {
-                    currentUser.setValue(u);
-                }
-                mutationList.add(0, new Mutation(UUID.randomUUID().toString(), u.getId(), "LOAN_DISBURSE", loan.getAmount(),
-                        "Pencairan Dana Pinjaman Koperasi (Tier " + loan.getTier() + ")", System.currentTimeMillis(), "BERHASIL"));
-                mutations.setValue(new ArrayList<>(mutationList));
-                break;
-            }
-        }
-
-        loans.setValue(new ArrayList<>(loanList));
-        recalculatePool();
-        refreshPendingLists();
-        addAuditLog("APPROVE_LOAN", "Pinjaman " + formatRupiah(loan.getAmount()) + " disetujui Kepala Koperasi untuk " + loan.getUserName(), "KEPALA_KOPERASI");
-    }
-
-    public boolean payLoanInstallment(Loan loan, double amount) {
-        User u = currentUser.getValue();
-        if (u == null) return false;
-
-        double totalDue = amount + loan.getAccumulatedFine();
-        if (u.getSaldoAktif() < totalDue) return false;
-
-        u.setSaldoAktif(u.getSaldoAktif() - totalDue);
-        currentUser.setValue(u);
-
-        double newPaid = loan.getPaidAmount() + amount;
-        double newRemaining = Math.max(0, loan.getTotalRepayment() - newPaid);
-        loan.setPaidAmount(newPaid);
-        loan.setRemainingAmount(newRemaining);
-
-        mutationList.add(0, new Mutation(UUID.randomUUID().toString(), u.getId(), "LOAN_PAYMENT", totalDue,
-                "Pembayaran Angsuran Pinjaman Tier " + loan.getTier() + " (+ Denda " + formatRupiah(loan.getAccumulatedFine()) + ")", System.currentTimeMillis(), "BERHASIL"));
-        mutations.setValue(new ArrayList<>(mutationList));
-
-        if (newRemaining <= 0) {
-            loan.setStatus("LUNAS");
-            if (loan.getDaysOverdue() == 0) {
-                if (loan.getTier() == 1) {
-                    u.setPinjamanLunasTier1Count(u.getPinjamanLunasTier1Count() + 1);
-                } else if (loan.getTier() == 2) {
-                    u.setPinjamanLunasTier2Count(u.getPinjamanLunasTier2Count() + 1);
-                }
-            }
-        }
-
-        loans.setValue(new ArrayList<>(loanList));
-        recalculatePool();
-        addAuditLog("PAY_LOAN", "Pembayaran angsuran pinjaman " + formatRupiah(totalDue) + " oleh " + u.getNama(), u.getNama());
-        return true;
-    }
-
-    public void simulateOverdueLoan(String loanId, int days) {
-        for (Loan l : loanList) {
-            if (l.getId().equals(loanId) && "AKTIF".equals(l.getStatus())) {
-                int totalOverdue = l.getDaysOverdue() + days;
-                l.setDaysOverdue(totalOverdue);
-
-                double dailyFine = l.getDailyFineRate();
-                double calculatedFine = dailyFine * totalOverdue;
-                double cappedFine = Math.min(calculatedFine, l.getMaxFineCapAmount());
-                l.setAccumulatedFine(cappedFine);
-
-                loans.setValue(new ArrayList<>(loanList));
-                addAuditLog("SIMULATE_OVERDUE", "Simulasi lewati jatuh tempo +" + days + " hari untuk pinjaman " + l.getUserName() + ". Total Denda: " + formatRupiah(cappedFine) + " (Max Cap: " + formatRupiah(l.getMaxFineCapAmount()) + ")", "ADMIN_SIMULATOR");
-                break;
-            }
-        }
-    }
-
-    // ==========================================
-    // CRON & SIMULATION CONTROLS
-    // ==========================================
-    public void runAutoDebitCron() {
-        int countSuccess = 0;
-        int countArrears = 0;
-
-        for (User u : userList) {
-            if (u.isMahasiswa() && u.isVerified()) {
-                if (u.getSaldoAktif() >= 11000) {
-                    u.setSaldoAktif(u.getSaldoAktif() - 11000);
-                    u.setSimpananWajib(u.getSimpananWajib() + 10000);
-                    countSuccess++;
-
-                    mutationList.add(0, new Mutation(UUID.randomUUID().toString(), u.getId(), "AUTO_DEBIT", 11000,
-                            "Auto-Debit Iuran Bulanan (Rp 10rb Simpanan + Rp 1rb Admin)", System.currentTimeMillis(), "BERHASIL"));
-                } else {
-                    u.setTunggakanIuran(u.getTunggakanIuran() + 11000);
-                    countArrears++;
-
-                    mutationList.add(0, new Mutation(UUID.randomUUID().toString(), u.getId(), "AUTO_DEBIT", 11000,
-                            "Auto-Debit Gagal (Saldo Kurang) -> Tunggakan Iuran bertambah Rp 11.000", System.currentTimeMillis(), "MENUNGGU"));
-                }
-                if (currentUser.getValue() != null && currentUser.getValue().getId().equals(u.getId())) {
-                    currentUser.setValue(u);
-                }
-            }
-        }
-
-        CooperativePool pool = cooperativePool.getValue();
-        if (pool != null) {
-            pool.setPendapatanAdmin(pool.getPendapatanAdmin() + (countSuccess * 1000));
-        }
-
-        mutations.setValue(new ArrayList<>(mutationList));
-        recalculatePool();
-        addAuditLog("CRON_AUTO_DEBIT", "Eksekusi Auto-Debit Iuran Bulanan: " + countSuccess + " sukses dipotong, " + countArrears + " masuk tunggakan.", "CRON_SYSTEM");
-    }
-
-    public void advanceAccountAge(int days) {
-        User u = currentUser.getValue();
-        if (u != null) {
-            long newVerifiedDate = u.getTanggalTerverifikasi() - (days * 86400000L);
-            u.setTanggalTerverifikasi(newVerifiedDate);
-            currentUser.setValue(u);
-            addAuditLog("ADVANCE_TIME", "Memajukan umur akun " + u.getNama() + " sebesar +" + days + " hari. (Umur akun sekarang: " + u.getAccountAgeDays() + " hari)", "ADMIN_SIMULATOR");
-        }
     }
 }
+

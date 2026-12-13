@@ -14,7 +14,7 @@ import {
   Search
 } from "lucide-react";
 
-import { apiRequest } from "../api/client";
+import { cariMahasiswaInduk, daftarMahasiswa } from "../api/pendaftaran";
 
 import "./RegisterModal.css";
 
@@ -67,11 +67,9 @@ export default function RegisterModal({ onClose }) {
     setChecking(true);
 
     try {
-      const result = await apiRequest(
-        `/v2/public/student-lookup?nim=${encodeURIComponent(
-          form.nim.trim()
-        )}&campus_email=${encodeURIComponent(form.campusEmail.trim().toLowerCase())}`,
-        { auth: false }
+      const result = await cariMahasiswaInduk(
+        form.nim,
+        form.campusEmail
       );
 
       if (!result.found) {
@@ -126,15 +124,11 @@ export default function RegisterModal({ onClose }) {
     setIsSubmitting(true);
 
     try {
-      const result = await apiRequest("/v2/public/register-student", {
-        method: "POST",
-        auth: false,
-        body: {
-          nim: student.nim,
-          campus_email: student.campusEmail,
-          telepon: form.telepon.trim(),
-          password: form.password
-        }
+      const result = await daftarMahasiswa({
+        nim: student.nim,
+        email: student.campusEmail,
+        telepon: form.telepon,
+        password: form.password
       });
 
       setStudent({ ...student, status: result.account?.status });
