@@ -83,8 +83,13 @@
                     android:layout_marginTop="4dp"
                     android:text="Rp0"
                     android:textColor="@color/kk_teal"
-                    android:textSize="13sp"
-                    android:textStyle="bold" />
+                    android:textSize="12sp"
+                    android:textStyle="bold"
+                    android:autoSizeTextType="uniform"
+                    android:autoSizeMinTextSize="8sp"
+                    android:autoSizeMaxTextSize="12sp"
+                    android:maxLines="1"
+                    android:ellipsize="end" />
             </LinearLayout>
 
             <com.google.android.material.button.MaterialButton
@@ -181,8 +186,13 @@
                 android:layout_marginStart="8dp"
                 android:text="Rp0"
                 android:textColor="@color/kk_teal_dark"
-                android:textSize="14sp"
-                android:textStyle="bold" />
+                android:textSize="12sp"
+                android:textStyle="bold"
+                    android:autoSizeTextType="uniform"
+                    android:autoSizeMinTextSize="8sp"
+                    android:autoSizeMaxTextSize="12sp"
+                    android:maxLines="1"
+                    android:ellipsize="end" />
         </LinearLayout>
     </LinearLayout>
 

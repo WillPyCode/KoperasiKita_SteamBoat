@@ -39,8 +39,13 @@
                 android:layout_marginTop="8dp"
                 android:text="Rp0"
                 android:textColor="@color/kk_white"
-                android:textSize="30sp"
+                android:textSize="22sp"
                 android:textStyle="bold"
+                    android:autoSizeTextType="uniform"
+                    android:autoSizeMinTextSize="12sp"
+                    android:autoSizeMaxTextSize="22sp"
+                    android:maxLines="1"
+                    android:ellipsize="end"
                 tools:text="Rp100.000" />
 
             <TextView
@@ -430,7 +435,12 @@
                     android:layout_marginTop="8dp"
                     android:text="Rp0"
                     android:textColor="@color/kk_teal"
-                    android:textSize="28sp"
+                    android:textSize="20sp"
+                    android:autoSizeTextType="uniform"
+                    android:autoSizeMinTextSize="10sp"
+                    android:autoSizeMaxTextSize="20sp"
+                    android:maxLines="1"
+                    android:ellipsize="end"
                     android:textStyle="bold" />
 
                 <TextView

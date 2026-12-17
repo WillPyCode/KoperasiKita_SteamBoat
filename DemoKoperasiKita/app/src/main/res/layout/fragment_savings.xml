@@ -38,7 +38,12 @@
                 android:layout_marginTop="8dp"
                 android:text="—"
                 android:textColor="@color/kk_white"
-                android:textSize="32sp"
+                android:textSize="24sp"
+                    android:autoSizeTextType="uniform"
+                    android:autoSizeMinTextSize="12sp"
+                    android:autoSizeMaxTextSize="24sp"
+                    android:maxLines="1"
+                    android:ellipsize="end"
                 android:textStyle="bold" />
 
             <TextView
@@ -320,7 +325,12 @@
                     android:layout_marginTop="6dp"
                     android:text="—"
                     android:textColor="@color/kk_text_primary"
-                    android:textSize="26sp"
+                    android:textSize="20sp"
+                    android:autoSizeTextType="uniform"
+                    android:autoSizeMinTextSize="10sp"
+                    android:autoSizeMaxTextSize="20sp"
+                    android:maxLines="1"
+                    android:ellipsize="end"
                     android:textStyle="bold" />
 
                 <TextView

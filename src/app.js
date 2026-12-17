@@ -30,11 +30,15 @@ app.use(
 
 /* CORS UNTUK FRONTEND VITE */
 
-const allowedOrigins = (process.env.CORS_ORIGIN || "http://localhost:5173")
+const allowedOrigins = (
+  process.env.CORS_ORIGIN ||
+  "http://localhost:5173,http://localhost:3000,http://127.0.0.1:5173,http://127.0.0.1:3000"
+)
   .split(",")
   .map((item) => item.trim());
 
 app.use(
+  "/api",
   cors({
     origin(origin, callback) {
       if (!origin || allowedOrigins.includes(origin)) {

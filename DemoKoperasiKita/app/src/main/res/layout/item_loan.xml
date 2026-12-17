@@ -99,8 +99,13 @@
             android:layout_height="wrap_content"
             android:layout_marginTop="6dp"
             android:textColor="@color/kk_teal"
-            android:textSize="28sp"
+            android:textSize="22sp"
             android:textStyle="bold"
+                    android:autoSizeTextType="uniform"
+                    android:autoSizeMinTextSize="12sp"
+                    android:autoSizeMaxTextSize="22sp"
+                    android:maxLines="1"
+                    android:ellipsize="end"
             tools:text="Rp101.500" />
 
         <!-- DETAIL PINJAMAN BARIS 1 -->
@@ -135,8 +140,13 @@
                     android:layout_height="wrap_content"
                     android:layout_marginTop="6dp"
                     android:textColor="@color/kk_text_primary"
-                    android:textSize="15sp"
+                    android:textSize="14sp"
                     android:textStyle="bold"
+                    android:autoSizeTextType="uniform"
+                    android:autoSizeMinTextSize="8sp"
+                    android:autoSizeMaxTextSize="14sp"
+                    android:maxLines="1"
+                    android:ellipsize="end"
                     tools:text="Rp100.000" />
 
             </LinearLayout>
@@ -165,9 +175,14 @@
                     android:layout_height="wrap_content"
                     android:layout_marginTop="6dp"
                     android:textColor="@color/kk_text_primary"
-                    android:textSize="15sp"
+                    android:textSize="14sp"
                     android:textStyle="bold"
-                    tools:text="1 Bulan" />
+                    tools:text="1 Bulan"
+                    android:autoSizeTextType="uniform"
+                    android:autoSizeMinTextSize="8sp"
+                    android:autoSizeMaxTextSize="14sp"
+                    android:maxLines="1"
+                    android:ellipsize="end" />
 
             </LinearLayout>
 
@@ -205,9 +220,14 @@
                     android:layout_height="wrap_content"
                     android:layout_marginTop="6dp"
                     android:textColor="@color/kk_text_primary"
-                    android:textSize="15sp"
+                    android:textSize="14sp"
                     android:textStyle="bold"
-                    tools:text="1,5%" />
+                    tools:text="1,5%"
+                    android:autoSizeTextType="uniform"
+                    android:autoSizeMinTextSize="8sp"
+                    android:autoSizeMaxTextSize="14sp"
+                    android:maxLines="1"
+                    android:ellipsize="end" />
 
             </LinearLayout>
 
@@ -235,9 +255,14 @@
                     android:layout_height="wrap_content"
                     android:layout_marginTop="6dp"
                     android:textColor="@color/kk_text_primary"
-                    android:textSize="15sp"
+                    android:textSize="14sp"
                     android:textStyle="bold"
-                    tools:text="Rp101.500" />
+                    tools:text="Rp101.500"
+                    android:autoSizeTextType="uniform"
+                    android:autoSizeMinTextSize="8sp"
+                    android:autoSizeMaxTextSize="14sp"
+                    android:maxLines="1"
+                    android:ellipsize="end" />
 
             </LinearLayout>
 
@@ -325,9 +350,14 @@
                 android:layout_width="wrap_content"
                 android:layout_height="wrap_content"
                 android:textColor="@color/kk_success"
-                android:textSize="15sp"
+                android:textSize="14sp"
                 android:textStyle="bold"
-                tools:text="Rp0" />
+                tools:text="Rp0"
+                    android:autoSizeTextType="uniform"
+                    android:autoSizeMinTextSize="8sp"
+                    android:autoSizeMaxTextSize="14sp"
+                    android:maxLines="1"
+                    android:ellipsize="end" />
 
         </LinearLayout>
 
@@ -385,8 +415,13 @@
                 android:layout_height="wrap_content"
                 android:layout_marginTop="6dp"
                 android:textColor="@color/kk_teal"
-                android:textSize="22sp"
+                android:textSize="18sp"
                 android:textStyle="bold"
+                    android:autoSizeTextType="uniform"
+                    android:autoSizeMinTextSize="8sp"
+                    android:autoSizeMaxTextSize="18sp"
+                    android:maxLines="1"
+                    android:ellipsize="end"
                 tools:text="Rp104.000" />
 
             <TextView

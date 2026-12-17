@@ -1,4 +1,4 @@
-﻿import { useEffect, useState } from "react";
+import { useEffect, useState } from "react";
 import { useParams } from "react-router-dom";
 import {
   CheckCircle2,
@@ -197,7 +197,7 @@ export default function PublicPayment() {
                   <div>
                     <strong>{item.nama}</strong>
                     <span>
-                      {item.jumlah}Ã— {rupiah(item.harga)}
+                      {item.jumlah}× {rupiah(item.harga)}
                     </span>
                   </div>
                   <strong>{rupiah(item.subtotal)}</strong>

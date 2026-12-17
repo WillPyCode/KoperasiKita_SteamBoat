@@ -1,4 +1,4 @@
-﻿import { useEffect, useState } from "react";
+import { useEffect, useState } from "react";
 import { useParams } from "react-router-dom";
 import { CheckCircle2, Clock, MapPin, ShieldCheck, Store, X } from "lucide-react";
 
@@ -139,7 +139,7 @@ export default function PublicGroupPayment() {
           <div className="public-pay-logo"><img src="/logo-mark.png" alt="KoperasiKita" /></div>
           <div>
             <strong>KoperasiKita</strong>
-            <span>Pembayaran QRIS Â· checkout bersama</span>
+            <span>Pembayaran QRIS · checkout bersama</span>
           </div>
         </div>
 

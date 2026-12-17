@@ -139,8 +139,13 @@
                 android:layout_marginTop="8dp"
                 android:text="Rp0"
                 android:textColor="@color/kk_teal"
-                android:textSize="15sp"
+                android:textSize="14sp"
                 android:textStyle="bold"
+                    android:autoSizeTextType="uniform"
+                    android:autoSizeMinTextSize="8sp"
+                    android:autoSizeMaxTextSize="14sp"
+                    android:maxLines="1"
+                    android:ellipsize="end"
                 tools:text="Rp25.000" />
 
             <TextView

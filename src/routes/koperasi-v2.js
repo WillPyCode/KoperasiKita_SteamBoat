@@ -1854,7 +1854,7 @@ async function getStudentBootstrap(student) {
             COALESCE(ps.status_pesanan, 'pending_payment') AS status,
             ps.dibuat_pada, ps.dibayar_pada, ps.referensi_pembayaran,
             ps.dana_penjual_dikreditkan, ps.batas_rilis_otomatis,
-            ps.grup_pembayaran,
+            ps.grup_pembayaran, ps.dihapus_pada, ps.log_dibatalkan_dihapus,
             ps.metode_pengambilan, ps.lokasi_ambil, ps.jam_ambil,
             COALESCE(pj.nama_lengkap, '') AS penjual,
             COALESCE(
@@ -1883,7 +1883,7 @@ async function getStudentBootstrap(student) {
               ON d.id_pesanan = ps.id AND d.dihapus_pada IS NULL
        LEFT JOIN produk_marketplace pr ON pr.id = d.id_produk
        LEFT JOIN pengguna pj ON pj.id = ps.id_penjual
-      WHERE ps.id_pembeli = ? AND ps.dihapus_pada IS NULL
+      WHERE ps.id_pembeli = ?
       GROUP BY ps.id
       ORDER BY ps.id DESC`,
     [student.id]
@@ -1993,6 +1993,8 @@ async function getStudentBootstrap(student) {
       dibayarPada: row.dibayar_pada ? formatWaktuIndo(row.dibayar_pada) : "",
       referensi: row.referensi_pembayaran || "",
       grup: row.grup_pembayaran || "",
+      diarsipkan: Boolean(row.dihapus_pada),
+      logDibatalkanDihapus: Boolean(row.log_dibatalkan_dihapus),
       danaDitahan:
         row.status === "confirmed" && !Number(row.dana_penjual_dikreditkan),
       bisaDiselesaikan:
@@ -3452,6 +3454,134 @@ router.put("/student/orders/:id/cancel", requireStudent, async (req, res, next) 
   }
 });
 
+/* ================= HAPUS RIWAYAT PESANAN (SISI PEMBELI) ================= */
+
+/* Riwayat pembatalan adalah log permanen; hanya pesanan selesai yang bisa diarsipkan. */
+const STATUS_PESANAN_SELESAI = ["completed"];
+
+router.delete("/student/orders/grup/:grup", requireStudent, async (req, res, next) => {
+  try {
+    const [rows] = await pool.query(
+      `SELECT id, status_pesanan
+         FROM pesanan_marketplace
+        WHERE grup_pembayaran = ? AND id_pembeli = ? AND dihapus_pada IS NULL`,
+      [req.params.grup, req.student.id]
+    );
+
+    if (rows.length === 0) {
+      return res.status(404).json({ error: "Riwayat pesanan grup tidak ditemukan." });
+    }
+
+    if (
+      rows.some(
+        (row) =>
+          !["completed", "rejected", "refunded", "cancelled"].includes(
+            row.status_pesanan
+          )
+      )
+    ) {
+      return res.status(400).json({
+        error: "Masih ada pesanan aktif. Selesaikan atau batalkan semua dulu sebelum menghapus ringkasan.",
+      });
+    }
+
+    const ids = rows.map((row) => row.id);
+    await pool.query(
+      "UPDATE pesanan_marketplace SET dihapus_pada = NOW() WHERE id IN (?) AND id_pembeli = ?",
+      [ids, req.student.id]
+    );
+
+    await tulisLog(
+      req.student.id,
+      "Mahasiswa",
+      "Hapus Riwayat Pesanan",
+      "pesanan_marketplace",
+      ids[0],
+      `Menghapus riwayat checkout bersama (${ids.length} pesanan).`
+    ).catch(() => {});
+
+    return res.json({ ok: true, dihapus: ids.length });
+  } catch (error) {
+    return next(error);
+  }
+});
+
+/* Sembunyikan seluruh log pembatalan dari tab Dibatalkan tanpa mengubah tab Semua. */
+router.delete("/student/orders/riwayat/dibatalkan", requireStudent, async (req, res, next) => {
+  try {
+    const [result] = await pool.query(
+      `UPDATE pesanan_marketplace
+          SET log_dibatalkan_dihapus = 1
+        WHERE id_pembeli = ?
+          AND log_dibatalkan_dihapus = 0
+          AND (status_pesanan IN ('rejected', 'refunded', 'cancelled')
+               OR dihapus_pada IS NOT NULL)`,
+      [req.student.id]
+    );
+
+    await tulisLog(
+      req.student.id,
+      "Mahasiswa",
+      "Bersihkan Riwayat Pembatalan",
+      "pesanan_marketplace",
+      req.student.id,
+      `Membersihkan ${result.affectedRows} log pembatalan dari tab Dibatalkan.`
+    ).catch(() => {});
+
+    return res.json({ ok: true, dihapus: result.affectedRows });
+  } catch (error) {
+    return next(error);
+  }
+});
+
+router.delete("/student/orders/:id", requireStudent, async (req, res, next) => {
+  try {
+    const [rows] = await pool.query(
+      `SELECT id, kode_pesanan, status_pesanan
+         FROM pesanan_marketplace
+        WHERE id_eksternal = ? AND id_pembeli = ? AND dihapus_pada IS NULL
+        LIMIT 1`,
+      [req.params.id, req.student.id]
+    );
+
+    if (rows.length === 0) {
+      return res.status(404).json({ error: "Riwayat pesanan tidak ditemukan." });
+    }
+
+    const order = rows[0];
+
+    if (["rejected", "refunded", "cancelled"].includes(order.status_pesanan)) {
+      return res.status(400).json({
+        error: "Riwayat pembatalan tidak dapat dihapus.",
+      });
+    }
+
+    if (!STATUS_PESANAN_SELESAI.includes(order.status_pesanan)) {
+      return res.status(400).json({
+        error: "Pesanan masih aktif. Selesaikan dulu sebelum menghapus riwayat.",
+      });
+    }
+
+    await pool.query(
+      "UPDATE pesanan_marketplace SET dihapus_pada = NOW() WHERE id = ? AND id_pembeli = ?",
+      [order.id, req.student.id]
+    );
+
+    await tulisLog(
+      req.student.id,
+      "Mahasiswa",
+      "Hapus Riwayat Pesanan",
+      "pesanan_marketplace",
+      order.id,
+      `Menghapus riwayat pesanan ${order.kode_pesanan}.`
+    ).catch(() => {});
+
+    return res.json({ ok: true });
+  } catch (error) {
+    return next(error);
+  }
+});
+
 /* Pembeli menandai pesanan selesai -> dana escrow diteruskan ke penjual. */
 router.post("/student/orders/:id/selesai", requireStudent, async (req, res, next) => {
   const connection = await pool.getConnection();
@@ -3946,10 +4076,21 @@ router.post("/public/pajak/:token/confirm", async (req, res, next) => {
 router.get("/student/orders/grup/:grup/qris", requireStudent, async (req, res, next) => {
   try {
     const [rows] = await pool.query(
-      `SELECT id_eksternal, kode_pesanan, total_bayar
-         FROM pesanan_marketplace
-        WHERE grup_pembayaran = ? AND id_pembeli = ?
-          AND status_pesanan = 'pending_payment' AND dihapus_pada IS NULL`,
+      `SELECT ps.id_eksternal, ps.kode_pesanan, ps.total_bayar,
+              COALESCE(p.nama_lengkap, '') AS penjual,
+              COALESCE((
+                SELECT GROUP_CONCAT(
+                  CONCAT(d.jumlah, 'x ', COALESCE(d.nama_produk_saat_beli, 'Produk'))
+                  ORDER BY d.id SEPARATOR ', '
+                )
+                FROM detail_pesanan_marketplace d
+                WHERE d.id_pesanan = ps.id AND d.dihapus_pada IS NULL
+              ), 'Produk') AS produk
+         FROM pesanan_marketplace ps
+         LEFT JOIN pengguna p ON p.id = ps.id_penjual
+        WHERE ps.grup_pembayaran = ? AND ps.id_pembeli = ?
+          AND ps.status_pesanan = 'pending_payment' AND ps.dihapus_pada IS NULL
+        ORDER BY ps.id`,
       [req.params.grup, req.student.id]
     );
 
@@ -3976,6 +4117,13 @@ router.get("/student/orders/grup/:grup/qris", requireStudent, async (req, res, n
       total,
       paymentUrl,
       qrDataUrl,
+      items: rows.map((row) => ({
+        id: row.id_eksternal,
+        kode: row.kode_pesanan,
+        produk: row.produk,
+        penjual: row.penjual,
+        total: angka(row.total_bayar),
+      })),
     });
   } catch (error) {
     return next(error);
@@ -3992,6 +4140,7 @@ router.post("/student/orders/grup/:grup/qris/pay", requireStudent, async (req, r
       `SELECT id, kode_pesanan, total_bayar, id_penjual, id_pembeli, status_pesanan
          FROM pesanan_marketplace
         WHERE grup_pembayaran = ? AND id_pembeli = ?
+          AND status_pesanan = 'pending_payment'
           AND dihapus_pada IS NULL
         FOR UPDATE`,
       [req.params.grup, req.student.id]
@@ -3999,12 +4148,7 @@ router.post("/student/orders/grup/:grup/qris/pay", requireStudent, async (req, r
 
     if (rows.length === 0) {
       await connection.rollback();
-      return res.status(404).json({ error: "Pesanan grup tidak ditemukan." });
-    }
-
-    if (rows.some((row) => row.status_pesanan !== "pending_payment")) {
-      await connection.rollback();
-      return res.status(400).json({ error: "Sebagian pesanan sudah dibayar." });
+      return res.status(404).json({ error: "Tidak ada pesanan grup yang menunggu pembayaran." });
     }
 
     const total = rows.reduce((jumlah, row) => jumlah + angka(row.total_bayar), 0);
@@ -4327,6 +4471,7 @@ router.get("/public/qris-grup/:grup", async (req, res, next) => {
          FROM pesanan_marketplace ps
          JOIN pengguna p ON p.id = ps.id_penjual
         WHERE ps.grup_pembayaran = ? AND ps.dihapus_pada IS NULL
+          AND ps.status_pesanan NOT IN ('rejected', 'cancelled')
         ORDER BY ps.id`,
       [req.params.grup]
     );
@@ -4371,6 +4516,7 @@ router.post("/public/qris-grup/:grup/confirm", async (req, res, next) => {
               id_pembeli, dana_penjual_dikreditkan, referensi_pembayaran
          FROM pesanan_marketplace
         WHERE grup_pembayaran = ? AND dihapus_pada IS NULL
+          AND status_pesanan NOT IN ('rejected', 'cancelled')
         FOR UPDATE`,
       [req.params.grup]
     );

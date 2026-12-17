@@ -71,7 +71,6 @@
 
 .module-status.verified,
 .module-status.approved,
-.module-status.confirmed,
 .module-status.disbursed,
 .module-status.aktif,
 .module-status.completed,
@@ -83,7 +82,8 @@
 .module-status.pending,
 .module-status.menunggu,
 .module-status.waiting_payment,
-.module-status.waiting_verification {
+.module-status.waiting_verification,
+.module-status.confirmed {
   background: #fff4e2;
   color: #a76500;
 }

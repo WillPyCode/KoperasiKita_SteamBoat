@@ -70,7 +70,12 @@
                     android:layout_height="wrap_content"
                     android:text="Rp10.000"
                     android:textColor="@color/kk_teal_dark"
-                    android:textSize="26sp"
+                    android:textSize="20sp"
+                    android:autoSizeTextType="uniform"
+                    android:autoSizeMinTextSize="10sp"
+                    android:autoSizeMaxTextSize="20sp"
+                    android:maxLines="1"
+                    android:ellipsize="end"
                     android:textStyle="bold" />
 
                 <TextView

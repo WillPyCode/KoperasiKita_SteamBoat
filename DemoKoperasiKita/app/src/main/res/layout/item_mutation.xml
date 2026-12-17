@@ -90,9 +90,14 @@
             android:layout_marginStart="8dp"
             android:gravity="end"
             android:textColor="@color/kk_success"
-            android:textSize="13sp"
+            android:textSize="12sp"
             android:textStyle="bold"
-            tools:text="+ Rp100.000" />
+            tools:text="+ Rp100.000"
+                    android:autoSizeTextType="uniform"
+                    android:autoSizeMinTextSize="8sp"
+                    android:autoSizeMaxTextSize="12sp"
+                    android:maxLines="1"
+                    android:ellipsize="end" />
 
     </LinearLayout>
 

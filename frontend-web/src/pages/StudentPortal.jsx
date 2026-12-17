@@ -1,4 +1,4 @@
-﻿import { useCallback, useEffect, useMemo, useState } from "react";
+import { useCallback, useEffect, useMemo, useState } from "react";
 import jsQR from "jsqr";
 import {
   Store,
@@ -538,6 +538,9 @@ export default function StudentPortal() {
       /* abaikan penyimpanan yang tidak tersedia */
     }
 
+    /* Setiap pindah menu, tampilkan halaman dari bagian paling atas. */
+    window.scrollTo(0, 0);
+
     const hashBaru = `#${slugTab(tab)}`;
     if (window.location.hash !== hashBaru) {
       window.history.replaceState(
@@ -749,7 +752,7 @@ export default function StudentPortal() {
 
           if (!grup && aktif) {
             setQrisOrder(null);
-            await refresh();
+            await refreshAll();
             setInfo("Pembayaran QRIS diterima.");
           }
           return;
@@ -759,7 +762,7 @@ export default function StudentPortal() {
 
         if (aktif && detail.status !== "pending_payment") {
           setQrisOrder(null);
-          await refresh();
+          await refreshAll();
           setInfo("Pembayaran QRIS diterima.");
         }
       } catch {
@@ -831,7 +834,7 @@ export default function StudentPortal() {
         body: {}
       });
       setTagihanPajak(null);
-      await refresh();
+      await refreshAll();
     } catch (err) {
       setError(err?.message || "Gagal membayar pajak.");
     } finally {
@@ -859,6 +862,10 @@ export default function StudentPortal() {
       }
     }
   }, [search, kategori, hargaMin, hargaMaks, sort, handleAuthError]);
+
+  const refreshAll = useCallback(async () => {
+    await Promise.all([refresh(), loadCatalog()]);
+  }, [refresh, loadCatalog]);
 
   const applyHarga = () => {
     const min = angkaDariInput(hargaMinDraft);
@@ -902,16 +909,33 @@ export default function StudentPortal() {
     loadCatalog();
   }, [authenticated, loadCatalog]);
 
-  /* Stok mendekati realtime: segarkan katalog berkala saat tab aktif. */
+  /* Data portal realtime: segarkan pesanan, dompet, dan katalog otomatis. */
   useEffect(() => {
-    if (!authenticated || tab !== "Katalog") return;
+    if (!authenticated) return undefined;
 
-    const timer = setInterval(() => {
-      loadCatalog();
-    }, 8000);
+    let aktif = true;
 
-    return () => clearInterval(timer);
-  }, [authenticated, tab, loadCatalog]);
+    const segarkan = async () => {
+      if (!aktif || document.hidden) return;
+      await Promise.all([
+        refresh().catch(() => {}),
+        loadCatalog().catch(() => {})
+      ]);
+    };
+
+    const timer = setInterval(segarkan, 4000);
+    const saatTerlihat = () => {
+      if (!document.hidden) segarkan();
+    };
+
+    document.addEventListener("visibilitychange", saatTerlihat);
+
+    return () => {
+      aktif = false;
+      clearInterval(timer);
+      document.removeEventListener("visibilitychange", saatTerlihat);
+    };
+  }, [authenticated, refresh, loadCatalog]);
 
   useEffect(() => {
     if (!authenticated) return;
@@ -1021,66 +1045,107 @@ export default function StudentPortal() {
     const menunggu = list.filter((item) =>
       ["pending_payment", "waiting_verification", "confirmed"].includes(item.status)
     ).length;
-    const selesai = list.filter((item) => item.status === "completed").length;
-    const dibatalkan = list.filter((item) =>
-      ["rejected", "refunded"].includes(item.status)
+    const statusBatal = ["rejected", "cancelled", "refunded"];
+    const aktif = list.filter((item) => !item.diarsipkan);
+    const selesai = aktif.filter((item) => item.status === "completed").length;
+    const dibatalkan = list.filter(
+      (item) => statusBatal.includes(item.status) || item.diarsipkan
     ).length;
-    const totalBelanja = list
-      .filter((item) => !["rejected", "refunded"].includes(item.status))
+    const totalBelanja = aktif
+      .filter((item) => !statusBatal.includes(item.status))
       .reduce((total, item) => total + Number(item.total || 0), 0);
 
-    return { total: list.length, menunggu, selesai, dibatalkan, totalBelanja };
+    return {
+      total: aktif.length,
+      menunggu: menunggu,
+      selesai,
+      dibatalkan,
+      totalBelanja
+    };
   }, [data?.orders]);
-
-  const filteredOrders = useMemo(() => {
-    const list = data?.orders || [];
-
-    if (orderFilter === "Menunggu") {
-      return list.filter((item) =>
-        ["pending_payment", "waiting_verification", "confirmed"].includes(item.status)
-      );
-    }
-
-    if (orderFilter === "Selesai") {
-      return list.filter((item) => item.status === "completed");
-    }
-
-    if (orderFilter === "Dibatalkan") {
-      return list.filter((item) =>
-        ["rejected", "refunded"].includes(item.status)
-      );
-    }
-
-    return list;
-  }, [data?.orders, orderFilter]);
 
   /* Kelompok pesanan dari "Checkout Semua" (satu QRIS gabungan). */
   const grupInfo = useMemo(() => {
     const map = new Map();
+    const statusBatal = ["rejected", "cancelled", "refunded"];
 
     (data?.orders || []).forEach((item) => {
-      if (!item.grup) return;
+      if (!item.grup || item.diarsipkan) return;
 
       const info = map.get(item.grup) || {
         grup: item.grup,
         count: 0,
         total: 0,
         first: item.id,
-        items: []
+        items: [],
+        active: []
       };
 
       info.count += 1;
-      info.total += Number(item.total || 0);
       info.items.push(item);
       map.set(item.grup, info);
+    });
+
+    map.forEach((info) => {
+      info.active = info.items.filter((item) => !statusBatal.includes(item.status));
+      info.total = info.active.reduce(
+        (jumlah, item) => jumlah + Number(item.total || 0),
+        0
+      );
+      info.first = (info.active[0] || info.items[0]).id;
     });
 
     return map;
   }, [data?.orders]);
 
-  const tampilOrders = filteredOrders.filter(
-    (item) => !item.grup || grupInfo.get(item.grup)?.first === item.id
-  );
+  const filteredOrders = useMemo(() => {
+    const list = data?.orders || [];
+    const statusBatal = ["rejected", "cancelled", "refunded"];
+
+    if (orderFilter === "Menunggu") {
+      return list.filter(
+        (item) =>
+          !item.diarsipkan &&
+          ["pending_payment", "waiting_verification", "confirmed"].includes(item.status)
+      );
+    }
+
+    if (orderFilter === "Selesai") {
+      return list.filter((item) => !item.diarsipkan && item.status === "completed");
+    }
+
+    if (orderFilter === "Dibatalkan") {
+      return list.filter(
+        (item) =>
+          !item.logDibatalkanDihapus &&
+          (item.diarsipkan || statusBatal.includes(item.status))
+      );
+    }
+
+    return list.filter((item) => !item.diarsipkan);
+  }, [data?.orders, orderFilter, grupInfo]);
+
+  const tampilOrders = filteredOrders.filter((item) => {
+    if (!item.grup) return true;
+
+    const info = grupInfo.get(item.grup);
+    const statusBatal = ["rejected", "cancelled", "refunded"];
+
+    /* Di tab Dibatalkan, tampilkan tiap item yang dibatalkan sebagai riwayat. */
+    if (orderFilter === "Dibatalkan") {
+      return statusBatal.includes(item.status);
+    }
+
+    if (statusBatal.includes(item.status)) {
+      if (orderFilter !== "Semua") return false;
+      if (!info) return true;
+      /* Bila grup masih punya pesanan aktif, cukup tampil di dalam ringkasan. */
+      if (info.active.length > 0) return false;
+      return info.first === item.id;
+    }
+
+    return !info || info.first === item.id;
+  });
 
   /* Statistik dan filter workspace lapak. */
   const produkLapak = data?.products || [];
@@ -1205,7 +1270,7 @@ export default function StudentPortal() {
           date: loan.dueDate,
           title: `Angsuran ${loan.code}`,
           category: "Pinjaman",
-          note: `Pokok ${rupiah(loan.principal)} â€¢ ${loan.statusLabel}`,
+          note: `Pokok ${rupiah(loan.principal)} • ${loan.statusLabel}`,
           system: true
         });
       }
@@ -1218,7 +1283,7 @@ export default function StudentPortal() {
           date: tenant.date,
           title: tenant.event,
           category: "Event",
-          note: `${tenant.boothName} â€¢ ${tenant.statusLabel}`,
+          note: `${tenant.boothName} • ${tenant.statusLabel}`,
           system: true
         });
       }
@@ -1231,7 +1296,7 @@ export default function StudentPortal() {
           date: order.tanggalIso,
           title: `Pesanan ${order.kode}`,
           category: "Pesanan",
-          note: `${order.produk} â€¢ ${rupiah(order.total)} â€¢ ${order.statusLabel}`,
+          note: `${order.produk} • ${rupiah(order.total)} • ${order.statusLabel}`,
           system: true
         });
       }
@@ -1336,7 +1401,7 @@ export default function StudentPortal() {
         });
       }
 
-      await Promise.all([refresh(), loadCatalog()]);
+      await refreshAll();
       setTab("Pesanan");
     } catch (err) {
       if (!handleAuthError(err)) {
@@ -1352,7 +1417,7 @@ export default function StudentPortal() {
         method: "POST",
         body: { produkId: item.id, jumlah }
       });
-      await refresh();
+      await refreshAll();
 
       setAddedId(item.id);
       setInfo(`${item.nama} berhasil ditambahkan ke keranjang.`);
@@ -1376,7 +1441,7 @@ export default function StudentPortal() {
         method: "PUT",
         body: { jumlah }
       });
-      await refresh();
+      await refreshAll();
     } catch (err) {
       if (!handleAuthError(err)) {
         setError(err?.message || "Gagal mengubah jumlah.");
@@ -1388,7 +1453,7 @@ export default function StudentPortal() {
     setError("");
     try {
       await studentRequest(`/v2/student/cart/${item.id}`, { method: "DELETE" });
-      await refresh();
+      await refreshAll();
     } catch (err) {
       if (!handleAuthError(err)) {
         setError(err?.message || "Gagal menghapus item.");
@@ -1468,7 +1533,7 @@ export default function StudentPortal() {
           setQrisOrder(qris);
         }
 
-        await Promise.all([refresh(), loadCatalog()]);
+        await refreshAll();
         setTab("Pesanan");
         return;
       }
@@ -1503,7 +1568,7 @@ export default function StudentPortal() {
         });
       }
 
-      await Promise.all([refresh(), loadCatalog()]);
+      await refreshAll();
       setInfo("Pesanan berhasil masuk ke halaman Pesanan Saya.");
       setTab("Pesanan");
     } catch (err) {
@@ -1553,7 +1618,7 @@ export default function StudentPortal() {
         saldo: hasil.saldo,
         referensi: hasil.referensi || "QRIS Gabungan"
       });
-      await refresh();
+      await refreshAll();
     } catch (err) {
       if (!handleAuthError(err)) {
         setCartError(err?.message || "Gagal membayar QRIS.");
@@ -1680,7 +1745,7 @@ export default function StudentPortal() {
       });
 
       setInfo(`Pesanan ${hasil.kode} sudah dibayar.`);
-      await refresh();
+      await refreshAll();
     } catch (err) {
       if (!handleAuthError(err)) {
         setScanError(err?.message || "Gagal membayar QRIS.");
@@ -1747,7 +1812,7 @@ export default function StudentPortal() {
         referensi: "Saldo KoperasiPay"
       });
       setInfo(`${rupiah(hasil.total)} masuk ke KoperasiPay.`);
-      await refresh();
+      await refreshAll();
     } catch (err) {
       if (!handleAuthError(err)) {
         setTopupError(err?.message || "Gagal konfirmasi top up.");
@@ -1772,7 +1837,7 @@ export default function StudentPortal() {
   const selesaikanGrup = async (info) => {
     const setuju = await konfirmasi({
       title: "Terima Semua Pesanan",
-      message: `Tandai ${info.count} pesanan (total ${rupiah(
+      message: `Tandai ${info.active.length} pesanan aktif (total ${rupiah(
         info.total
       )}) selesai? Dana diteruskan ke masing-masing penjual.`,
       confirmLabel: "Ya, terima semua"
@@ -1785,8 +1850,8 @@ export default function StudentPortal() {
         method: "POST",
         body: {}
       });
-      tampilkanToast("Pesanan diterima", "Semua pesanan dalam grup sudah selesai.");
-      await refresh();
+      tampilkanToast("Pesanan diterima", "Semua pesanan aktif dalam grup sudah selesai.");
+      await refreshAll();
     } catch (err) {
       if (!handleAuthError(err)) {
         setError(err?.message || "Gagal menyelesaikan pesanan grup.");
@@ -1797,7 +1862,7 @@ export default function StudentPortal() {
   const batalkanGrup = async (info) => {
     const setuju = await konfirmasi({
       title: "Batal Semua Pesanan",
-      message: `Batalkan ${info.count} pesanan sekaligus? Dana yang ditahan dikembalikan ke KoperasiPay kamu.`,
+      message: `Batalkan ${info.active.length} pesanan aktif sekaligus? Dana yang ditahan dikembalikan ke KoperasiPay kamu.`,
       confirmLabel: "Ya, batalkan semua",
       danger: true
     });
@@ -1810,10 +1875,50 @@ export default function StudentPortal() {
         body: {}
       });
       tampilkanToast("Pesanan dibatalkan", "Dana grup dikembalikan.");
-      await refresh();
+      await refreshAll();
     } catch (err) {
       if (!handleAuthError(err)) {
         setError(err?.message || "Gagal membatalkan pesanan grup.");
+      }
+    }
+  };
+
+  const hapusItemQris = async (pesanan, info) => {
+    const setuju = await konfirmasi({
+      title: "Hapus Produk dari QRIS",
+      message: `${pesanan.produk || "Produk"} dari ${pesanan.penjual || "penjual"} akan dihapus dari tagihan QRIS. Total QRIS disesuaikan otomatis dan dana dikembalikan bila sudah dibayar.`,
+      confirmLabel: "Ya, hapus produk",
+      danger: true
+    });
+
+    if (!setuju) return;
+
+    setError("");
+    try {
+      await studentRequest(`/v2/student/orders/${pesanan.id}/cancel`, {
+        method: "PUT"
+      });
+
+      await refreshAll();
+
+      const grup = info?.grup || pesanan.grup;
+      const sisa = await studentRequest(`/v2/student/orders/grup/${grup}/qris`).catch(
+        (err) => {
+          if (err?.status === 404) return null;
+          throw err;
+        }
+      );
+
+      setQrisOrder(sisa);
+      tampilkanToast(
+        "Produk dihapus dari QRIS",
+        sisa
+          ? `Sisa ${sisa.jumlah} pesanan, total ${rupiah(sisa.total)}.`
+          : "Tidak ada pesanan tersisa di QRIS ini."
+      );
+    } catch (err) {
+      if (!handleAuthError(err)) {
+        setError(err?.message || "Gagal menghapus produk dari QRIS.");
       }
     }
   };
@@ -1845,10 +1950,82 @@ export default function StudentPortal() {
         body: {}
       });
       tampilkanToast("Semua pesanan dibatalkan", "Dana dikembalikan.");
-      await refresh();
+      await refreshAll();
     } catch (err) {
       if (!handleAuthError(err)) {
         setError(err?.message || "Gagal membatalkan semua pesanan.");
+      }
+    }
+  };
+
+  const hapusRiwayatPesanan = async (item) => {
+    const setuju = await konfirmasi({
+      title: "Hapus dari Riwayat",
+      message: `Hapus riwayat pesanan ${item.kode || item.produk || ""}? Pesanan tidak akan tampil lagi di daftar Pesanan Saya.`,
+      confirmLabel: "Ya, hapus",
+      danger: true
+    });
+
+    if (!setuju) return;
+
+    setError("");
+    try {
+      await studentRequest(`/v2/student/orders/${item.id}`, {
+        method: "DELETE"
+      });
+      await refreshAll();
+      tampilkanToast("Riwayat dihapus", "Pesanan sudah dibersihkan dari daftar.");
+    } catch (err) {
+      if (!handleAuthError(err)) {
+        setError(err?.message || "Gagal menghapus riwayat pesanan.");
+      }
+    }
+  };
+
+  const hapusSemuaRiwayatDibatalkan = async () => {
+    const setuju = await konfirmasi({
+      title: "Hapus Semua Riwayat Pembatalan",
+      message: "Seluruh log pembatalan akan dihapus dari daftar Pesanan Saya. Tindakan ini tidak dapat dibatalkan.",
+      confirmLabel: "Ya, hapus semua",
+      danger: true
+    });
+
+    if (!setuju) return;
+
+    setError("");
+    try {
+      await studentRequest("/v2/student/orders/riwayat/dibatalkan", {
+        method: "DELETE"
+      });
+      await refreshAll();
+      tampilkanToast("Riwayat dibersihkan", "Semua log pembatalan sudah dihapus.");
+    } catch (err) {
+      if (!handleAuthError(err)) {
+        setError(err?.message || "Gagal menghapus riwayat pembatalan.");
+      }
+    }
+  };
+
+  const hapusRiwayatGrup = async (info) => {
+    const setuju = await konfirmasi({
+      title: "Hapus Ringkasan Pesanan",
+      message: `Hapus seluruh riwayat pada ringkasan ini (${info.count} pesanan)? Tindakan ini tidak dapat dibatalkan.`,
+      confirmLabel: "Ya, hapus semua",
+      danger: true
+    });
+
+    if (!setuju) return;
+
+    setError("");
+    try {
+      await studentRequest(`/v2/student/orders/grup/${info.grup}`, {
+        method: "DELETE"
+      });
+      await refreshAll();
+      tampilkanToast("Riwayat dihapus", "Ringkasan pesanan sudah dibersihkan.");
+    } catch (err) {
+      if (!handleAuthError(err)) {
+        setError(err?.message || "Gagal menghapus ringkasan pesanan.");
       }
     }
   };
@@ -1886,7 +2063,7 @@ export default function StudentPortal() {
           grup: item.grup,
           grupInfo: info,
           kode: "Checkout Bersama",
-          tanggal: `${info.count} pesanan Â· ${pertama.tanggal || detail.tanggal}`,
+          tanggal: `${info.count} pesanan · ${pertama.tanggal || detail.tanggal}`,
           statusLabel:
             statusUnik.length === 1
               ? statusLabelOrder[statusUnik[0]] || statusUnik[0]
@@ -1941,7 +2118,7 @@ export default function StudentPortal() {
         method: "PUT"
       });
       setOrderDetail(null);
-      await Promise.all([refresh(), loadCatalog()]);
+      await refreshAll();
       setInfo("Pesanan dibatalkan dan dana dikembalikan.");
       setTimeout(() => setInfo(""), 2500);
     } catch (err) {
@@ -1969,7 +2146,7 @@ export default function StudentPortal() {
         body: {}
       });
       setOrderDetail(null);
-      await Promise.all([refresh(), loadCatalog()]);
+      await refreshAll();
       setInfo("Pesanan ditandai selesai. Dana diteruskan ke penjual.");
       setTimeout(() => setInfo(""), 3000);
     } catch (err) {
@@ -1997,7 +2174,7 @@ export default function StudentPortal() {
         body: {}
       });
       tampilkanToast("Dana dikembalikan", "Pinjaman dana darurat sudah lunas.");
-      await refresh();
+      await refreshAll();
     } catch (err) {
       if (!handleAuthError(err)) {
         setError(err?.message || "Gagal mengembalikan dana darurat.");
@@ -2026,7 +2203,7 @@ export default function StudentPortal() {
 
       setProofTarget(null);
       setProofFile(null);
-      await refresh();
+      await refreshAll();
     } catch (err) {
       if (!handleAuthError(err)) {
         setError(err?.message || "Gagal mengunggah bukti transfer.");
@@ -2078,7 +2255,7 @@ export default function StudentPortal() {
         setSellerTab("Ringkasan");
       }
 
-      await refresh();
+      await refreshAll();
     } catch (err) {
       if (!handleAuthError(err)) {
         setError(err?.message || "Gagal menyimpan lapak.");
@@ -2153,7 +2330,7 @@ export default function StudentPortal() {
       setProductForm(formProdukKosong(data?.lapak?.[0]?.id || ""));
       setProductFile(null);
       setSellerTab("Produk");
-      await refresh();
+      await refreshAll();
     } catch (err) {
       if (!handleAuthError(err)) {
         setError(err?.message || "Gagal menyimpan produk.");
@@ -2193,7 +2370,7 @@ export default function StudentPortal() {
         method: "DELETE"
       });
       tampilkanToast("Produk dihapus", `${item.nama} sudah dihapus dari lapak.`);
-      await refresh();
+      await refreshAll();
     } catch (err) {
       if (!handleAuthError(err)) {
         setError(err?.message || "Gagal menghapus produk.");
@@ -2244,7 +2421,7 @@ export default function StudentPortal() {
         "Pendaftaran terkirim",
         "Pengajuan tenant Anda menunggu review admin koperasi."
       );
-      await refresh();
+      await refreshAll();
     } catch (err) {
       if (!handleAuthError(err)) {
         setError(err?.message || "Gagal mendaftar tenant.");
@@ -2288,7 +2465,7 @@ export default function StudentPortal() {
       });
       setLoanForm((prev) => ({ ...prev, purpose: "", account: "" }));
       setLoanAgree(false);
-      await refresh();
+      await refreshAll();
     } catch (err) {
       if (!handleAuthError(err)) {
         setError(err?.message || "Gagal mengajukan dana darurat.");
@@ -2305,7 +2482,7 @@ export default function StudentPortal() {
         method: "PUT",
         body: profileForm
       });
-      await refresh();
+      await refreshAll();
     } catch (err) {
       if (!handleAuthError(err)) {
         setError(err?.message || "Gagal menyimpan profil.");
@@ -2370,7 +2547,10 @@ export default function StudentPortal() {
                 type="button"
                 disabled={Boolean(tagihanPajak)}
                 className={`${tab === item.name ? "active" : ""}${tagihanPajak ? " is-disabled" : ""}`}
-                onClick={() => setTab(item.name)}
+                onClick={() => {
+                  setTab(item.name);
+                  window.scrollTo(0, 0);
+                }}
               >
                 <Icon size={19} />
                 <span className="student-nav-label">{item.name}</span>
@@ -2419,7 +2599,7 @@ export default function StudentPortal() {
               <span className="student-lock-tag">Akses Terkunci</span>
               <h2>Belum Bayar Iuran Bulanan</h2>
               <p>
-                Periode <strong>{tagihanPajak.periode}</strong> Â·{" "}
+                Periode <strong>{tagihanPajak.periode}</strong> ·{" "}
                 <strong>{rupiah(tagihanPajak.nominal)}</strong>. Menu portal
                 dinonaktifkan sampai iuran dibayar.
               </p>
@@ -2473,7 +2653,7 @@ export default function StudentPortal() {
               <p>
                 {tab === "Profil"
                   ? "Data akun, keamanan, dan agenda kampus."
-                  : `${data?.profile?.nama || ""} â€¢ ${data?.profile?.nim || ""}`}
+                  : `${data?.profile?.nama || ""} • ${data?.profile?.nim || ""}`}
               </p>
             </div>
           </div>
@@ -2539,7 +2719,7 @@ export default function StudentPortal() {
                     <option value="terbaru">Terbaru</option>
                     <option value="termurah">Harga Terendah</option>
                     <option value="termahal">Harga Tertinggi</option>
-                    <option value="nama">Nama Aâ€“Z</option>
+                    <option value="nama">Nama A–Z</option>
                     <option value="stok">Stok Terbanyak</option>
                   </select>
                 </div>
@@ -2574,7 +2754,7 @@ export default function StudentPortal() {
                         </button>
                       )}
                     </div>
-                    <span>â€“</span>
+                    <span>–</span>
                     <div className="student-price-field">
                       <span>Rp</span>
                       <input
@@ -2627,7 +2807,7 @@ export default function StudentPortal() {
 
                     {search && (
                       <button type="button" onClick={() => setSearch("")}>
-                        â€œ{search}â€ <X size={13} />
+                        “{search}” <X size={13} />
                       </button>
                     )}
 
@@ -2651,7 +2831,7 @@ export default function StudentPortal() {
                         }}
                       >
                         {hargaMin ? `Min ${rupiah(hargaMin)}` : ""}
-                        {hargaMin && hargaMaks ? " Â· " : ""}
+                        {hargaMin && hargaMaks ? " · " : ""}
                         {hargaMaks ? `Maks ${rupiah(hargaMaks)}` : ""}
                         <X size={13} />
                       </button>
@@ -2951,7 +3131,7 @@ export default function StudentPortal() {
                   <h2>
                     {saldoVisible
                       ? rupiah(data?.wallet?.saldo || 0)
-                      : "Rp â€¢â€¢â€¢â€¢â€¢â€¢"}
+                      : "Rp ••••••"}
                   </h2>
                   <button
                     type="button"
@@ -3048,7 +3228,7 @@ export default function StudentPortal() {
                             <div>
                               <strong>{item.nama}</strong>
                               <span>
-                                {item.jumlah}Ã— {rupiah(item.harga)}
+                                {item.jumlah}× {rupiah(item.harga)}
                               </span>
                             </div>
                             <strong>{rupiah(item.subtotal)}</strong>
@@ -3166,7 +3346,7 @@ export default function StudentPortal() {
                         <div>
                           <strong>{item.keterangan || item.sumber}</strong>
                           <span>
-                            {item.tanggal} â€¢ {item.sumber}
+                            {item.tanggal} • {item.sumber}
                           </span>
                         </div>
                         <strong
@@ -3261,11 +3441,12 @@ export default function StudentPortal() {
                 ))}
               </div>
 
-              {data?.orders?.some((item) =>
-                ["pending_payment", "waiting_verification", "confirmed"].includes(
-                  item.status
-                )
-              ) && (
+              {orderFilter === "Semua" &&
+                data?.orders?.some((item) =>
+                  ["pending_payment", "waiting_verification", "confirmed"].includes(
+                    item.status
+                  )
+                ) && (
                 <div className="student-order-bulk">
                   <button
                     type="button"
@@ -3273,6 +3454,18 @@ export default function StudentPortal() {
                     onClick={batalkanSemuaPesanan}
                   >
                     Batalkan Semua Pesanan
+                  </button>
+                </div>
+              )}
+
+              {orderFilter === "Dibatalkan" && filteredOrders.length > 0 && (
+                <div className="student-order-bulk">
+                  <button
+                    type="button"
+                    className="student-secondary danger"
+                    onClick={hapusSemuaRiwayatDibatalkan}
+                  >
+                    <Trash2 size={15} /> Hapus Semua Riwayat
                   </button>
                 </div>
               )}
@@ -3296,53 +3489,202 @@ export default function StudentPortal() {
 
                 {tampilOrders.map((item) => {
                   const info = item.grup ? grupInfo.get(item.grup) : null;
-                  const gabung = Boolean(info && info.count > 1);
+                  const gabung =
+                    Boolean(info && info.count > 1) && orderFilter !== "Dibatalkan";
+                  const statusAktif = gabung
+                    ? [...new Set(info.active.map((p) => p.status))]
+                    : [];
+                  const statusGrup =
+                    statusAktif.length === 1
+                      ? statusLabelOrder[statusAktif[0]] || statusAktif[0]
+                      : "Status Beragam";
+                  const dibatalkan =
+                    !gabung &&
+                    (["rejected", "cancelled", "refunded"].includes(item.status) ||
+                      orderFilter === "Dibatalkan");
 
-                  return (
-                  <article className="student-order-card" key={item.id}>
-                    <div className="student-order-head">
-                      <div className="student-order-thumb">
-                        {item.gambar ? (
-                          <img src={item.gambar} alt={item.produk || "Produk"} />
-                        ) : (
-                          <Package size={22} />
-                        )}
-                      </div>
-                      <div className="student-order-main">
-                        <div className="student-order-id-row">
-                          <span className="student-chip">{item.kode}</span>
-                          {gabung && (
-                            <span className="student-group-badge">
-                              Checkout Bersama Â· {info.count} pesanan Â·{" "}
-                              {rupiah(info.total)}
+                  if (dibatalkan) {
+                    const tampilGambar =
+                      orderFilter === "Dibatalkan" && Boolean(item.gambar);
+
+                    return (
+                      <article
+                        className={`student-order-card is-history${
+                          tampilGambar ? " with-photo" : ""
+                        }`}
+                        key={item.id}
+                      >
+                        <div className="student-history-row">
+                          {tampilGambar ? (
+                            <span className="student-history-thumb">
+                              <img
+                                src={item.gambar}
+                                alt={item.produk || "Produk"}
+                              />
+                            </span>
+                          ) : (
+                            <span className="student-history-icon">
+                              <ReceiptText size={17} />
                             </span>
                           )}
+                          <div className="student-history-copy">
+                            <strong>{item.produk || "Produk"}</strong>
+                            <small>
+                              {item.penjual || item.lapak || "Penjual"} ·{" "}
+                              {item.kode} · {item.tanggal}
+                            </small>
+                          </div>
+                          <span className="student-history-price">
+                            {rupiah(item.total)}
+                          </span>
+                          <span className={`module-status ${item.status}`}>
+                            {statusLabelOrder[item.status] || item.status}
+                          </span>
+                          {orderFilter === "Semua" &&
+                            item.status === "completed" && (
+                              <div className="student-history-actions">
+                                <button
+                                  type="button"
+                                  className="student-icon-btn danger"
+                                  aria-label="Hapus riwayat pesanan"
+                                  onClick={() => hapusRiwayatPesanan(item)}
+                                >
+                                  <Trash2 size={16} />
+                                </button>
+                              </div>
+                            )}
+                        </div>
+                      </article>
+                    );
+                  }
+
+                  return (
+                  <article
+                    className={`student-order-card${gabung ? " is-group" : ""}`}
+                    key={item.id}
+                  >
+                    <div className={`student-order-head${gabung ? " no-thumb" : ""}`}>
+                      {!gabung && (
+                        <div className="student-order-thumb">
+                          {item.gambar ? (
+                            <img src={item.gambar} alt={item.produk || "Produk"} />
+                          ) : (
+                            <Package size={22} />
+                          )}
+                        </div>
+                      )}
+                      <div className="student-order-main">
+                        <div className="student-order-id-row">
+                          <span className="student-chip">
+                            {gabung ? "Checkout Bersama" : item.kode}
+                          </span>
                           <span className="student-order-date">
                             {item.tanggal}
                           </span>
                         </div>
-                        <h3>{item.produk || "Produk"}</h3>
+                        <h3>
+                          {gabung
+                            ? "Ringkasan Pesanan"
+                            : item.produk || "Produk"}
+                        </h3>
                         <p>
-                          <strong>{item.jumlah} item</strong>
-                          <span>â€¢</span>
-                          {rupiah(item.total)}
+                          {gabung ? (
+                            <>
+                              <strong>{info.count} penjual</strong>
+                              <span>•</span>
+                              {info.active.length} pesanan aktif
+                              <span>•</span>
+                              <strong>{rupiah(info.total)}</strong>
+                            </>
+                          ) : (
+                            <>
+                              <strong>{item.jumlah} item</strong>
+                              <span>•</span>
+                              {rupiah(item.total)}
+                            </>
+                          )}
                         </p>
                       </div>
-                      <span className={`module-status ${item.status}`}>
-                        {statusLabelOrder[item.status] || item.status}
+                      <span className={`module-status ${gabung ? "mixed" : item.status}`}>
+                        {gabung
+                          ? statusGrup
+                          : statusLabelOrder[item.status] || item.status}
                       </span>
                     </div>
 
-                    {gabung && info.items.some((p) => p.id !== item.id) && (
+                    {gabung && info.items.length > 0 && (
                       <ul className="student-group-list">
                         {info.items
-                          .filter((pesanan) => pesanan.id !== item.id)
-                          .map((pesanan) => (
-                            <li key={pesanan.id}>
-                              <span>{pesanan.produk || "Produk"}</span>
-                              <strong>{rupiah(pesanan.total)}</strong>
-                            </li>
-                          ))}
+                          .map((pesanan) => {
+                            const dibatalkan = ["rejected", "cancelled", "refunded"].includes(
+                              pesanan.status
+                            );
+                            return (
+                              <li
+                                key={pesanan.id}
+                                className={dibatalkan ? "is-cancelled" : ""}
+                              >
+                                <span className="student-group-item-main">
+                                  <span className="student-group-item-thumb">
+                                    {pesanan.gambar ? (
+                                      <img src={pesanan.gambar} alt={pesanan.produk || "Produk"} />
+                                    ) : (
+                                      <Package size={16} />
+                                    )}
+                                  </span>
+                                  <span className="student-group-item-copy">
+                                    <strong>{pesanan.produk || "Produk"}</strong>
+                                    <small>
+                                      {pesanan.penjual || pesanan.lapak || "Penjual"}
+                                      {pesanan.kode ? ` · ${pesanan.kode}` : ""}
+                                    </small>
+                                  </span>
+                                </span>
+                                <span className="student-group-item-side">
+                                  <strong>{rupiah(pesanan.total)}</strong>
+                                  <span className={`module-status ${pesanan.status}`}>
+                                    {statusLabelOrder[pesanan.status] || pesanan.status}
+                                  </span>
+                                  {(!dibatalkan &&
+                                    (pesanan.bisaDiselesaikan || pesanan.bisaDibatalkan)) ||
+                                  dibatalkan ||
+                                  pesanan.status === "completed" ? (
+                                    <span className="student-group-item-actions">
+                                      {!dibatalkan && pesanan.bisaDiselesaikan && (
+                                        <button
+                                          type="button"
+                                          className="student-mini-btn approve"
+                                          onClick={() => selesaikanPesanan(pesanan)}
+                                        >
+                                          Terima
+                                        </button>
+                                      )}
+                                      {!dibatalkan && pesanan.bisaDibatalkan && (
+                                        <button
+                                          type="button"
+                                          className="student-mini-btn reject"
+                                          onClick={() => batalkanPesanan(pesanan)}
+                                        >
+                                          Batalkan
+                                        </button>
+                                      )}
+                                      {orderFilter === "Semua" &&
+                                        pesanan.status === "completed" && (
+                                          <button
+                                            type="button"
+                                            className="student-icon-btn danger sm"
+                                            aria-label="Hapus riwayat pesanan"
+                                            onClick={() => hapusRiwayatPesanan(pesanan)}
+                                          >
+                                            <Trash2 size={14} />
+                                          </button>
+                                        )}
+                                    </span>
+                                  ) : null}
+                                </span>
+                              </li>
+                            );
+                          })}
                       </ul>
                     )}
 
@@ -3384,7 +3726,8 @@ export default function StudentPortal() {
 
                       <div className="student-order-actions">
                         {gabung &&
-                          info.items.every((pesanan) => pesanan.status === "confirmed") && (
+                          info.active.length > 0 &&
+                          info.active.every((pesanan) => pesanan.status === "confirmed") && (
                             <button
                               type="button"
                               className="module-btn approve"
@@ -3395,15 +3738,33 @@ export default function StudentPortal() {
                           )}
 
                         {gabung &&
-                          info.items.some((pesanan) =>
-                            ["pending_payment", "confirmed"].includes(pesanan.status)
-                          ) && (
+                          info.active.length > 0 &&
+                          info.active.every((pesanan) => pesanan.bisaDibatalkan) && (
                             <button
                               type="button"
                               className="module-btn reject"
                               onClick={() => batalkanGrup(info)}
                             >
                               Batal Semua
+                            </button>
+                          )}
+
+                        {orderFilter === "Semua" &&
+                          gabung &&
+                          info.items.length > 0 &&
+                          info.items.every((pesanan) =>
+                            ["completed", "rejected", "cancelled", "refunded"].includes(
+                              pesanan.status
+                            )
+                          ) && (
+                            <button
+                              type="button"
+                              className="student-icon-btn danger"
+                              title="Hapus ringkasan dari riwayat"
+                              aria-label="Hapus ringkasan dari riwayat"
+                              onClick={() => hapusRiwayatGrup(info)}
+                            >
+                              <Trash2 size={16} />
                             </button>
                           )}
 
@@ -3467,6 +3828,18 @@ export default function StudentPortal() {
                             Batal
                           </button>
                         )}
+
+                        {orderFilter === "Semua" && !gabung && item.status === "completed" && (
+                          <button
+                            type="button"
+                            className="student-icon-btn danger"
+                            title="Hapus dari riwayat"
+                            aria-label="Hapus dari riwayat"
+                            onClick={() => hapusRiwayatPesanan(item)}
+                          >
+                            <Trash2 size={16} />
+                          </button>
+                        )}
                       </div>
                     </div>
                   </article>
@@ -3485,7 +3858,7 @@ export default function StudentPortal() {
                       <Store size={21} />
                     </span>
                     <div className="seller-head-copy">
-                      <h2>Lapak Saya â€” {lapak.nama}</h2>
+                      <h2>Lapak Saya — {lapak.nama}</h2>
                       <p>
                         <span className="seller-head-meta-item">
                           Status Lapak: <b>{lapak.status || "Aktif"}</b>
@@ -3609,7 +3982,7 @@ export default function StudentPortal() {
                               <span className="seller-mini-copy">
                                 <strong>{item.nama}</strong>
                                 <span>
-                                  {item.kategori} Â· Stok {item.stok}
+                                  {item.kategori} · Stok {item.stok}
                                 </span>
                               </span>
                               <span className="seller-mini-price">
@@ -3757,7 +4130,7 @@ export default function StudentPortal() {
                             <div className="seller-product-info">
                               <strong>{item.nama}</strong>
                               <span>
-                                {item.kategori} Â· Stok {item.stok}
+                                {item.kategori} · Stok {item.stok}
                               </span>
                             </div>
                             <strong className="seller-product-price">
@@ -4141,7 +4514,7 @@ export default function StudentPortal() {
                           <strong>
                             {saldoVisible
                               ? rupiah(data?.wallet?.saldo || 0)
-                              : "â€¢â€¢â€¢â€¢â€¢â€¢â€¢â€¢"}
+                              : "••••••••"}
                           </strong>
                           <p>
                             Hasil penjualan yang sudah dikonfirmasi otomatis
@@ -4263,7 +4636,7 @@ export default function StudentPortal() {
                                   </strong>
                                 </span>
                                 <span className="seller-history-code">
-                                  {item.kode || "â€”"}
+                                  {item.kode || "—"}
                                 </span>
                                 <strong className="seller-history-amount">
                                   +{rupiah(item.nominal)}
@@ -4363,14 +4736,14 @@ export default function StudentPortal() {
                                   </strong>
                                 </span>
                                 <span className="seller-history-code">
-                                  {item.kode || "â€”"}
+                                  {item.kode || "—"}
                                 </span>
                                 <strong
                                   className={`seller-history-amount ${
                                     item.arah === "KELUAR" ? "out" : ""
                                   }`}
                                 >
-                                  {item.arah === "KELUAR" ? "âˆ’" : "+"}
+                                  {item.arah === "KELUAR" ? "−" : "+"}
                                   {rupiah(item.nominal)}
                                 </strong>
                                 <span
@@ -4560,10 +4933,10 @@ export default function StudentPortal() {
                               <strong>{item.title}</strong>
                               <span className="tenant-event-meta">
                                 <Clock size={13} /> {item.dateLabel}
-                                {item.location ? ` â€¢ ${item.location}` : ""}
+                                {item.location ? ` • ${item.location}` : ""}
                               </span>
                               <span className="tenant-event-meta">
-                                Kuota {item.quota} â€¢ {item.tenantCount} tenant
+                                Kuota {item.quota} • {item.tenantCount} tenant
                                 terdaftar
                               </span>
                             </span>
@@ -4687,7 +5060,7 @@ export default function StudentPortal() {
                           {item.status === "active" ? "Aktif" : "Ditutup"}
                         </span>
                         <small>
-                          <Clock size={13} /> {item.dateLabel} â€¢ kuota {item.quota}
+                          <Clock size={13} /> {item.dateLabel} • kuota {item.quota}
                         </small>
                       </article>
                     ))}
@@ -4935,7 +5308,7 @@ export default function StudentPortal() {
                     <div>
                       <h2>{data?.profile?.nama}</h2>
                       <p>
-                        {data?.profile?.nim} Â· {data?.profile?.prodi || "Mahasiswa"}
+                        {data?.profile?.nim} · {data?.profile?.prodi || "Mahasiswa"}
                       </p>
                       <span className="student-profile-verified">
                         <CheckCircle2 size={13} /> Terverifikasi Humas
@@ -5090,7 +5463,7 @@ export default function StudentPortal() {
                 <span className="student-chip">Checkout</span>
                 <h2>{orderTarget.nama}</h2>
                 <p>
-                  {rupiah(orderTarget.harga)} â€¢ stok {orderTarget.stok}
+                  {rupiah(orderTarget.harga)} • stok {orderTarget.stok}
                 </p>
               </div>
               <button
@@ -5289,7 +5662,7 @@ export default function StudentPortal() {
               <div>
                 <span className="student-chip">Checkout</span>
                 <h2>{cartCheckout.lapak}</h2>
-                <p>{cartCheckout.jumlah} item â€¢ {cartCheckout.penjual}</p>
+                <p>{cartCheckout.jumlah} item • {cartCheckout.penjual}</p>
               </div>
               <button type="button" onClick={() => setCartCheckout(null)} aria-label="Tutup">
                 <X size={20} />
@@ -5302,7 +5675,7 @@ export default function StudentPortal() {
                   ? cartCheckout.groups.map((group) => (
                       <div key={group.lapakId || group.lapak}>
                         <span>
-                          {group.lapak} Â· {group.jumlah} item
+                          {group.lapak} · {group.jumlah} item
                         </span>
                         <strong>{rupiah(group.total)}</strong>
                       </div>
@@ -5310,7 +5683,7 @@ export default function StudentPortal() {
                   : cartCheckout.items.map((item) => (
                       <div key={item.id}>
                         <span>
-                          {item.jumlah}Ã— {item.nama}
+                          {item.jumlah}× {item.nama}
                         </span>
                         <strong>{rupiah(item.subtotal)}</strong>
                       </div>
@@ -5341,7 +5714,7 @@ export default function StudentPortal() {
 
               {cartMethod === "koperasipay" && (
                 <p className="student-payment-hint">
-                  Saldo: {rupiah(data?.wallet?.saldo || 0)} Â· Total:{" "}
+                  Saldo: {rupiah(data?.wallet?.saldo || 0)} · Total:{" "}
                   {rupiah(cartCheckout.total)}
                 </p>
               )}
@@ -5483,7 +5856,7 @@ export default function StudentPortal() {
                       <Package size={18} />
                     )}
                   </div>
-                  <span>{item.jumlah}Ã— {item.nama}</span>
+                  <span>{item.jumlah}× {item.nama}</span>
                   <strong>{rupiah(item.subtotal)}</strong>
                 </div>
               ))}
@@ -5634,7 +6007,7 @@ export default function StudentPortal() {
               <div>
                 <span className="student-chip">QRIS KoperasiKita</span>
                 <h2>Pembayaran QRIS</h2>
-                <p>{qrisOrder.kode} â€¢ {rupiah(qrisOrder.total)}</p>
+                <p>{qrisOrder.kode} • {rupiah(qrisOrder.total)}</p>
               </div>
               <button type="button" onClick={() => setQrisOrder(null)} aria-label="Tutup">
                 <X size={20} />
@@ -5647,8 +6020,41 @@ export default function StudentPortal() {
               <span>Scan QR ini di KoperasiPay atau unduh lalu pilih foto QR.</span>
             </div>
 
+            {Array.isArray(qrisOrder.items) && qrisOrder.items.length > 0 && (
+              <div className="student-qris-items">
+                <div className="student-qris-items-head">
+                  <span>Rincian tagihan QRIS</span>
+                  <span>{qrisOrder.items.length} penjual</span>
+                </div>
+                {qrisOrder.items.map((pesanan) => (
+                  <div className="student-qris-item" key={pesanan.id}>
+                    <div className="student-qris-item-copy">
+                      <strong>{pesanan.produk || "Produk"}</strong>
+                      <small>
+                        {pesanan.penjual || "Penjual"} · {pesanan.kode}
+                      </small>
+                    </div>
+                    <div className="student-qris-item-side">
+                      <strong>{rupiah(pesanan.total)}</strong>
+                      <button
+                        type="button"
+                        className="student-qris-remove"
+                        onClick={() => hapusItemQris(pesanan, { grup: qrisOrder.grup })}
+                      >
+                        <Trash2 size={14} /> Hapus
+                      </button>
+                    </div>
+                  </div>
+                ))}
+                <p className="student-qris-note">
+                  Hapus salah satu produk bila penjual tidak bisa memenuhi pesanan.
+                  Total QRIS dan sisa pesanan otomatis diperbarui.
+                </p>
+              </div>
+            )}
+
             <p className="module-hint">
-              QR dapat dibuka kembali kapan saja dari halaman <strong>Pesanan</strong> â†’
+              QR dapat dibuka kembali kapan saja dari halaman <strong>Pesanan</strong> →
               tombol <strong>Bayar QRIS</strong>.
             </p>
 
@@ -5811,7 +6217,7 @@ export default function StudentPortal() {
 
                 {topupDevOtp && (
                   <p className="module-hint">
-                    Mode lokal â€” OTP: <strong>{topupDevOtp}</strong>
+                    Mode lokal — OTP: <strong>{topupDevOtp}</strong>
                   </p>
                 )}
 

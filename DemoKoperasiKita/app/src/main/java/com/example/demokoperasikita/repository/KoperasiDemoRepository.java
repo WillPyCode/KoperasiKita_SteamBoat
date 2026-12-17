@@ -475,7 +475,7 @@ public class KoperasiDemoRepository {
                     induk = grupMap.get(grup);
                     induk.setTotalPrice(induk.getTotalPrice() + order.getTotalPrice());
                     induk.setJumlahPesanan(induk.getJumlahPesanan() + 1);
-                    induk.setItemTitle("Checkout Bersama Â· " + induk.getJumlahPesanan() + " pesanan");
+                    induk.setItemTitle("Checkout Bersama · " + induk.getJumlahPesanan() + " pesanan");
                     induk.setBisaDiselesaikan(induk.isBisaDiselesaikan() && order.isBisaDiselesaikan());
                     induk.setBisaDibatalkan(induk.isBisaDibatalkan() || order.isBisaDibatalkan());
                 }
@@ -502,7 +502,7 @@ public class KoperasiDemoRepository {
                     induk.setStatus("DIBAYAR_TERTAHAN");
                 }
 
-                induk.setItemTitle("Checkout Bersama Â· "
+                induk.setItemTitle("Checkout Bersama · "
                         + Math.max(1, induk.getJumlahPesanan()) + " pesanan");
 
                 orderList.add(induk);

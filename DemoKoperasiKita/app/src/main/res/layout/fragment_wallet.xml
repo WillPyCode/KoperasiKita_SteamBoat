@@ -48,7 +48,12 @@
                     android:layout_marginTop="8dp"
                     android:text="—"
                     android:textColor="@color/kk_white"
-                    android:textSize="32sp"
+                    android:textSize="24sp"
+                    android:autoSizeTextType="uniform"
+                    android:autoSizeMinTextSize="12sp"
+                    android:autoSizeMaxTextSize="24sp"
+                    android:maxLines="1"
+                    android:ellipsize="end"
                     android:textStyle="bold" />
 
                 <TextView
@@ -227,8 +232,13 @@
                         android:layout_height="wrap_content"
                         android:text="—"
                         android:textColor="@color/kk_teal"
-                        android:textSize="14sp"
-                        android:textStyle="bold" />
+                        android:textSize="12sp"
+                        android:textStyle="bold"
+                    android:autoSizeTextType="uniform"
+                    android:autoSizeMinTextSize="8sp"
+                    android:autoSizeMaxTextSize="12sp"
+                    android:maxLines="1"
+                    android:ellipsize="end" />
 
                 </LinearLayout>
 
@@ -276,8 +286,13 @@
                         android:layout_height="wrap_content"
                         android:text="—"
                         android:textColor="@color/kk_teal"
-                        android:textSize="14sp"
-                        android:textStyle="bold" />
+                        android:textSize="12sp"
+                        android:textStyle="bold"
+                    android:autoSizeTextType="uniform"
+                    android:autoSizeMinTextSize="8sp"
+                    android:autoSizeMaxTextSize="12sp"
+                    android:maxLines="1"
+                    android:ellipsize="end" />
 
                 </LinearLayout>
 
@@ -325,8 +340,13 @@
                         android:layout_height="wrap_content"
                         android:text="—"
                         android:textColor="@color/kk_teal"
-                        android:textSize="14sp"
-                        android:textStyle="bold" />
+                        android:textSize="12sp"
+                        android:textStyle="bold"
+                    android:autoSizeTextType="uniform"
+                    android:autoSizeMinTextSize="8sp"
+                    android:autoSizeMaxTextSize="12sp"
+                    android:maxLines="1"
+                    android:ellipsize="end" />
 
                 </LinearLayout>
 

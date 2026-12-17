@@ -158,7 +158,12 @@
                         android:layout_height="wrap_content"
                         android:text="Rp0"
                         android:textColor="@color/kk_teal_dark"
-                        android:textSize="23sp"
+                        android:textSize="18sp"
+                    android:autoSizeTextType="uniform"
+                    android:autoSizeMinTextSize="8sp"
+                    android:autoSizeMaxTextSize="18sp"
+                    android:maxLines="1"
+                    android:ellipsize="end"
                         android:textStyle="bold" />
                 </LinearLayout>
 
