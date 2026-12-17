@@ -127,7 +127,17 @@ app.use((error, req, res, next) => {
     });
   }
 
-  return res.status(500).json({
+  // Error tak terduga (termasuk error SQL): detail hanya ditulis ke log server.
+  // Pengguna menerima pesan umum agar nama kolom/tabel tidak bocor ke browser.
+  const status = error.status || error.statusCode || 500;
+
+  if (status >= 500 || (error.code && error.sqlMessage)) {
+    return res.status(500).json({
+      error: "Terjadi kesalahan pada server.",
+    });
+  }
+
+  return res.status(status).json({
     error: error.message || "Terjadi kesalahan pada server.",
   });
 });

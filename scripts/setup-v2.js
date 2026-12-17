@@ -224,15 +224,19 @@ async function main() {
   await pastikanKolom(connection);
 
   /* ================= SEED ================= */
-  /* Sumber tunggal data demo: databases/seed-v2.sql (idempotent). */
-  const seedPath = path.join(ROOT, "databases", "seed-v2.sql");
-  const seedSql = fs
-    .readFileSync(seedPath, "utf8")
-    .replace(/^\uFEFF/, "")
-    .replace(/\/\*M!999999[^*]*\*\//g, "");
-  console.log("Mengimpor data demo databases/seed-v2.sql ...");
-  await connection.query(seedSql);
-  console.log("Data demo selesai diimpor.");
+  if (process.argv.includes("--no-seed")) {
+    console.log("Mode --no-seed: melewati impor data demo.");
+  } else {
+    /* Sumber tunggal data demo: databases/seed-v2.sql (idempotent). */
+    const seedPath = path.join(ROOT, "databases", "seed-v2.sql");
+    const seedSql = fs
+      .readFileSync(seedPath, "utf8")
+      .replace(/^\uFEFF/, "")
+      .replace(/\/\*M!999999[^*]*\*\//g, "");
+    console.log("Mengimpor data demo databases/seed-v2.sql ...");
+    await connection.query(seedSql);
+    console.log("Data demo selesai diimpor.");
+  }
 
   const [tables] = await connection.query(`SHOW TABLES FROM \`${DB}\``);
   console.log("Selesai. Total tabel:", tables.length);

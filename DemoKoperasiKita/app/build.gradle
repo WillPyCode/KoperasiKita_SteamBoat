@@ -18,9 +18,9 @@ android {
         testInstrumentationRunner "androidx.test.runner.AndroidJUnitRunner"
 
         // Alamat backend KoperasiKita.
-        // 10.0.2.2 = localhost komputer saat aplikasi berjalan di emulator Android.
-        // Untuk HP fisik, ganti dengan IP LAN komputer, mis. http://192.168.1.10:3000
-        buildConfigField "String", "API_BASE_URL", "\"http://10.0.2.2:3000\""
+        // Default: server produksi (AWS). Untuk emulator/lokal saat development, jalankan:
+        //   .\gradlew.bat assembleDebug -PapiBaseUrl=http://10.0.2.2:3000
+        buildConfigField "String", "API_BASE_URL", "\"${project.findProperty('apiBaseUrl') ?: 'https://koperasikita.rxac.my.id'}\""
     }
 
     buildFeatures {

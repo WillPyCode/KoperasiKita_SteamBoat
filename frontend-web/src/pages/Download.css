@@ -1,0 +1,152 @@
+.download-page {
+  min-height: 100vh;
+  display: grid;
+  place-items: center;
+  padding: 28px 16px;
+  background:
+    radial-gradient(circle at 88% 8%, rgba(0, 127, 120, 0.16), transparent 45%),
+    linear-gradient(135deg, #eef7f3, #dfeef0);
+}
+
+.download-card {
+  width: min(760px, 100%);
+  background: #fff;
+  border: 1px solid #dbe7e2;
+  border-radius: 24px;
+  padding: 28px;
+  box-shadow: 0 18px 50px rgba(6, 60, 50, 0.12);
+}
+
+.download-brand {
+  display: flex;
+  align-items: center;
+  gap: 12px;
+  margin-bottom: 22px;
+}
+
+.download-brand img {
+  width: 52px;
+  height: 52px;
+  border-radius: 14px;
+}
+
+.download-brand strong {
+  display: block;
+  font-size: 1.15rem;
+  color: #0f3f35;
+}
+
+.download-brand span {
+  font-size: 0.8rem;
+  color: #7b8794;
+}
+
+.download-card h1 {
+  margin: 0 0 8px;
+  font-size: clamp(1.45rem, 3vw, 1.9rem);
+  color: #101328;
+}
+
+.download-lead {
+  margin: 0 0 22px;
+  color: #5b6b76;
+  line-height: 1.55;
+  font-size: 0.95rem;
+}
+
+.download-grid {
+  display: grid;
+  grid-template-columns: 240px 1fr;
+  gap: 24px;
+  align-items: start;
+}
+
+.download-qr {
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  gap: 10px;
+  padding: 16px;
+  border: 1px dashed #b9d8cd;
+  border-radius: 18px;
+  background: #f7fcf9;
+}
+
+.download-qr img {
+  width: 100%;
+  max-width: 210px;
+  height: auto;
+  border-radius: 10px;
+  background: #fff;
+}
+
+.download-qr span {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  font-size: 0.78rem;
+  color: #0e6f58;
+  font-weight: 600;
+}
+
+.download-button {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  gap: 8px;
+  width: 100%;
+  padding: 14px 18px;
+  border-radius: 14px;
+  background: #0b7a5e;
+  color: #fff;
+  font-weight: 700;
+  text-decoration: none;
+  transition: background 0.2s;
+}
+
+.download-button:hover {
+  background: #0e6f58;
+}
+
+.download-steps {
+  margin: 16px 0 0;
+  padding-left: 20px;
+  color: #33424e;
+  font-size: 0.86rem;
+  line-height: 1.6;
+  display: grid;
+  gap: 8px;
+}
+
+.download-steps svg {
+  vertical-align: -2px;
+  margin-right: 4px;
+  color: #0b7a5e;
+}
+
+.download-steps code {
+  background: #eef5f2;
+  border-radius: 6px;
+  padding: 1px 6px;
+  font-size: 0.82rem;
+}
+
+.download-note {
+  margin: 16px 0 0;
+  padding: 12px 14px;
+  border-radius: 12px;
+  background: #eef8f4;
+  color: #0e6f58;
+  font-size: 0.8rem;
+  line-height: 1.5;
+}
+
+@media (max-width: 620px) {
+  .download-grid {
+    grid-template-columns: 1fr;
+  }
+
+  .download-card {
+    padding: 20px;
+  }
+}
