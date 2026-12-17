@@ -10,9 +10,9 @@ const fs = require("node:fs");
 const QRCode = require("qrcode");
 
 const base = (process.env.APP_URL || "https://koperasikita.rxac.my.id").replace(/\/+$/, "");
-const target = `${base}/download`;
+const target = process.env.QR_URL || `${base}/download`;
 const outDir = path.join(__dirname, "..", "frontend-web", "public", "download");
-const outFile = path.join(outDir, "qr-apk.png");
+const outFile = path.join(outDir, process.env.QR_OUT || "qr-apk.png");
 
 fs.mkdirSync(outDir, { recursive: true });
 
