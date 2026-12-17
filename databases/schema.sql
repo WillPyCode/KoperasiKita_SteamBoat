@@ -368,6 +368,7 @@ CREATE TABLE IF NOT EXISTS `pesanan_marketplace` (
   `lokasi_ambil` varchar(150) DEFAULT NULL,
   `jam_ambil` varchar(30) DEFAULT NULL,
   `grup_pembayaran` varchar(64) DEFAULT NULL,
+  `log_dibatalkan_dihapus` tinyint(1) NOT NULL DEFAULT '0',
   PRIMARY KEY (`id`),
   UNIQUE KEY `uq_pesanan_marketplace_kode` (`kode_pesanan`),
   UNIQUE KEY `uq_pesanan_external_id` (`id_eksternal`),

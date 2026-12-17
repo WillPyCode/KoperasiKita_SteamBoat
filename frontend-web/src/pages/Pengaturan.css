@@ -47,7 +47,7 @@
 
 .settings-navigation button.active {
   background: #e6d7f4;
-  color: #652094;
+  color: #006b53;
 }
 
 .settings-navigation button:not(.active):hover {

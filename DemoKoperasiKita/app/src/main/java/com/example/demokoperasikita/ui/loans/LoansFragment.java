@@ -463,7 +463,7 @@ public class LoansFragment extends Fragment {
         setTierStatus(
                 tvTier2Status,
                 verified,
-                verified ? "5%" : "Belum Aktif"
+                verified ? "0%" : "Belum Aktif"
         );
 
         setTierStatus(
@@ -473,7 +473,7 @@ public class LoansFragment extends Fragment {
         );
 
         tvTier2Progress.setText(
-                "Minimal Rp1.000, maksimal Rp15.000."
+                "Tanpa biaya admin (0%)."
         );
 
         tvTier3Progress.setText(

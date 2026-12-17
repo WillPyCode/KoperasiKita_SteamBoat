@@ -201,7 +201,7 @@ export default function DanaDarurat() {
       <div className="dashboard-heading">
         <h1>Dana Darurat Akhir Bulan</h1>
         <p>
-          Pinjaman mikro untuk kebutuhan mendesak. Dana dicairkan penuh; pajak bulanan ditagih terpisah
+          Pinjaman mikro untuk kebutuhan mendesak. Dana dicairkan penuh; iuran wajib bulanan ditagih terpisah
           dan ditampilkan transparan sebelum pengajuan disetujui.
         </p>
       </div>
@@ -387,7 +387,7 @@ export default function DanaDarurat() {
               </div>
               <div className="module-fee-row">
                 <span>Iuran bulanan (sebelum lunas)</span>
-                <strong>Ditagih tiap bulan</strong>
+                <strong>{rupiah(quote.adminFee || 0)}</strong>
               </div>
               <div className="module-fee-row">
                 <span>Dana Bersih Diterima</span>
@@ -496,8 +496,8 @@ export default function DanaDarurat() {
                   <strong>{rupiah(quote.principal)}</strong>
                 </div>
                 <div className="module-fee-row">
-                  <span>Potongan di Muka (saat ini Rp0 — diganti pajak bulanan)</span>
-                  <strong>Ditagih tiap bulan</strong>
+                  <span>Potongan di Muka (Rp0 - tanpa biaya admin)</span>
+                  <strong>{rupiah(quote.adminFee || 0)}</strong>
                 </div>
                 <div className="module-fee-row">
                   <span>Dana Bersih Diterima</span>

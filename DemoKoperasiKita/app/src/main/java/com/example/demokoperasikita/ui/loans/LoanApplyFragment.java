@@ -236,12 +236,9 @@ public class LoanApplyFragment extends Fragment {
 
         double amount = getAmount();
 
-        double adminFee = Math.min(
-                15000,
-                Math.max(1000, Math.round(amount * 0.05))
-        );
-
-        double disbursed = Math.max(0, amount - adminFee);
+        // Sesuai backend: dana darurat dicairkan penuh tanpa potongan admin.
+        double adminFee = 0;
+        double disbursed = amount;
 
         if (Double.isInfinite(adminFee)
                 || Double.isNaN(adminFee)) {
@@ -263,7 +260,7 @@ public class LoanApplyFragment extends Fragment {
 
         setText(
                 R.id.tvApplyInterestRate,
-                "5%"
+                "0%"
         );
 
         setText(
@@ -282,7 +279,7 @@ public class LoanApplyFragment extends Fragment {
         );
 
         tvLoanSimulation.setText(
-                "Biaya admin dipotong dari dana pencairan"
+                "Tanpa biaya admin - dana dicairkan penuh"
         );
 
         if (cbLoanAgreement != null) {
@@ -386,12 +383,9 @@ public class LoanApplyFragment extends Fragment {
 
         double amount = getAmount();
 
-        double adminFee = Math.min(
-                15000,
-                Math.max(1000, Math.round(amount * 0.05))
-        );
-
-        double disbursed = Math.max(0, amount - adminFee);
+        // Sesuai backend: dana darurat dicairkan penuh tanpa potongan admin.
+        double adminFee = 0;
+        double disbursed = amount;
 
         new AlertDialog.Builder(requireContext())
                 .setTitle("Konfirmasi Pengajuan")

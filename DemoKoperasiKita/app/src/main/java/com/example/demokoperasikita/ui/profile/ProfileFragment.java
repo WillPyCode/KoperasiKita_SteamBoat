@@ -463,7 +463,7 @@ public class ProfileFragment extends Fragment {
                         + "dalam mode simulasi."
 
                         + "\n\nGunakan akun, identitas, dokumen, "
-                        + "dan saldo dummy selama pengujian aplikasi."
+                        + "dan saldo simulasi selama pengujian aplikasi."
 
                         + "\n\nKEAMANAN APLIKASI"
 

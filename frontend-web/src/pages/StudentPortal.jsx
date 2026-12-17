@@ -817,8 +817,8 @@ export default function StudentPortal() {
     if (!tagihanPajak || pajakBusy) return;
 
     const setuju = await konfirmasi({
-      title: "Bayar Pajak Bulanan",
-      message: `Bayar pajak ${tagihanPajak.periode} sebesar ${rupiah(
+      title: "Bayar Iuran Wajib Bulanan",
+      message: `Bayar iuran ${tagihanPajak.periode} sebesar ${rupiah(
         tagihanPajak.nominal
       )} dari saldo KoperasiPay?`,
       confirmLabel: "Ya, bayar"
@@ -836,7 +836,7 @@ export default function StudentPortal() {
       setTagihanPajak(null);
       await refreshAll();
     } catch (err) {
-      setError(err?.message || "Gagal membayar pajak.");
+      setError(err?.message || "Gagal membayar iuran.");
     } finally {
       setPajakBusy(false);
     }
@@ -5114,7 +5114,7 @@ export default function StudentPortal() {
                   <h2>Pinjaman cepat dengan biaya transparan</h2>
                   <p>
                     Nominal Rp50.000-Rp500.000. Dana dicairkan penuh tanpa
-                    potongan di muka. Iuran bulanan 5% ditagih setiap bulan.
+                    potongan di muka. Pengembalian penuh sebesar pokok pinjaman.
                   </p>
                 </div>
                 <HandCoins size={58} strokeWidth={1.4} />
