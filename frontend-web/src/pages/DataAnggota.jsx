@@ -1,4 +1,4 @@
-import { useMemo, useState } from "react";
+import { useEffect, useMemo, useState } from "react";
 import {
   Users,
   ShieldCheck,
@@ -8,7 +8,8 @@ import {
   X,
   CheckCircle,
   XCircle,
-  Trash2
+  Trash2,
+  RefreshCw
 } from "lucide-react";
 
 import { useKoperasi } from "../context/KoperasiContext";
@@ -19,7 +20,7 @@ import "./DataAnggota.css";
 import "./Modules.css";
 
 export default function DataAnggota() {
-  const { members, verifyMember, deleteMember } = useKoperasi();
+  const { members, verifyMember, deleteMember, refresh } = useKoperasi();
 
   const [tab, setTab] = useState("anggota");
   const [search, setSearch] = useState("");
@@ -28,8 +29,28 @@ export default function DataAnggota() {
   const [rejectTarget, setRejectTarget] = useState(null);
   const [reason, setReason] = useState("");
   const [saving, setSaving] = useState(false);
+  const [reloading, setReloading] = useState(false);
   const [error, setError] = useState("");
   const [pageError, setPageError] = useState("");
+
+  const muatUlang = async () => {
+    setReloading(true);
+    try {
+      await refresh();
+    } catch (err) {
+      setPageError(err?.message || "Gagal memuat ulang data anggota.");
+    } finally {
+      setReloading(false);
+    }
+  };
+
+  /* Pendaftar baru langsung terlihat tanpa admin harus reload halaman. */
+  useEffect(() => {
+    const timer = setInterval(() => {
+      refresh().catch(() => {});
+    }, 15000);
+    return () => clearInterval(timer);
+  }, [refresh]);
 
   const pending = useMemo(
     () => members.filter((item) => item.status === "pending"),
@@ -126,6 +147,18 @@ export default function DataAnggota() {
           ACC pendaftaran mahasiswa oleh tim Humas. Hanya akun terverifikasi
           yang dapat bertransaksi, berjualan, dan mengajukan dana darurat.
         </p>
+      </div>
+
+      <div className="anggota-refresh-row">
+        <button
+          type="button"
+          className="anggota-refresh-btn"
+          onClick={muatUlang}
+          disabled={reloading}
+        >
+          <RefreshCw size={15} className={reloading ? "spin" : ""} />
+          {reloading ? "Memuat..." : "Muat Ulang Data Anggota"}
+        </button>
       </div>
 
       <div className="anggota-tabs">

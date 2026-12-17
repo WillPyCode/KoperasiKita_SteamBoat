@@ -3,6 +3,7 @@ package com.example.demokoperasikita;
 import android.content.Intent;
 import android.graphics.Color;
 import android.graphics.Typeface;
+import android.net.Uri;
 import android.os.Bundle;
 import android.view.Gravity;
 import android.view.View;
@@ -169,6 +170,17 @@ public class AdminActivity extends AppCompatActivity {
             list.addView(baris(member.optString("nama", "-"),
                     member.optString("nim", "-") + " · "
                             + member.optString("statusLabel", "")));
+
+            if ("pending".equals(member.optString("status"))) {
+                LinearLayout aksi = new LinearLayout(this);
+                aksi.setOrientation(LinearLayout.HORIZONTAL);
+                aksi.addView(tombol("Setujui", () ->
+                        verifikasiAnggota(member.optString("id"), "approve", "")));
+                aksi.addView(tombol("Tolak", () ->
+                        verifikasiAnggota(member.optString("id"), "reject",
+                                "Ditolak oleh pengurus.")));
+                list.addView(aksi);
+            }
         }
 
         root.addView(kartu(list));
@@ -268,6 +280,27 @@ public class AdminActivity extends AppCompatActivity {
         });
         isi.addView(keluar);
 
+        com.google.android.material.button.MaterialButton panelWeb =
+                new com.google.android.material.button.MaterialButton(this);
+        panelWeb.setText("Buka Panel Admin Web (lengkap)");
+        panelWeb.setTextSize(12);
+        panelWeb.setAllCaps(false);
+        panelWeb.setTextColor(getColor(R.color.kk_teal_dark));
+        panelWeb.setBackgroundTintList(getColorStateList(R.color.kk_mint_light));
+
+        LinearLayout.LayoutParams lpWeb = new LinearLayout.LayoutParams(
+                ViewGroup.LayoutParams.MATCH_PARENT, dp(48));
+        lpWeb.topMargin = dp(12);
+        panelWeb.setLayoutParams(lpWeb);
+        panelWeb.setOnClickListener(v -> {
+            Intent browser = new Intent(
+                    Intent.ACTION_VIEW,
+                    Uri.parse(ApiClient.BASE_URL + "/admin")
+            );
+            startActivity(browser);
+        });
+        isi.addView(panelWeb);
+
         root.addView(kartu(isi));
     }
 
@@ -339,6 +372,31 @@ public class AdminActivity extends AppCompatActivity {
         tombol.setLayoutParams(lp);
         tombol.setOnClickListener(v -> aksi.run());
         return tombol;
+    }
+
+    private void verifikasiAnggota(String idEksternal, String action, String reason) {
+        try {
+            JSONObject body = new JSONObject();
+            body.put("action", action);
+            body.put("reason", reason);
+
+            api.put("/api/v2/members/" + idEksternal + "/verify", body, result -> {
+                if (!result.isSuccess()) {
+                    Toast.makeText(this, result.error(), Toast.LENGTH_LONG).show();
+                    return;
+                }
+
+                Toast.makeText(
+                        this,
+                        "approve".equals(action)
+                                ? "Anggota disetujui."
+                                : "Pendaftaran ditolak.",
+                        Toast.LENGTH_SHORT
+                ).show();
+                muatData();
+            });
+        } catch (Exception ignored) {
+        }
     }
 
     private void ubahStatus(long id, String status) {
