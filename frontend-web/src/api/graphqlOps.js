@@ -72,6 +72,7 @@ export const GRAPHQL_OPS = [
     "method": "GET",
     "path": "/v2/student/products",
     "query": [
+      "limit",
       "search",
       "kategori",
       "harga_min",

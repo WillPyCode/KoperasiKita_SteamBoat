@@ -35,6 +35,7 @@ op("query", "GET", "/v2/public/pajak/:token", "publicPajak");
 
 op("query", "GET", "/v2/student/bootstrap", "studentBootstrap");
 op("query", "GET", "/v2/student/products", "studentProducts", [
+  "limit",
   "search",
   "kategori",
   "harga_min",
