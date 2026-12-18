@@ -368,14 +368,14 @@
                             android:layout_width="0dp"
                             android:layout_height="wrap_content"
                             android:layout_weight="1"
-                            android:text="Simpanan wajib"
+                            android:text="Iuran wajib peminjam"
                             android:textColor="@color/kk_text_secondary"
                             android:textSize="13sp" />
 
                         <TextView
                             android:layout_width="wrap_content"
                             android:layout_height="wrap_content"
-                            android:text="Rp10.000"
+                            android:text="5% / bulan"
                             android:textColor="@color/kk_text_primary"
                             android:textSize="13sp"
                             android:textStyle="bold" />
@@ -392,7 +392,7 @@
                             android:layout_width="0dp"
                             android:layout_height="wrap_content"
                             android:layout_weight="1"
-                            android:text="Biaya administrasi"
+                            android:text="Minimal iuran"
                             android:textColor="@color/kk_text_secondary"
                             android:textSize="13sp" />
 
@@ -432,7 +432,7 @@
             android:layout_marginTop="14dp"
             android:background="@drawable/bg_kk_info"
             android:padding="15dp"
-            android:text="Informasi simpanan mengikuti ketentuan keanggotaan koperasi."
+            android:text="Iuran wajib bulanan peminjam = 5% dari total pokok pinjaman aktif (minimal Rp1.000)."
             android:textColor="@color/kk_teal"
             android:textSize="12sp"
             android:lineSpacingExtra="4dp" />

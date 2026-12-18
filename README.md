@@ -72,7 +72,7 @@ NIM dan email kampus tersebut.
 
 ## Fitur utama
 
-- Pendaftaran mahasiswa dengan validasi NIM + email kampus terhadap data induk (`mahasiswa_induk`), lalu persetujuan admin.
+- Pendaftaran mahasiswa dengan NIM dan email kampus, lalu persetujuan admin.
 - Katalog 40 produk dari 9 lapak, pencarian, filter, dan pengurutan.
 - Keranjang, checkout multi-item per lapak, dan pengurangan stok transaksional.
 - Pembayaran KoperasiPay, QRIS internal, dan transfer manual.
@@ -143,7 +143,9 @@ KoperasiKita_SteamBoat/
 ## Aplikasi Android
 
 Aplikasi Android memakai backend dan database yang sama dengan web
-(`/api/v2`), bukan data contoh. Panduan perintah lengkap ada di
+(`/api/v2`), bukan data contoh. Klien jaringan memakai **Retrofit2 + Gson**,
+pemuatan gambar memakai **Glide**, dan base URL default adalah
+`https://koperasikita.rxac.my.id` (bisa diganti saat build: `-PapiBaseUrl=...`). Panduan perintah lengkap ada di
 `COMMAND_ANDROID.txt`.
 
 ```powershell

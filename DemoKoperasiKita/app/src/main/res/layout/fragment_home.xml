@@ -1125,7 +1125,7 @@
                             android:layout_height="wrap_content"
                             android:layout_weight="1"
                             android:layout_marginStart="10dp"
-                            android:text="Total pinjaman aktif dibatasi maksimal 75% dari kas koperasi untuk menjaga stabilitas keuangan."
+                            android:text="Pengajuan dana darurat diperiksa pengurus koperasi sebelum dicairkan."
                             android:textColor="@color/kk_teal"
                             android:textSize="11sp"
                             android:lineSpacingExtra="3dp" />

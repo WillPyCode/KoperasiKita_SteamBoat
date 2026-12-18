@@ -965,24 +965,15 @@ public class LoginActivity extends AppCompatActivity {
 
                 "BR-04, BR-06, BR-07",
 
-                "• Mahasiswa terverifikasi dikenakan "
-                        + "Iuran Wajib Rp11.000/bulan."
+                "\u2022 Pinjaman dana darurat dicairkan penuh tanpa biaya admin (0%)."
+                + "\n\n\u2022 Iuran wajib bulanan peminjam = 5% x total pokok pinjaman aktif "
+                + "(minimal Rp1.000/bulan)."
 
-                        + "\n\n  Rp10.000 Simpanan Wajib"
-                        + "\n  Rp1.000 Biaya Admin"
+                + "\n\n\u2022 Pengembalian dana darurat sebesar pokok pinjaman "
+                + "melalui saldo KoperasiPay."
 
-                        + "\n\n• Jika saldo kurang saat auto-debit, "
-                        + "tunggakan bertambah dan menu "
-                        + "Pinjaman terkunci sementara."
-
-                        + "\n\n• Penarikan jaminan (Resign) "
-                        + "kurang dari 30 hari dikenakan "
-                        + "penalti 30%."
-
-                        + "\n\n  Pencairan: Rp17.500."
-
-                        + "\n\n• Resign setelah 30 hari atau lebih "
-                        + "cair 100% utuh."
+                + "\n\n\u2022 Top up KoperasiPay langsung menambah saldo "
+                + "(simulasi internal)."
         );
 
         // =====================================

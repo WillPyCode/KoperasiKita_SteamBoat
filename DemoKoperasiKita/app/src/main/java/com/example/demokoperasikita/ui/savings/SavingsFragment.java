@@ -322,11 +322,11 @@ public class SavingsFragment extends Fragment {
         if (isMahasiswa) {
 
             tvMonthlyTitle.setText(
-                    "Iuran wajib mahasiswa"
+                    "Iuran wajib bulanan"
             );
 
             tvMonthlyAmount.setText(
-                    "Rp11.000 / bulan"
+                    "5% pokok aktif"
             );
 
             layoutMonthlyBreakdown.setVisibility(
@@ -335,11 +335,8 @@ public class SavingsFragment extends Fragment {
 
             tvSavingsInfo.setText(
 
-                    "Iuran wajib mahasiswa terdiri dari "
-                            + "Rp10.000 simpanan wajib dan "
-                            + "Rp1.000 biaya administrasi. "
-                            + "Iuran berlaku bagi mahasiswa "
-                            + "yang telah terverifikasi."
+                    "Iuran wajib bulanan peminjam = 5% x total pokok pinjaman aktif "
+                + "(minimal Rp1.000/bulan). Dibayar lewat menu KoperasiPay."
             );
 
         } else {

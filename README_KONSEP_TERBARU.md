@@ -2,7 +2,7 @@
 
 Implementasi konsep terbaru di atas aplikasi admin yang sudah ada:
 
-- Pendaftaran mahasiswa dengan validasi **NIM + email kampus** terhadap `mahasiswa_induk`.
+- Pendaftaran mahasiswa dengan **NIM + email kampus**, lalu persetujuan Humas (admin).
 - **Humas** menyetujui/menolak pendaftaran (`pending → verified / rejected`).
 - **Marketplace** lapak mahasiswa, produk/jasa, pesanan, pembayaran transfer/QRIS, unggah bukti.
 - **Event tenant**: event koperasi + pendaftaran booth mahasiswa dengan persetujuan admin.

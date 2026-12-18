@@ -5,35 +5,44 @@ import android.os.Looper;
 
 import com.example.demokoperasikita.BuildConfig;
 import com.example.demokoperasikita.KoperasiApp;
+import com.google.gson.Gson;
+import com.google.gson.JsonElement;
+import com.google.gson.JsonNull;
+import com.google.gson.JsonParser;
 
-import org.json.JSONException;
 import org.json.JSONObject;
 
-import java.io.BufferedReader;
-import java.io.InputStream;
-import java.io.InputStreamReader;
-import java.io.OutputStream;
-import java.net.HttpURLConnection;
-import java.net.URL;
-import java.nio.charset.StandardCharsets;
+import java.io.IOException;
+import java.util.HashMap;
+import java.util.Map;
 import java.util.concurrent.ExecutorService;
 import java.util.concurrent.Executors;
+import java.util.concurrent.TimeUnit;
+
+import okhttp3.MediaType;
+import okhttp3.MultipartBody;
+import okhttp3.OkHttpClient;
+import okhttp3.RequestBody;
+import retrofit2.Call;
+import retrofit2.Response;
+import retrofit2.Retrofit;
+import retrofit2.converter.gson.GsonConverterFactory;
 
 /**
- * Klien HTTP tipis untuk API KoperasiKita.
- * Semua permintaan berjalan di background dan hasilnya dikirim ke main thread.
+ * Klien API KoperasiKita berbasis Retrofit + Gson.
+ *
+ * Semua request (GET/POST/PUT/DELETE/multipart) dikirim melalui ApiService
+ * (Retrofit) dan di-parse oleh Gson. Hasil tetap dibungkus ApiResult agar
+ * kontrak lama dengan Repository tidak berubah.
  */
 public final class ApiClient {
 
     public static final String BASE_URL = BuildConfig.API_BASE_URL;
 
-    private static final int CONNECT_TIMEOUT_MS = 5000;
-    private static final int READ_TIMEOUT_MS = 20000;
-
     /**
      * Urutan alamat backend:
      * 1. localhost perangkat (dipakai bersama "adb reverse tcp:3000 tcp:3000")
-     * 2. 10.0.2.2 (localhost komputer dari emulator Android)
+     * 2. API_BASE_URL (produksi HTTPS / IP LAN / emulator)
      */
     private static final String[] BASE_URLS = {
             "http://127.0.0.1:3000",
@@ -49,8 +58,29 @@ public final class ApiClient {
 
     private final ExecutorService executor = Executors.newFixedThreadPool(3);
     private final Handler mainHandler = new Handler(Looper.getMainLooper());
+    private final Gson gson = new Gson();
+    private final ApiService service;
 
     private ApiClient() {
+        OkHttpClient client = new OkHttpClient.Builder()
+                .connectTimeout(8, TimeUnit.SECONDS)
+                .readTimeout(20, TimeUnit.SECONDS)
+                .writeTimeout(20, TimeUnit.SECONDS)
+                .build();
+
+        String base = BASE_URL == null ? "https://koperasikita.rxac.my.id" : BASE_URL.trim();
+
+        if (!base.endsWith("/")) {
+            base = base + "/";
+        }
+
+        Retrofit retrofit = new Retrofit.Builder()
+                .baseUrl(base)
+                .client(client)
+                .addConverterFactory(GsonConverterFactory.create(gson))
+                .build();
+
+        service = retrofit.create(ApiService.class);
     }
 
     public static synchronized ApiClient getInstance() {
@@ -98,6 +128,8 @@ public final class ApiClient {
         }
     }
 
+    /* ---------- API PUBLIK ---------- */
+
     public void get(String path, Callback callback) {
         request("GET", path, null, callback);
     }
@@ -114,40 +146,114 @@ public final class ApiClient {
         request("DELETE", path, null, callback);
     }
 
-    public void postMultipart(
-            String path,
-            String field,
-            String fileName,
-            String mime,
-            byte[] data,
-            Callback callback
-    ) {
-        executor.execute(() -> {
-            ApiResult result;
+    /* ---------- INTERNAL ---------- */
 
-            try {
-                result = executeMultipart(path, field, fileName, mime, data);
-            } catch (Exception error) {
-                android.util.Log.e("KoperasiApi", "upload failed: " + error, error);
-                result = new ApiResult(
-                        0,
-                        errorBody("Gagal mengunggah gambar. Periksa koneksi ke server.")
-                );
+    private Map<String, String> buildHeaders(boolean withJsonContentType) {
+        Map<String, String> headers = new HashMap<>();
+        headers.put("Accept", "application/json");
+
+        String token = SessionStore.token(KoperasiApp.context());
+
+        if (token != null && !token.isEmpty()) {
+            headers.put("Authorization", "Bearer " + token);
+        }
+
+        return headers;
+    }
+
+    private JSONObject jsonObjectDari(JsonElement element) {
+        try {
+            if (element == null || element.isJsonNull()) {
+                return new JSONObject();
             }
+            String raw = gson.toJson(element);
+            if (raw == null || !raw.trim().startsWith("{")) {
+                JSONObject wrap = new JSONObject();
+                wrap.put("data", raw == null ? JSONObject.NULL : raw);
+                return wrap;
+            }
+            return new JSONObject(raw);
+        } catch (Exception error) {
+            JSONObject fallback = new JSONObject();
+            try {
+                fallback.put("error", "Respons server tidak dikenali.");
+            } catch (Exception ignored) {
+            }
+            return fallback;
+        }
+    }
 
-            ApiResult finalResult = result;
-            mainHandler.post(() -> callback.onResult(finalResult));
-        });
+    private JsonElement parseErrorBody(retrofit2.Response<JsonElement> response) {
+        try {
+            if (response.errorBody() == null) return JsonNull.INSTANCE;
+            String text = response.errorBody().string();
+            if (text == null || text.trim().isEmpty()) return JsonNull.INSTANCE;
+            return JsonParser.parseString(text);
+        } catch (Exception error) {
+            return JsonNull.INSTANCE;
+        }
+    }
+
+    private JsonElement parseJson(JSONObject body) {
+        if (body == null) return JsonNull.INSTANCE;
+        try {
+            return JsonParser.parseString(body.toString());
+        } catch (Exception error) {
+            return new com.google.gson.JsonObject();
+        }
+    }
+
+    private ApiResult kirimSekali(String base, String method, String path, JSONObject body)
+            throws IOException {
+        String url = base.replaceAll("/+$", "") + path;
+        Map<String, String> headers = buildHeaders(body != null);
+        Call<JsonElement> call;
+
+        switch (method) {
+            case "POST":
+                call = service.post(url, headers, parseJson(body));
+                break;
+            case "PUT":
+                call = service.put(url, headers, parseJson(body));
+                break;
+            case "DELETE":
+                call = service.delete(url, headers);
+                break;
+            case "GET":
+            default:
+                call = service.get(url, headers);
+                break;
+        }
+
+        Response<JsonElement> response = call.execute();
+        int status = response.code();
+        android.util.Log.d("KoperasiApi", method + " " + path + " -> " + status + " (Retrofit)");
+
+        JsonElement data = response.isSuccessful() ? response.body() : parseErrorBody(response);
+        return new ApiResult(status, jsonObjectDari(data));
     }
 
     private void request(String method, String path, JSONObject body, Callback callback) {
         executor.execute(() -> {
-            ApiResult result;
+            ApiResult result = null;
+            IOException lastError = null;
 
-            try {
-                result = execute(method, path, body);
-            } catch (Exception error) {
-                android.util.Log.e("KoperasiApi", "request failed: " + error, error);
+            for (String base : BASE_URLS) {
+                try {
+                    result = kirimSekali(base, method, path, body);
+                    break;
+                } catch (IOException error) {
+                    lastError = error;
+                } catch (Exception error) {
+                    android.util.Log.e("KoperasiApi", "request failed: " + error, error);
+                    lastError = new IOException(error.getMessage(), error);
+                }
+            }
+
+            if (result == null) {
+                if (lastError != null) {
+                    android.util.Log.e("KoperasiApi", "request failed: " + lastError, lastError);
+                }
                 result = new ApiResult(
                         0,
                         errorBody(
@@ -161,175 +267,58 @@ public final class ApiClient {
         });
     }
 
-    private ApiResult execute(String method, String path, JSONObject body) throws Exception {
-        Exception lastError = null;
-
-        for (String base : BASE_URLS) {
-            try {
-                return executeOnce(base, method, path, body);
-            } catch (java.io.IOException error) {
-                lastError = error;
-            }
-        }
-
-        throw lastError != null
-                ? lastError
-                : new IllegalStateException("Tidak ada alamat backend yang dapat dijangkau.");
-    }
-
-    private ApiResult executeMultipart(
+    public void postMultipart(
             String path,
             String field,
             String fileName,
             String mime,
-            byte[] data
-    ) throws Exception {
-        Exception lastError = null;
+            byte[] data,
+            Callback callback
+    ) {
+        executor.execute(() -> {
+            ApiResult result = null;
+            IOException lastError = null;
 
-        for (String base : BASE_URLS) {
-            HttpURLConnection connection = null;
-
-            try {
-                String boundary = "----KoperasiKita" + System.currentTimeMillis();
-
-                connection = (HttpURLConnection) new URL(base + path).openConnection();
-                connection.setRequestMethod("POST");
-                connection.setConnectTimeout(CONNECT_TIMEOUT_MS);
-                connection.setReadTimeout(READ_TIMEOUT_MS);
-                connection.setDoOutput(true);
-                connection.setRequestProperty("Accept", "application/json");
-                connection.setRequestProperty(
-                        "Content-Type",
-                        "multipart/form-data; boundary=" + boundary
-                );
-
-                String token = SessionStore.token(KoperasiApp.context());
-
-                if (token != null && !token.isEmpty()) {
-                    connection.setRequestProperty("Authorization", "Bearer " + token);
-                }
-
-                try (java.io.DataOutputStream output =
-                             new java.io.DataOutputStream(connection.getOutputStream())) {
-                    output.writeBytes("--" + boundary + "\r\n");
-                    output.writeBytes(
-                            "Content-Disposition: form-data; name=\"" + field
-                                    + "\"; filename=\"" + fileName + "\"\r\n"
-                    );
-                    output.writeBytes("Content-Type: " + mime + "\r\n\r\n");
-                    output.write(data);
-                    output.writeBytes("\r\n--" + boundary + "--\r\n");
-                    output.flush();
-                }
-
-                int status = connection.getResponseCode();
-                android.util.Log.d("KoperasiApi", "UPLOAD " + path + " -> " + status);
-                InputStream stream = status >= 400
-                        ? connection.getErrorStream()
-                        : connection.getInputStream();
-                String text = read(stream);
-                JSONObject json = new JSONObject();
-
-                if (text != null && !text.trim().isEmpty()) {
-                    try {
-                        json = new JSONObject(text);
-                    } catch (JSONException error) {
-                        json.put("error", "Respons server tidak dikenali.");
-                    }
-                }
-
-                return new ApiResult(status, json);
-
-            } catch (java.io.IOException error) {
-                lastError = error;
-            } finally {
-                if (connection != null) {
-                    connection.disconnect();
-                }
-            }
-        }
-
-        throw lastError != null
-                ? lastError
-                : new IllegalStateException("Tidak ada alamat backend yang dapat dijangkau.");
-    }
-
-    private ApiResult executeOnce(
-            String base,
-            String method,
-            String path,
-            JSONObject body
-    ) throws Exception {
-        HttpURLConnection connection = null;
-
-        try {
-            URL url = new URL(base + path);
-            connection = (HttpURLConnection) url.openConnection();
-            connection.setRequestMethod(method);
-            connection.setConnectTimeout(CONNECT_TIMEOUT_MS);
-            connection.setReadTimeout(READ_TIMEOUT_MS);
-            connection.setRequestProperty("Accept", "application/json");
-
-            String token = SessionStore.token(KoperasiApp.context());
-
-            if (token != null && !token.isEmpty()) {
-                connection.setRequestProperty("Authorization", "Bearer " + token);
-            }
-
-            if (body != null) {
-                byte[] payload = body.toString().getBytes(StandardCharsets.UTF_8);
-                connection.setDoOutput(true);
-                connection.setFixedLengthStreamingMode(payload.length);
-                connection.setRequestProperty("Content-Type", "application/json; charset=utf-8");
-
-                try (OutputStream output = connection.getOutputStream()) {
-                    output.write(payload);
-                }
-            }
-
-            int status = connection.getResponseCode();
-            android.util.Log.d("KoperasiApi", method + " " + path + " -> " + status);
-            InputStream stream = status >= 400
-                    ? connection.getErrorStream()
-                    : connection.getInputStream();
-            String text = read(stream);
-
-            JSONObject json = new JSONObject();
-
-            if (text != null && !text.trim().isEmpty()) {
+            for (String base : BASE_URLS) {
                 try {
-                    json = new JSONObject(text);
-                } catch (JSONException error) {
-                    json.put("error", "Respons server tidak dikenali.");
+                    RequestBody fileBody = RequestBody.create(
+                            data,
+                            MediaType.parse(mime == null ? "application/octet-stream" : mime)
+                    );
+                    MultipartBody.Part part = MultipartBody.Part.createFormData(field, fileName, fileBody);
+
+                    String url = base.replaceAll("/+$", "") + path;
+                    Map<String, String> headers = buildHeaders(false);
+
+                    Call<JsonElement> call = service.postMultipart(url, headers, part);
+                    Response<JsonElement> response = call.execute();
+                    int status = response.code();
+                    android.util.Log.d("KoperasiApi", "UPLOAD " + path + " -> " + status + " (Retrofit)");
+
+                    JsonElement isi = response.isSuccessful() ? response.body() : parseErrorBody(response);
+                    result = new ApiResult(status, jsonObjectDari(isi));
+                    break;
+                } catch (IOException error) {
+                    lastError = error;
+                } catch (Exception error) {
+                    android.util.Log.e("KoperasiApi", "upload failed: " + error, error);
+                    lastError = new IOException(error.getMessage(), error);
                 }
             }
 
-            return new ApiResult(status, json);
-
-        } finally {
-            if (connection != null) {
-                connection.disconnect();
+            if (result == null) {
+                if (lastError != null) {
+                    android.util.Log.e("KoperasiApi", "upload failed: " + lastError, lastError);
+                }
+                result = new ApiResult(
+                        0,
+                        errorBody("Gagal mengunggah gambar. Periksa koneksi ke server.")
+                );
             }
-        }
-    }
 
-    private String read(InputStream stream) throws Exception {
-        if (stream == null) {
-            return "";
-        }
-
-        StringBuilder builder = new StringBuilder();
-
-        try (BufferedReader reader = new BufferedReader(
-                new InputStreamReader(stream, StandardCharsets.UTF_8))) {
-            String line;
-
-            while ((line = reader.readLine()) != null) {
-                builder.append(line);
-            }
-        }
-
-        return builder.toString();
+            ApiResult finalResult = result;
+            mainHandler.post(() -> callback.onResult(finalResult));
+        });
     }
 
     private static JSONObject errorBody(String message) {
@@ -337,7 +326,7 @@ public final class ApiClient {
 
         try {
             body.put("error", message);
-        } catch (JSONException ignored) {
+        } catch (Exception ignored) {
         }
 
         return body;
