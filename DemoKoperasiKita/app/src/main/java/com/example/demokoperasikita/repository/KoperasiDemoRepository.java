@@ -477,7 +477,7 @@ public class KoperasiDemoRepository {
                     induk.setJumlahPesanan(induk.getJumlahPesanan() + 1);
                     induk.setItemTitle("Checkout Bersama · " + induk.getJumlahPesanan() + " pesanan");
                     induk.setBisaDiselesaikan(induk.isBisaDiselesaikan() && order.isBisaDiselesaikan());
-                    induk.setBisaDibatalkan(induk.isBisaDibatalkan() || order.isBisaDibatalkan());
+                    induk.setBisaDibatalkan(induk.isBisaDibatalkan() && order.isBisaDibatalkan());
                 }
 
                 if (!row.optString("penjual", "").isEmpty()) {
@@ -1497,26 +1497,6 @@ public class KoperasiDemoRepository {
         });
     }
 
-    public void confirmTopUp(String code, String otp, ResultCallback callback) {
-        JSONObject body = new JSONObject();
-
-        try {
-            body.put("code", code);
-            body.put("otp", otp);
-        } catch (Exception ignored) {
-        }
-
-        api.post("/api/v2/student/wallet/topup/confirm", body, result -> {
-            if (!result.isSuccess()) {
-                callback.onDone(result.error(), null);
-                return;
-            }
-
-            loadDashboard((error, info) ->
-                    callback.onDone(error, "Top up berhasil. Saldo KoperasiPay bertambah."));
-        });
-    }
-
     // ==========================================
     // PINJAMAN
     // ==========================================
@@ -1677,7 +1657,7 @@ public class KoperasiDemoRepository {
     }
 
     private static String mapOrderStatus(String status) {
-        switch (status) {
+        switch (status == null ? "" : status) {
             case "selesai":
             case "completed":
                 return "SELESAI";
@@ -1687,6 +1667,9 @@ public class KoperasiDemoRepository {
                 return "DIBATALKAN";
             case "pending_payment":
                 return "MENUNGGU_PEMBAYARAN";
+            case "waiting_verification":
+                return "MENUNGGU_VERIFIKASI";
+            case "confirmed":
             default:
                 return "DIBAYAR_TERTAHAN";
         }
@@ -1731,18 +1714,4 @@ public class KoperasiDemoRepository {
         return System.currentTimeMillis();
     }
 
-    // ==========================================
-    // FITUR YANG BELUM TERSEDIA DI API MOBILE
-    // Form KYC disimpan untuk endpoint verifikasi berikutnya.
-    // ==========================================
-
-    public void updateCategoryBeforeVerif(String newCategory) {
-    }
-
-    public void submitKyc(String nik, String nim, String ktpUri, String ktmUri, String jaminanUri) {
-    }
-
-    public void requestCategoryUpgrade(String ktmUri) {
-    }
 }
-

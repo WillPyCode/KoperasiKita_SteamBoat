@@ -15,7 +15,8 @@
     "test": "node scripts/smoke-test-v2.js",
     "test:qris": "node scripts/test-qris.js",
     "pdf": "node scripts/generate-pdf.js",
-    "gql:client": "node scripts/generate-graphql-client.js"
+    "gql:client": "node scripts/generate-graphql-client.js",
+    "qr:apk": "node scripts/generate-apk-qr.js"
   },
   "keywords": [],
   "author": "",

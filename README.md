@@ -149,13 +149,32 @@ pemuatan gambar memakai **Glide**, dan base URL default adalah
 `COMMAND_ANDROID.txt`.
 
 ```powershell
-adb reverse tcp:3000 tcp:3000
+# build produksi (API default: https://koperasikita.rxac.my.id)
 cd DemoKoperasiKita
-.\gradlew.bat installDebug
+.\gradlew.bat assembleDebug
+
+# build untuk emulator + backend lokal di komputer
+adb reverse tcp:3000 tcp:3000
+.\gradlew.bat installDebug -PapiBaseUrl=http://10.0.2.2:3000
 ```
 
-Untuk HP fisik, ubah `API_BASE_URL` di
-`DemoKoperasiKita/app/build.gradle` menjadi IP LAN komputer, lalu build ulang.
+Untuk HP fisik yang menguji backend lokal, pakai IP LAN komputer pada
+`-PapiBaseUrl=http://192.168.x.x:3000` (cleartext hanya diizinkan untuk
+localhost/emulator; build produksi HTTPS tidak pernah fallback ke HTTP).
+
+Halaman unduh aplikasi ada di `/download` dengan file
+`frontend-web/public/download/koperasikita.apk` dan `qr-apk.png`
+(QR berisi `https://koperasikita.rxac.my.id/download`). Setelah kode Android
+berubah, perbarui halaman unduh memakai:
+
+```powershell
+powershell -ExecutionPolicy Bypass -File scripts\build-apk-download.ps1
+```
+
+Panel admin di Android memakai akun admin yang sama dengan web: tab Beranda
+(tenant event), Anggota (verifikasi), Pesanan (proses/konfirmasi/tolak),
+Pinjaman (setujui/cairkan/lunas), dan Akun (muat ulang, buka panel admin web,
+keluar).
 
 ## Catatan
 

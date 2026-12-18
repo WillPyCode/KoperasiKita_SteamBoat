@@ -719,25 +719,13 @@ public class KycVerificationFragment extends Fragment {
                 return;
             }
 
-            repository.requestCategoryUpgrade(
-                    ktmUri.toString()
-            );
-
             Toast.makeText(
-
-                    requireContext(),
-
-                    "Pengajuan upgrade dikirim dalam mode demo.",
-
-                    Toast.LENGTH_LONG
-
-            ).show();
-
-            Navigation.findNavController(
-                    requireView()
-            ).navigateUp();
-
-            return;
+                requireContext(),
+                "Pengajuan upgrade kategori belum tersedia di aplikasi. "
+                        + "Hubungi pengurus (Humas) melalui panel web KoperasiKita.",
+                Toast.LENGTH_LONG
+        ).show();
+        return;
         }
 
         if (user.isVerified()) {
@@ -796,57 +784,13 @@ public class KycVerificationFragment extends Fragment {
             return;
         }
 
-        // =====================================
-        // PENGAJUAN DEMO BAWAAN
-        // =====================================
-
-        String ktpDocument =
-                ktpUri != null
-                        ? ktpUri.toString()
-                        : "demo_ktp.jpg";
-
-        String ktmDocument =
-                ktmUri != null
-                        ? ktmUri.toString()
-                        : "demo_ktm.jpg";
-
-        String jaminanDocument =
-                jaminanUri != null
-                        ? jaminanUri.toString()
-                        : "demo_jaminan.jpg";
-
-        // TETAP MENGGUNAKAN REPOSITORY BAWAAN
-
-        repository.updateCategoryBeforeVerif(
-                selectedCategory
-        );
-
-        repository.submitKyc(
-
-                nik,
-
-                nim,
-
-                ktpDocument,
-
-                ktmDocument,
-
-                jaminanDocument
-        );
-
+        // API KoperasiKita belum menyediakan endpoint pengajuan KYC dari aplikasi.
+        // Verifikasi anggota dilakukan pengurus (Humas) lewat panel admin web.
         Toast.makeText(
-
                 requireContext(),
-
-                "Pengajuan KYC simulasi berhasil dikirim. "
-                        + "Gunakan Control Demo untuk pemeriksaan.",
-
+                "Pengajuan KYC belum tersedia di aplikasi. "
+                        + "Verifikasi akun dilakukan pengurus (Humas) melalui panel web KoperasiKita.",
                 Toast.LENGTH_LONG
-
         ).show();
-
-        Navigation.findNavController(
-                requireView()
-        ).navigateUp();
     }
 }

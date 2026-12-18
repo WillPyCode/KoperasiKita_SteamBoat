@@ -174,19 +174,28 @@ public class OrdersAdapter extends
                     if (listener != null) listener.onPayClick(order);
                 });
             }
-        } else {
-            holder.tvOrderStatus.setText("Diproses");
+        } else if ("MENUNGGU_VERIFIKASI".equals(status)) {
+            holder.tvOrderStatus.setText("Menunggu Verifikasi");
             holder.tvOrderStatus.setBackgroundResource(R.drawable.bg_badge_yellow);
             holder.tvOrderStatus.setTextColor(ContextCompat.getColor(
                     holder.itemView.getContext(), R.color.kk_pending));
             holder.tvOrderEscrowInfo.setText(
                     isBuyer
-                            ? "Dana ditahan dengan aman. Tekan Diterima setelah pesanan sampai."
-                            : "Menunggu pembeli mengonfirmasi pesanan.");
+                            ? "Pembayaran sedang diverifikasi penjual. Pesanan belum dapat diterima."
+                            : "Menunggu verifikasi pembayaran dari pembeli.");
             holder.tvOrderEscrowInfo.setTextColor(ContextCompat.getColor(
-                    holder.itemView.getContext(), R.color.kk_teal));
+                    holder.itemView.getContext(), R.color.kk_pending));
+        } else {
+            holder.tvOrderStatus.setText("Diproses");
+            holder.tvOrderStatus.setBackgroundResource(R.drawable.bg_badge_yellow);
+            holder.tvOrderStatus.setTextColor(ContextCompat.getColor(
+                    holder.itemView.getContext(), R.color.kk_pending));
 
-            if (isBuyer) {
+            if (isBuyer && order.isBisaDiselesaikan()) {
+                holder.tvOrderEscrowInfo.setText(
+                        "Dana ditahan dengan aman. Tekan Diterima setelah pesanan sampai.");
+                holder.tvOrderEscrowInfo.setTextColor(ContextCompat.getColor(
+                        holder.itemView.getContext(), R.color.kk_teal));
                 holder.btnCompleteOrder.setText(
                         order.isGrup() ? "Diterima Semua" : "Diterima");
                 holder.btnCompleteOrder
@@ -196,10 +205,17 @@ public class OrdersAdapter extends
                 holder.btnCompleteOrder.setOnClickListener(v -> {
                     if (listener != null) listener.onCompleteClick(order);
                 });
+            } else {
+                holder.tvOrderEscrowInfo.setText(
+                        isBuyer
+                                ? "Pesanan sedang diproses penjual."
+                                : "Menunggu pembeli mengonfirmasi pesanan.");
+                holder.tvOrderEscrowInfo.setTextColor(ContextCompat.getColor(
+                        holder.itemView.getContext(), R.color.kk_teal));
             }
         }
 
-        if (isBuyer) {
+        if (isBuyer && order.isBisaDibatalkan()) {
             holder.btnCancelOrder.setText(
                     order.isGrup() ? "Batalkan Semua" : "Batalkan Pesanan");
             holder.btnCancelOrder.setVisibility(View.VISIBLE);

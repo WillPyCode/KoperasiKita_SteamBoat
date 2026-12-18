@@ -336,8 +336,8 @@ public class OrdersFragment extends Fragment {
 
                 String status = order.getStatus();
 
-                if ("DIBAYAR_TERTAHAN".equals(status)) {
-
+                if ("DIBAYAR_TERTAHAN".equals(status)
+                        || "MENUNGGU_VERIFIKASI".equals(status)) {
                     activeCount++;
 
                     double total = order.getTotalPrice();
@@ -383,9 +383,9 @@ public class OrdersFragment extends Fragment {
             for (Order order : allOrders) {
 
                 if ("SEMUA".equals(selectedStatus)
-                        || selectedStatus.equals(
-                        order.getStatus()
-                )) {
+                        || selectedStatus.equals(order.getStatus())
+                        || ("DIBAYAR_TERTAHAN".equals(selectedStatus)
+                        && "MENUNGGU_VERIFIKASI".equals(order.getStatus()))) {
 
                     filtered.add(order);
                 }
@@ -396,9 +396,15 @@ public class OrdersFragment extends Fragment {
 
         if (btnCancelAllOrders != null) {
             boolean ada = false;
+            User current = repository.getCurrentUser().getValue();
+            String currentId = current != null ? current.getId() : "";
 
             for (Order order : allOrders) {
-                if (java.util.Arrays.asList("pending_payment", "confirmed").contains(order.getStatus())) {
+                if (order != null
+                        && currentId != null
+                        && !currentId.isEmpty()
+                        && currentId.equals(order.getBuyerId())
+                        && order.isBisaDibatalkan()) {
                     ada = true;
                     break;
                 }
@@ -532,20 +538,26 @@ public class OrdersFragment extends Fragment {
     // VALIDASI PEMBELI
 
     private boolean canCompleteOrder(Order order) {
-
-        User user =
-                repository.getCurrentUser().getValue();
+        User user = repository.getCurrentUser().getValue();
 
         return user != null
                 && user.getId() != null
                 && !user.getId().isEmpty()
                 && order != null
-                && user.getId().equals(
-                order.getBuyerId()
-        )
-                && "DIBAYAR_TERTAHAN".equals(
-                order.getStatus()
-        );
+                && user.getId().equals(order.getBuyerId())
+                && "DIBAYAR_TERTAHAN".equals(order.getStatus())
+                && order.isBisaDiselesaikan();
+    }
+
+    private boolean canCancelOrder(Order order) {
+        User user = repository.getCurrentUser().getValue();
+
+        return user != null
+                && user.getId() != null
+                && !user.getId().isEmpty()
+                && order != null
+                && user.getId().equals(order.getBuyerId())
+                && order.isBisaDibatalkan();
     }
 
     // DIALOG KONFIRMASI
@@ -646,21 +658,28 @@ public class OrdersFragment extends Fragment {
     private void showCancelConfirmation(Order order) {
         if (processing || order == null) return;
 
-        String pesan = order.isGrup()
-                ? "Batalkan " + order.getJumlahPesanan()
+        final Order target = findCurrentOrder(order);
+
+        if (!canCancelOrder(target)) {
+            showMessage("Pesanan tidak dapat dibatalkan oleh akun ini.");
+            return;
+        }
+
+        String pesan = target.isGrup()
+                ? "Batalkan " + target.getJumlahPesanan()
                         + " pesanan sekaligus? Dana yang ditahan dikembalikan ke KoperasiPay kamu."
                 : "Batalkan pesanan ini? Dana yang ditahan dikembalikan ke KoperasiPay kamu.";
 
         Konfirmasi.tampilkan(
                 requireContext(),
-                order.isGrup() ? "Batalkan semua pesanan?" : "Batalkan pesanan?",
+                target.isGrup() ? "Batalkan semua pesanan?" : "Batalkan pesanan?",
                 pesan,
                 "Ya, batalkan",
                 true,
                 () -> {
                     processing = true;
 
-                    repository.cancelGroupOrder(order, (error, info) -> {
+                    repository.cancelGroupOrder(target, (error, info) -> {
                         processing = false;
 
                         if (!isAdded()) return;
@@ -792,8 +811,15 @@ public class OrdersFragment extends Fragment {
     private void konfirmasiBatalkanSemua() {
         int jumlah = 0;
 
+        User current = repository.getCurrentUser().getValue();
+        String currentId = current != null ? current.getId() : "";
+
         for (Order order : allOrders) {
-            if (java.util.Arrays.asList("pending_payment", "confirmed").contains(order.getStatus())) {
+            if (order != null
+                    && currentId != null
+                    && !currentId.isEmpty()
+                    && currentId.equals(order.getBuyerId())
+                    && order.isBisaDibatalkan()) {
                 jumlah++;
             }
         }

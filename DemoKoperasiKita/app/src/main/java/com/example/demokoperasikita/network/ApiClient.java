@@ -44,10 +44,25 @@ public final class ApiClient {
      * 1. localhost perangkat (dipakai bersama "adb reverse tcp:3000 tcp:3000")
      * 2. API_BASE_URL (produksi HTTPS / IP LAN / emulator)
      */
-    private static final String[] BASE_URLS = {
-            "http://127.0.0.1:3000",
-            BuildConfig.API_BASE_URL
-    };
+    private static final String[] BASE_URLS = susunBaseUrls();
+
+    private static String[] susunBaseUrls() {
+        String utama = BuildConfig.API_BASE_URL == null
+                ? "https://koperasikita.rxac.my.id"
+                : BuildConfig.API_BASE_URL.trim();
+
+        // Build produksi (HTTPS): hanya server produksi, tidak pernah fallback ke HTTP lokal.
+        if (utama.toLowerCase(java.util.Locale.ROOT).startsWith("https://")) {
+            return new String[]{utama};
+        }
+
+        // Build pengembangan (HTTP): coba localhost perangkat (adb reverse) lalu alamat build.
+        if (utama.startsWith("http://127.0.0.1:3000") || utama.startsWith("http://localhost:3000")) {
+            return new String[]{utama};
+        }
+
+        return new String[]{"http://127.0.0.1:3000", utama};
+    }
 
     /** Daftar alamat backend untuk pemuat gambar. */
     public static String[] baseUrls() {
