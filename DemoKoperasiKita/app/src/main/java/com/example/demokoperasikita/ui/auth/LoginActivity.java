@@ -736,6 +736,9 @@ public class LoginActivity extends AppCompatActivity {
                 .setView(dialogView)
                 .create();
 
+        EditText etRegNama =
+                dialogView.findViewById(R.id.etRegNama);
+
         EditText etRegNim =
                 dialogView.findViewById(R.id.etRegNim);
 
@@ -747,6 +750,12 @@ public class LoginActivity extends AppCompatActivity {
 
         EditText etRegPassword =
                 dialogView.findViewById(R.id.etRegPassword);
+
+        EditText etRegConfirm =
+                dialogView.findViewById(R.id.etRegConfirm);
+
+        EditText etRegProdi =
+                dialogView.findViewById(R.id.etRegProdi);
 
         CheckBox cbTerms =
                 dialogView.findViewById(R.id.cbTerms);
@@ -766,8 +775,11 @@ public class LoginActivity extends AppCompatActivity {
         dialogView.findViewById(R.id.btnSubmitReg)
                 .setOnClickListener(v -> {
 
-                    String nim = etRegNim.getText()
-                            .toString().trim();
+                    String nama = etRegNama.getText()
+                .toString().trim();
+
+        String nim = etRegNim.getText()
+                .toString().trim();
 
                     String email = etRegEmail.getText()
                             .toString().trim();
@@ -778,15 +790,17 @@ public class LoginActivity extends AppCompatActivity {
                     String pass = etRegPassword.getText()
                             .toString().trim();
 
-                    if (nim.isEmpty()) {
+                    if (nama.length() < 2) {
+            etRegNama.setError("Nama lengkap wajib diisi (minimal 2 karakter)");
+            etRegNama.requestFocus();
+            return;
+        }
 
-                        etRegNim.setError(
-                                "NIM wajib diisi"
-                        );
-
-                        etRegNim.requestFocus();
-                        return;
-                    }
+        if (!nim.matches("[0-9]{5,10}")) {
+            etRegNim.setError("NIM harus 5-10 digit angka");
+            etRegNim.requestFocus();
+            return;
+        }
 
                     if (email.isEmpty()) {
 
@@ -810,24 +824,41 @@ public class LoginActivity extends AppCompatActivity {
                     }
 
                     if (telepon.isEmpty()) {
+            etRegTelepon.setError("Nomor WhatsApp wajib diisi");
+            etRegTelepon.requestFocus();
+            return;
+        }
 
-                        etRegTelepon.setError(
-                                "Nomor WhatsApp wajib diisi"
-                        );
-
-                        etRegTelepon.requestFocus();
-                        return;
-                    }
+        String digitTelp = telepon.replaceAll("[^0-9]", "");
+        if (digitTelp.startsWith("62")) {
+            digitTelp = "0" + digitTelp.substring(2);
+        } else if (digitTelp.startsWith("8")) {
+            digitTelp = "0" + digitTelp;
+        }
+        if (!digitTelp.matches("0[0-9]{8,14}")) {
+            etRegTelepon.setError("Nomor WhatsApp tidak valid. Contoh: 081234567890");
+            etRegTelepon.requestFocus();
+            return;
+        }
 
                     if (pass.length() < 8) {
+            etRegPassword.setError("Kata sandi minimal 8 karakter");
+            etRegPassword.requestFocus();
+            return;
+        }
 
-                        etRegPassword.setError(
-                                "Kata sandi minimal 8 karakter"
-                        );
+        if (pass.length() > 72) {
+            etRegPassword.setError("Kata sandi maksimal 72 karakter");
+            etRegPassword.requestFocus();
+            return;
+        }
 
-                        etRegPassword.requestFocus();
-                        return;
-                    }
+        String konfirmasi = etRegConfirm.getText().toString().trim();
+        if (!pass.equals(konfirmasi)) {
+            etRegConfirm.setError("Konfirmasi kata sandi tidak sesuai");
+            etRegConfirm.requestFocus();
+            return;
+        }
 
                     // CEK PERSETUJUAN SYARAT
 
@@ -860,10 +891,12 @@ public class LoginActivity extends AppCompatActivity {
                     submitButton.setEnabled(false);
 
                     repository.registerStudent(
-                            nim,
-                            email,
-                            telepon,
-                            pass,
+                nama,
+                nim,
+                email,
+                telepon,
+                etRegProdi.getText().toString().trim(),
+                pass,
                             (error, info) -> {
 
                                 submitButton.setEnabled(true);

@@ -72,6 +72,42 @@
             android:textColor="@color/kk_text_secondary"
             android:textSize="13sp" />
 
+        <TextView
+            android:layout_width="wrap_content"
+            android:layout_height="wrap_content"
+            android:layout_marginTop="14dp"
+            android:labelFor="@id/etRegNama"
+            android:text="Nama Lengkap"
+            android:textColor="@color/kk_text_primary"
+            android:textSize="13sp"
+            android:textStyle="bold" />
+
+        <com.google.android.material.textfield.TextInputLayout
+            android:layout_width="match_parent"
+            android:layout_height="wrap_content"
+            android:layout_marginTop="8dp"
+            app:boxBackgroundMode="none"
+            app:hintEnabled="false">
+
+            <com.google.android.material.textfield.TextInputEditText
+                android:id="@+id/etRegNama"
+                android:layout_width="match_parent"
+                android:layout_height="50dp"
+                android:background="@drawable/bg_kk_input"
+                android:backgroundTint="@null"
+                android:paddingStart="14dp"
+                android:paddingEnd="14dp"
+                android:hint="Contoh: Budi Sandira"
+                android:inputType="textPersonName|textCapWords"
+                android:maxLength="80"
+                android:textColor="@color/kk_text_primary"
+                android:textColorHint="@color/kk_placeholder"
+                android:textSize="13sp"
+                android:singleLine="true"
+                android:imeOptions="actionNext" />
+
+        </com.google.android.material.textfield.TextInputLayout>
+
         <!-- NOMOR INDUK MAHASISWA -->
 
         <TextView
@@ -101,6 +137,7 @@
                 android:paddingEnd="14dp"
                 android:hint="Contoh: 2532001"
                 android:inputType="number"
+                android:maxLength="10"
                 android:textColor="@color/kk_text_primary"
                 android:textColorHint="@color/kk_placeholder"
                 android:textSize="13sp"
@@ -116,7 +153,7 @@
             android:layout_height="wrap_content"
             android:layout_marginTop="16dp"
             android:labelFor="@id/etRegEmail"
-            android:text="Email Kampus"
+            android:text="Email"
             android:textColor="@color/kk_text_primary"
             android:textSize="13sp"
             android:textStyle="bold" />
@@ -136,9 +173,45 @@
                 android:backgroundTint="@null"
                 android:paddingStart="14dp"
                 android:paddingEnd="14dp"
-                android:hint="Masukkan alamat email"
+                android:hint="Contoh: nama@student.univ.ac.id"
                 android:inputType="textEmailAddress"
                 android:autofillHints="emailAddress"
+                android:textColor="@color/kk_text_primary"
+                android:textColorHint="@color/kk_placeholder"
+                android:textSize="13sp"
+                android:singleLine="true"
+                android:imeOptions="actionNext" />
+
+        </com.google.android.material.textfield.TextInputLayout>
+
+        <TextView
+            android:layout_width="wrap_content"
+            android:layout_height="wrap_content"
+            android:layout_marginTop="14dp"
+            android:labelFor="@id/etRegProdi"
+            android:text="Program Studi (opsional)"
+            android:textColor="@color/kk_text_primary"
+            android:textSize="13sp"
+            android:textStyle="bold" />
+
+        <com.google.android.material.textfield.TextInputLayout
+            android:layout_width="match_parent"
+            android:layout_height="wrap_content"
+            android:layout_marginTop="8dp"
+            app:boxBackgroundMode="none"
+            app:hintEnabled="false">
+
+            <com.google.android.material.textfield.TextInputEditText
+                android:id="@+id/etRegProdi"
+                android:layout_width="match_parent"
+                android:layout_height="50dp"
+                android:background="@drawable/bg_kk_input"
+                android:backgroundTint="@null"
+                android:paddingStart="14dp"
+                android:paddingEnd="14dp"
+                android:hint="Contoh: Teknik Informatika"
+                android:inputType="textPersonName|textCapWords"
+                android:maxLength="80"
                 android:textColor="@color/kk_text_primary"
                 android:textColorHint="@color/kk_placeholder"
                 android:textSize="13sp"
@@ -176,6 +249,7 @@
                 android:paddingEnd="14dp"
                 android:hint="Contoh: 081234567890"
                 android:inputType="phone"
+                android:maxLength="16"
                 android:autofillHints="phone"
                 android:textColor="@color/kk_text_primary"
                 android:textColorHint="@color/kk_placeholder"
@@ -225,6 +299,42 @@
 
         </com.google.android.material.textfield.TextInputLayout>
 
+        <TextView
+            android:layout_width="wrap_content"
+            android:layout_height="wrap_content"
+            android:layout_marginTop="14dp"
+            android:labelFor="@id/etRegConfirm"
+            android:text="Konfirmasi Kata Sandi"
+            android:textColor="@color/kk_text_primary"
+            android:textSize="13sp"
+            android:textStyle="bold" />
+
+        <com.google.android.material.textfield.TextInputLayout
+            android:layout_width="match_parent"
+            android:layout_height="wrap_content"
+            android:layout_marginTop="8dp"
+            app:boxBackgroundMode="none"
+            app:hintEnabled="false">
+
+            <com.google.android.material.textfield.TextInputEditText
+                android:id="@+id/etRegConfirm"
+                android:layout_width="match_parent"
+                android:layout_height="50dp"
+                android:background="@drawable/bg_kk_input"
+                android:backgroundTint="@null"
+                android:paddingStart="14dp"
+                android:paddingEnd="14dp"
+                android:hint="Ulangi kata sandi"
+                android:inputType="textPassword"
+                android:maxLength="72"
+                android:textColor="@color/kk_text_primary"
+                android:textColorHint="@color/kk_placeholder"
+                android:textSize="13sp"
+                android:singleLine="true"
+                android:imeOptions="actionDone" />
+
+        </com.google.android.material.textfield.TextInputLayout>
+
         <!-- INFORMASI PENDAFTARAN -->
 
         <TextView
@@ -234,7 +344,7 @@
             android:layout_marginTop="18dp"
             android:background="@drawable/bg_kk_info"
             android:padding="12dp"
-            android:text="Pendaftaran mahasiswa diverifikasi dari data kampus (NIM + email kampus). Setelah diajukan, akun menunggu persetujuan Humas sebelum dapat digunakan."
+            android:text="Isi data diri sesuai identitas. Setelah diajukan, akun menunggu persetujuan (ACC) tim Humas sebelum dapat digunakan. Pastikan NIM, email, dan nomor WhatsApp aktif."
             android:textColor="@color/kk_teal"
             android:textSize="11sp"
             android:lineSpacingExtra="3dp" />

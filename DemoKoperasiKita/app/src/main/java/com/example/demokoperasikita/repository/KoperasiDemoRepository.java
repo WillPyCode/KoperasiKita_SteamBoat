@@ -203,18 +203,22 @@ public class KoperasiDemoRepository {
     }
 
     public void registerStudent(
+            String nama,
             String nim,
             String email,
             String telepon,
+            String programStudi,
             String password,
             ResultCallback callback
     ) {
         JSONObject body = new JSONObject();
 
         try {
+            body.put("nama_lengkap", nama);
             body.put("nim", nim);
             body.put("campus_email", email);
             body.put("telepon", telepon);
+            body.put("program_studi", programStudi == null ? "" : programStudi);
             body.put("password", password);
         } catch (Exception ignored) {
         }
