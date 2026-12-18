@@ -131,6 +131,16 @@ router.post("/register", async (req, res, next) => {
 
     if (password.length < 8) {
       return res.status(400).json({ error: "Kata sandi minimal 8 karakter." });
+
+
+    }
+
+
+
+    if (password.length > 72) {
+      return res.status(400).json({ error: "Kata sandi maksimal 72 karakter." });
+
+
     }
 
     const [duplikat] = await connection.query(

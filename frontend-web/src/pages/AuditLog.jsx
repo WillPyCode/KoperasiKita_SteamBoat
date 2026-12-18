@@ -1,19 +1,22 @@
 import { useState } from "react";
 import {
   Activity,
-  CalendarDays,  ShieldCheck,
+  CalendarDays,
+  ShieldCheck,
   Search,
   Download,
   RotateCcw,
   Inbox,
   Eye,
-  X
+  X,
+  Trash2
 } from "lucide-react";
 
 import { formatWaktu } from "../utils/format";
 import { labelAktivitas } from "../utils/aktivitas";
 
 import { useKoperasi } from "../context/KoperasiContext";
+import { konfirmasi } from "../components/Confirm";
 
 import "./AuditLog.css";
 
@@ -83,9 +86,13 @@ export default function AuditLog() {
 
   /* DATA TERHUBUNG DENGAN CONTEXT */
 
-  const { logs, refresh } = useKoperasi();
+  const { logs, deleteLogs, clearLogs } = useKoperasi();
 
   const [search, setSearch] = useState("");
+  const [error, setError] = useState("");
+  const [checkedIds, setCheckedIds] = useState([]);
+  const [deleting, setDeleting] = useState(false);
+  const [clearing, setClearing] = useState(false);
   const [moduleFilter, setModuleFilter] =
     useState("Semua");
 
@@ -138,13 +145,76 @@ export default function AuditLog() {
     setDateFilter("");
   };
 
-  /* MUAT ULANG LOG DARI SERVER */
+  const idLog = (item) => item.numericId ?? item.id;
 
-  const handleRefresh = async () => {
+  const semuaTerpilih =
+    filteredLogs.length > 0 &&
+    filteredLogs.every((item) => checkedIds.includes(idLog(item)));
+
+  const togglePilih = (id) => {
+    setCheckedIds((prev) =>
+      prev.includes(id) ? prev.filter((item) => item !== id) : [...prev, id]
+    );
+  };
+
+  const togglePilihSemua = () => {
+    const ids = filteredLogs.map(idLog);
+
+    if (semuaTerpilih) {
+      setCheckedIds((prev) => prev.filter((id) => !ids.includes(id)));
+    } else {
+      setCheckedIds((prev) => Array.from(new Set([...prev, ...ids])));
+    }
+  };
+
+  const hapusTerpilih = async () => {
+    const ids = checkedIds.filter((id) =>
+      logs.some((item) => idLog(item) === id)
+    );
+
+    if (ids.length === 0) return;
+
+    const setuju = await konfirmasi({
+      title: "Hapus Audit Log Terpilih",
+      message: `Hapus ${ids.length} log aktivitas yang dipilih? Tindakan ini tidak dapat dibatalkan.`,
+      confirmLabel: "Ya, hapus"
+    });
+    if (!setuju) return;
+
+    setError("");
+    setDeleting(true);
+
     try {
-      await refresh();
-    } catch {
-      /* error sudah ditangani context */
+      await deleteLogs(ids);
+      setCheckedIds([]);
+      if (selected && ids.includes(idLog(selected))) {
+        setSelected(null);
+      }
+    } catch (err) {
+      setError(err?.message || "Gagal menghapus log terpilih.");
+    } finally {
+      setDeleting(false);
+    }
+  };
+
+  const hapusSemuaLog = async () => {
+    if (logs.length === 0) return;
+    const setuju = await konfirmasi({
+      title: "Hapus Semua Audit Log",
+      message: `Hapus seluruh ${logs.length} log aktivitas? Tindakan ini tidak dapat dibatalkan.`,
+      confirmLabel: "Ya, hapus semua"
+    });
+    if (!setuju) return;
+    setError("");
+    setClearing(true);
+    try {
+      await clearLogs();
+      setCheckedIds([]);
+      setSelected(null);
+    } catch (err) {
+      setError(err?.message || "Gagal menghapus semua log.");
+    } finally {
+      setClearing(false);
     }
   };
 
@@ -301,14 +371,6 @@ export default function AuditLog() {
         <div className="audit-spacer" />
 
         <button
-          className="audit-outline"
-          onClick={handleRefresh}
-        >
-          <RotateCcw size={18} />
-          Muat Ulang Log
-        </button>
-
-        <button
           className="audit-primary"
           onClick={exportLog}
           disabled={filteredLogs.length === 0}
@@ -322,7 +384,37 @@ export default function AuditLog() {
           Export Log
         </button>
 
+        <button
+          className="audit-danger"
+          onClick={hapusTerpilih}
+          disabled={checkedIds.length === 0 || deleting}
+          title={
+            checkedIds.length === 0
+              ? "Centang log yang ingin dihapus."
+              : `Hapus ${checkedIds.length} log yang dipilih`
+          }
+        >
+          <Trash2 size={17} />
+          {deleting ? "Menghapus..." : `Hapus Terpilih (${checkedIds.length})`}
+        </button>
+
+        <button
+          className="audit-danger"
+          onClick={hapusSemuaLog}
+          disabled={logs.length === 0 || clearing}
+          title={
+            logs.length === 0
+              ? "Belum ada log untuk dihapus."
+              : "Hapus semua audit log"
+          }
+        >
+          <Trash2 size={17} />
+          {clearing ? "Menghapus..." : "Hapus Semua"}
+        </button>
+
       </div>
+
+      {error && <p className="audit-error" role="alert">{error}</p>}
 
       {/* TABEL AUDIT LOG */}
 
@@ -344,7 +436,17 @@ export default function AuditLog() {
                 <th>Admin</th>
                 <th>Jenis</th>
                 <th>Aktivitas</th>
-                <th>Aksi</th>
+                <th>Status</th>
+                <th className="audit-action-head">
+                  <input
+                    type="checkbox"
+                    aria-label="Pilih semua log yang ditampilkan"
+                    checked={semuaTerpilih}
+                    onChange={togglePilihSemua}
+                    disabled={filteredLogs.length === 0}
+                  />
+                  Aksi
+                </th>
               </tr>
             </thead>
 
@@ -408,14 +510,23 @@ export default function AuditLog() {
                     </td>
 
                     <td>
-                      <button
-                        className="audit-detail-button"
-                        title="Lihat Detail"
-                        aria-label="Lihat detail aktivitas"
-                        onClick={() => setSelected(item)}
-                      >
-                        <Eye size={18} />
-                      </button>
+                      <div className="audit-actions">
+                        <button
+                          className="audit-detail-button"
+                          title="Lihat Detail"
+                          aria-label="Lihat detail aktivitas"
+                          onClick={() => setSelected(item)}
+                        >
+                          <Eye size={18} />
+                        </button>
+                        <input
+                          type="checkbox"
+                          className="audit-checkbox"
+                          aria-label={`Pilih log ${labelAktivitas(item.aktivitas)}`}
+                          checked={checkedIds.includes(idLog(item))}
+                          onChange={() => togglePilih(idLog(item))}
+                        />
+                      </div>
                     </td>
 
                   </tr>

@@ -363,7 +363,7 @@
                         android:layout_width="match_parent"
                         android:layout_height="wrap_content"
                         android:layout_marginTop="8dp"
-                        android:text="0% - tanpa potongan"
+                        android:text="5% dari pokok pinjaman"
                         android:textColor="@color/kk_teal"
                         android:textSize="15sp"
                         android:textStyle="bold" />
@@ -372,7 +372,7 @@
                         android:layout_width="match_parent"
                         android:layout_height="wrap_content"
                         android:layout_marginTop="5dp"
-                        android:text="Tanpa potongan di muka; dana dicairkan penuh."
+                        android:text="Minimal Rp1.000 dan maksimal Rp15.000, dipotong saat pencairan."
                         android:textColor="@color/kk_text_secondary"
                         android:textSize="12sp"
                         android:lineSpacingExtra="3dp" />
@@ -437,7 +437,7 @@
                         android:layout_width="match_parent"
                         android:layout_height="wrap_content"
                         android:layout_marginTop="5dp"
-                        android:text="Dana diterima = pokok pinjaman penuh."
+                        android:text="Dana diterima = pokok pinjaman - biaya admin."
                         android:textColor="@color/kk_text_secondary"
                         android:textSize="12sp"
                         android:lineSpacingExtra="3dp" />

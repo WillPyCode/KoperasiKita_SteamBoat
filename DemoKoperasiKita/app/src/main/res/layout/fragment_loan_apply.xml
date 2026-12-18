@@ -117,7 +117,7 @@
                 android:background="@drawable/bg_kk_category"
                 android:buttonTint="@color/kk_teal"
                 android:padding="14dp"
-                android:text="Tier 1 - Maks. Rp100.000\nTanpa bunga"
+                android:text="Tier 1 — Maks. Rp100.000\nBunga 1,5% per bulan"
                 android:textColor="@color/kk_text_primary"
                 android:textSize="13sp"
                 android:lineSpacingExtra="4dp" />
@@ -131,7 +131,7 @@
                 android:background="@drawable/bg_kk_category"
                 android:buttonTint="@color/kk_teal"
                 android:padding="14dp"
-                android:text="Tier 2 - Maks. Rp300.000\nTanpa bunga\nSyarat: Lunas 2x Tier 1"
+                android:text="Tier 2 — Maks. Rp300.000\nBunga 1,5% per bulan\nSyarat: Lunas 2x Tier 1"
                 android:textColor="@color/kk_text_primary"
                 android:textSize="13sp"
                 android:lineSpacingExtra="4dp" />
@@ -144,7 +144,7 @@
                 android:background="@drawable/bg_kk_category"
                 android:buttonTint="@color/kk_teal"
                 android:padding="14dp"
-                android:text="Tier 3 - Maks. Rp500.000\nTanpa bunga\nSyarat: Lunas 3x Tier 2"
+                android:text="Tier 3 — Maks. Rp500.000\nBunga 1,25% per bulan\nSyarat: Lunas 3x Tier 2"
                 android:textColor="@color/kk_text_primary"
                 android:textSize="13sp"
                 android:lineSpacingExtra="4dp" />
@@ -343,7 +343,7 @@
                     android:id="@+id/tvApplyInterestRate"
                     android:layout_width="wrap_content"
                     android:layout_height="wrap_content"
-                    android:text="0%"
+                    android:text="1,5%"
                     android:textColor="@color/kk_text_primary"
                     android:textSize="14sp"
                     android:textStyle="bold" />
@@ -464,7 +464,7 @@
             android:layout_marginTop="18dp"
             android:background="@drawable/bg_kk_info"
             android:padding="14dp"
-            android:text="Tanpa biaya admin. Dana dicairkan penuh dan pengembalian sebesar pokok pinjaman."
+            android:text="Biaya admin 5% (Rp1.000 - Rp15.000) dipotong dari dana yang dicairkan. Pengembalian sesuai pokok pinjaman."
             android:textColor="@color/kk_teal"
             android:textSize="12sp"
             android:lineSpacingExtra="4dp" />

@@ -5,6 +5,23 @@ const SESSION_KEY = "koperasiAdminSession";
 const STUDENT_TOKEN_KEY = "koperasiStudentToken";
 const STUDENT_SESSION_KEY = "koperasiStudentSession";
 
+/* ID unik tab untuk menghindari refresh ganda dari aksi sendiri. */
+function buatClientId() {
+  try {
+    const tersimpan = sessionStorage.getItem("koperasiClientId");
+    if (tersimpan) return tersimpan;
+    const baru =
+      globalThis.crypto?.randomUUID?.() ||
+      `c-${Date.now()}-${Math.random().toString(36).slice(2)}`;
+    sessionStorage.setItem("koperasiClientId", baru);
+    return baru;
+  } catch {
+    return `c-${Date.now()}-${Math.random().toString(36).slice(2)}`;
+  }
+}
+
+const CLIENT_ID = buatClientId();
+
 /* PENYIMPANAN SESI */
 
 function simpan(kunci, nilai) {
@@ -95,7 +112,7 @@ export function isStudentAuthenticated() {
 
 async function request(path, options = {}, token) {
   const { method = "GET", body, auth = true } = options;
-  const headers = {};
+  const headers = { "X-Client-Id": CLIENT_ID };
 
   if (body !== undefined) {
     headers["Content-Type"] = "application/json";
@@ -151,7 +168,10 @@ async function upload(path, file, token) {
   try {
     response = await fetch(`/api${path}`, {
       method: "POST",
-      headers: token ? { Authorization: `Bearer ${token}` } : {},
+      headers: {
+        "X-Client-Id": CLIENT_ID,
+        ...(token ? { Authorization: `Bearer ${token}` } : {})
+      },
       body: form
     });
   } catch {
@@ -189,4 +209,78 @@ export function uploadFile(file) {
 
 export function studentUpload(file) {
   return upload("/v2/student/uploads", file, getStudentToken());
+}
+
+/* BERLANGGANAN PERUBAHAN DARI BACKEND (SSE, TANPA POLLING) */
+
+export function subscribeChanges(onChange, options = {}) {
+  const token = options.token || getToken();
+  if (!token || typeof fetch !== "function") return () => {};
+
+  let selesai = false;
+  let controller = null;
+
+  const tunggu = (ms) => new Promise((resolve) => setTimeout(resolve, ms));
+
+  async function jalankan() {
+    while (!selesai) {
+      controller = new AbortController();
+
+      try {
+        const response = await fetch("/api/v2/events", {
+          headers: {
+            Authorization: `Bearer ${token}`,
+            "X-Client-Id": CLIENT_ID,
+            Accept: "text/event-stream"
+          },
+          cache: "no-store",
+          signal: controller.signal
+        });
+
+        if (!response.ok || !response.body) {
+          throw new Error(`stream ${response.status}`);
+        }
+
+        const reader = response.body.getReader();
+        const decoder = new TextDecoder();
+        let buffer = "";
+
+        while (!selesai) {
+          const { value, done } = await reader.read();
+          if (done) break;
+
+          buffer += decoder.decode(value, { stream: true });
+          let potong;
+
+          while ((potong = buffer.indexOf("\n\n")) >= 0) {
+            const blok = buffer.slice(0, potong);
+            buffer = buffer.slice(potong + 2);
+
+            const dataLine = blok
+              .split("\n")
+              .find((baris) => baris.startsWith("data:"));
+
+            if (!dataLine) continue;
+
+            try {
+              onChange(JSON.parse(dataLine.slice(5).trim()));
+            } catch {
+              /* abaikan payload yang tidak valid */
+            }
+          }
+        }
+      } catch {
+        /* koneksi putus: coba lagi selama belum dibatalkan */
+      }
+
+      if (!selesai) await tunggu(3000);
+    }
+  }
+
+  jalankan();
+
+  return () => {
+    selesai = true;
+    if (controller) controller.abort();
+  };
 }

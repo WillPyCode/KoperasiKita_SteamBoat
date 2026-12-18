@@ -18,7 +18,6 @@ import {
   MapPin,
   Clock,
   Truck,
-  RefreshCw,
   Eye,
   EyeOff,
   SlidersHorizontal,
@@ -49,13 +48,13 @@ import {
   studentUpload,
   saveStudentSession,
   clearStudentSession,
-  isStudentAuthenticated
+  isStudentAuthenticated,
+  getStudentToken,
+  subscribeChanges
 } from "../api/client";
 
-import {
-  cekStatusPendaftaran,
-  daftarMahasiswa
-} from "../api/pendaftaran";
+import { daftarMahasiswa } from "../api/pendaftaran";
+import { UIB_PRODI_LIST } from "../utils/prodi";
 
 import { konfirmasi } from "../components/Confirm";
 import "./Dashboard.css";
@@ -110,8 +109,6 @@ const bacaTabAwal = () => {
     const dariHash = tabDariSlug(hash);
     if (dariHash) return dariHash;
 
-    const tersimpan = sessionStorage.getItem(TAB_STORAGE_KEY);
-    if (STUDENT_TAB_NAMES.includes(tersimpan)) return tersimpan;
   } catch {
     /* abaikan penyimpanan yang tidak tersedia */
   }
@@ -150,21 +147,30 @@ function Logo() {
 function StudentAuth({ onAuthenticated }) {
   const [mode, setMode] = useState("login");
   const [form, setForm] = useState({
+    nama: "",
     nim: "",
     email: "",
+    prodi: "",
     password: "",
     telepon: ""
   });
   const [confirmPassword, setConfirmPassword] = useState("");
   const [showPassword, setShowPassword] = useState(false);
   const [agree, setAgree] = useState(false);
-  const [status, setStatus] = useState(null);
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState("");
   const [info, setInfo] = useState("");
 
-  const change = (e) =>
-    setForm((prev) => ({ ...prev, [e.target.name]: e.target.value }));
+  const change = (e) => {
+    const { name, value } = e.target;
+    const bersih =
+      name === "telepon"
+        ? value.replace(/\D/g, "").slice(0, 15)
+        : name === "nim"
+        ? value.replace(/\D/g, "").slice(0, 10)
+        : value;
+    setForm((prev) => ({ ...prev, [name]: bersih }));
+  };
 
   const doLogin = async (e) => {
     e.preventDefault();
@@ -212,48 +218,28 @@ function StudentAuth({ onAuthenticated }) {
 
     try {
       const data = await daftarMahasiswa({
+        nama: form.nama,
         nim: form.nim,
         email: form.email,
+        prodi: form.prodi,
         telepon: form.telepon,
         password: form.password
       });
 
       setInfo(data.message || "Pendaftaran berhasil. Menunggu ACC Humas.");
-      setStatus({ status: "pending", message: data.message });
-      setForm((prev) => ({ ...prev, password: "" }));
+      setForm({
+        nama: "",
+        nim: "",
+        email: "",
+        prodi: "",
+        password: "",
+        telepon: ""
+      });
       setConfirmPassword("");
       setAgree(false);
+      setShowPassword(false);
     } catch (err) {
-      const pesan = err?.message || "Pendaftaran gagal.";
-
-      if (/sudah terdaftar|menunggu ACC/i.test(pesan)) {
-        setInfo("Email sudah terdaftar. Silakan masuk atau cek status pendaftaran.");
-      } else {
-        setError(pesan);
-      }
-    } finally {
-      setBusy(false);
-    }
-  };
-
-  const cekStatus = async () => {
-    setError("");
-    setInfo("");
-
-    if (!form.email.trim()) {
-      setError("Isi email kampus untuk mengecek status.");
-      return;
-    }
-
-    setBusy(true);
-
-    try {
-      const data = await cekStatusPendaftaran(form.email);
-
-      setStatus(data);
-      setInfo(data.message || "");
-    } catch (err) {
-      setError(err?.message || "Gagal mengecek status pendaftaran.");
+      setError(err?.message || "Pendaftaran gagal.");
     } finally {
       setBusy(false);
     }
@@ -298,7 +284,7 @@ function StudentAuth({ onAuthenticated }) {
               type="email"
               value={form.email}
               onChange={change}
-              placeholder="nama@student.univ.ac.id"
+              placeholder="nama@email.com"
               autoComplete="username"
               inputMode="email"
               maxLength={150}
@@ -317,6 +303,7 @@ function StudentAuth({ onAuthenticated }) {
                 placeholder="Kata sandi akun mahasiswa"
                 autoComplete="current-password"
                 required
+              maxLength={72}
               />
               <button
                 type="button"
@@ -338,28 +325,49 @@ function StudentAuth({ onAuthenticated }) {
               {busy ? "Memproses..." : "Masuk Portal Mahasiswa"}
             </button>
 
-            <button type="button" className="student-link" onClick={cekStatus}>
-              Cek status pendaftaran
-            </button>
-
             <p className="module-hint">
-              Akun harus sudah di-ACC Humas. Jika baru mendaftar, gunakan tab
-              Daftar lalu cek status secara berkala.
+              Akun harus sudah di-ACC Humas sebelum dapat masuk. Jika baru
+              mendaftar, tunggu persetujuan tim Humas.
             </p>
           </form>
         ) : (
-          <form className="student-auth-form" onSubmit={doRegister}>
+          <form className={info ? "student-auth-form is-success" : "student-auth-form"} onSubmit={doRegister}>
+            <label htmlFor="student-register-nama">Nama Lengkap</label>
+            <input
+              id="student-register-nama"
+              name="nama"
+              type="text"
+              maxLength={150}
+              value={form.nama}
+              onChange={(e) => {
+                change(e);
+              }}
+              placeholder="Nama lengkap"
+              autoComplete="name"
+              required
+            />
+
             <label htmlFor="student-register-nim">NIM</label>
             <input
               id="student-register-nim"
               name="nim"
               type="text"
               inputMode="numeric"
-              pattern="[0-9]+"
-              maxLength={30}
+              pattern="[0-9]{5,10}"
+              maxLength={10}
               value={form.nim}
               onChange={(e) => {
                 change(e);
+              }}
+              onKeyDown={(e) => {
+                if (
+                  e.key.length === 1 &&
+                  !/[0-9]/.test(e.key) &&
+                  !e.ctrlKey &&
+                  !e.metaKey
+                ) {
+                  e.preventDefault();
+                }
               }}
               placeholder="Contoh: 2532001"
               autoComplete="off"
@@ -367,7 +375,7 @@ function StudentAuth({ onAuthenticated }) {
               required
             />
 
-            <label htmlFor="student-register-email">Email Kampus</label>
+            <label htmlFor="student-register-email">Email</label>
             <input
               id="student-register-email"
               name="email"
@@ -376,7 +384,7 @@ function StudentAuth({ onAuthenticated }) {
               onChange={(e) => {
                 change(e);
               }}
-              placeholder="nama@student.univ.ac.id"
+              placeholder="nama@email.com"
               autoComplete="email"
               inputMode="email"
               maxLength={150}
@@ -384,19 +392,50 @@ function StudentAuth({ onAuthenticated }) {
               required
             />
 
+            <label htmlFor="student-register-prodi">
+              Program Studi
+              <span className="field-optional">Opsional</span>
+            </label>
+            <select
+              id="student-register-prodi"
+              name="prodi"
+              value={form.prodi}
+              onChange={(e) => {
+                change(e);
+              }}
+            >
+              <option value="">Pilih program studi</option>
+              {UIB_PRODI_LIST.map((prodi) => (
+                <option key={prodi} value={prodi}>
+                  {prodi}
+                </option>
+              ))}
+            </select>
+
             <label htmlFor="student-register-phone">
-              Nomor HP / WhatsApp (opsional)
+              Nomor WhatsApp
+              <span className="field-optional">Opsional</span>
             </label>
             <input
               id="student-register-phone"
               name="telepon"
               type="tel"
-              inputMode="tel"
-              pattern="\+?[0-9]{8,15}"
-              maxLength={16}
+              inputMode="numeric"
+              pattern="[0-9]{9,15}"
+              maxLength={15}
               value={form.telepon}
               onChange={change}
-              placeholder="08xxxxxxxxxx"
+              onKeyDown={(e) => {
+                if (
+                  e.key.length === 1 &&
+                  !/[0-9]/.test(e.key) &&
+                  !e.ctrlKey &&
+                  !e.metaKey
+                ) {
+                  e.preventDefault();
+                }
+              }}
+              placeholder="081234567890"
               autoComplete="tel"
             />
 
@@ -412,6 +451,7 @@ function StudentAuth({ onAuthenticated }) {
                 autoComplete="new-password"
                 minLength={8}
                 required
+              maxLength={72}
               />
               <button
                 type="button"
@@ -441,6 +481,7 @@ function StudentAuth({ onAuthenticated }) {
                 autoComplete="new-password"
                 minLength={8}
                 required
+              maxLength={72}
               />
             </div>
 
@@ -455,28 +496,16 @@ function StudentAuth({ onAuthenticated }) {
                 required
               />
               <span>
-                Saya menyetujui data NIM dan email kampus digunakan untuk
-                verifikasi keanggotaan koperasi.
+                Saya menyetujui data yang saya isi digunakan untuk verifikasi
+                keanggotaan koperasi.
               </span>
             </label>
 
             {error && <p className="module-error">{error}</p>}
             {info && <p className="student-info">{info}</p>}
 
-            {status && (
-              <div className={`student-status-box ${status.status || ""}`}>
-                <strong>{status.statusLabel || "Status pendaftaran"}</strong>
-                <p>{status.message}</p>
-                {status.reason && <p>Alasan: {status.reason}</p>}
-              </div>
-            )}
-
             <button className="student-primary" type="submit" disabled={busy}>
               {busy ? "Memproses..." : "Daftar Sebagai Mahasiswa"}
-            </button>
-
-            <button type="button" className="student-link" onClick={cekStatus}>
-              Cek status pendaftaran
             </button>
           </form>
         )}
@@ -608,10 +637,8 @@ export default function StudentPortal() {
   const [topupStep, setTopupStep] = useState(1);
   const [topupNominal, setTopupNominal] = useState("50000");
   const [topupCode, setTopupCode] = useState("");
-  const [topupOtp, setTopupOtp] = useState("");
   const [topupError, setTopupError] = useState("");
   const [topupInfo, setTopupInfo] = useState("");
-  const [topupDevOtp, setTopupDevOtp] = useState("");
   const [topupBusy, setTopupBusy] = useState(false);
   const [addedId, setAddedId] = useState("");
   const [orderForm, setOrderForm] = useState({
@@ -734,61 +761,6 @@ export default function StudentPortal() {
     }
   }, [handleAuthError]);
 
-  /* Pantau pembayaran QRIS: begitu lunas, tutup QR & muat ulang otomatis. */
-  useEffect(() => {
-    if (!qrisOrder) return undefined;
-
-    let aktif = true;
-
-    const periksa = async () => {
-      try {
-        if (qrisOrder.grup) {
-          const grup = await studentRequest(
-            `/v2/student/orders/grup/${qrisOrder.grup}/qris`
-          ).catch((err) => {
-            if (err?.status === 404) return null;
-            throw err;
-          });
-
-          if (!grup && aktif) {
-            setQrisOrder(null);
-            await refreshAll();
-            setInfo("Pembayaran QRIS diterima.");
-          }
-          return;
-        }
-
-        const detail = await studentRequest(`/v2/student/orders/${qrisOrder.id}`);
-
-        if (aktif && detail.status !== "pending_payment") {
-          setQrisOrder(null);
-          await refreshAll();
-          setInfo("Pembayaran QRIS diterima.");
-        }
-      } catch {
-        /* diamkan, coba lagi */
-      }
-    };
-
-    const timer = setInterval(periksa, 3000);
-
-    return () => {
-      aktif = false;
-      clearInterval(timer);
-    };
-  }, [qrisOrder, refresh]);
-
-  /* Segarkan data saat tab/jendela kembali aktif. */
-  useEffect(() => {
-    const saatFokus = () => {
-      if (authenticated) refresh().catch(() => {});
-    };
-
-    window.addEventListener("focus", saatFokus);
-
-    return () => window.removeEventListener("focus", saatFokus);
-  }, [authenticated, refresh]);
-
   useEffect(() => {
     if (!tagihanPajak) {
       setPajakQris(null);
@@ -817,8 +789,8 @@ export default function StudentPortal() {
     if (!tagihanPajak || pajakBusy) return;
 
     const setuju = await konfirmasi({
-      title: "Bayar Iuran Wajib Bulanan",
-      message: `Bayar iuran ${tagihanPajak.periode} sebesar ${rupiah(
+      title: "Bayar Pajak Bulanan",
+      message: `Bayar pajak ${tagihanPajak.periode} sebesar ${rupiah(
         tagihanPajak.nominal
       )} dari saldo KoperasiPay?`,
       confirmLabel: "Ya, bayar"
@@ -836,7 +808,7 @@ export default function StudentPortal() {
       setTagihanPajak(null);
       await refreshAll();
     } catch (err) {
-      setError(err?.message || "Gagal membayar iuran.");
+      setError(err?.message || "Gagal membayar pajak.");
     } finally {
       setPajakBusy(false);
     }
@@ -909,31 +881,38 @@ export default function StudentPortal() {
     loadCatalog();
   }, [authenticated, loadCatalog]);
 
-  /* Data portal realtime: segarkan pesanan, dompet, dan katalog otomatis. */
+  /* Perubahan dari backend (mis. pembayaran QRIS dari HP) langsung disusulkan. */
   useEffect(() => {
     if (!authenticated) return undefined;
 
-    let aktif = true;
+    let timerData = null;
+    let timerKatalog = null;
 
-    const segarkan = async () => {
-      if (!aktif || document.hidden) return;
-      await Promise.all([
-        refresh().catch(() => {}),
-        loadCatalog().catch(() => {})
-      ]);
-    };
+    const unsubscribe = subscribeChanges(
+      (event) => {
+        const topic = event?.topic || "all";
 
-    const timer = setInterval(segarkan, 4000);
-    const saatTerlihat = () => {
-      if (!document.hidden) segarkan();
-    };
+        if (["orders", "wallet", "members", "all"].includes(topic)) {
+          clearTimeout(timerData);
+          timerData = setTimeout(() => {
+            refresh();
+          }, 250);
+        }
 
-    document.addEventListener("visibilitychange", saatTerlihat);
+        if (["orders", "catalog", "all"].includes(topic)) {
+          clearTimeout(timerKatalog);
+          timerKatalog = setTimeout(() => {
+            loadCatalog();
+          }, 300);
+        }
+      },
+      { token: getStudentToken() }
+    );
 
     return () => {
-      aktif = false;
-      clearInterval(timer);
-      document.removeEventListener("visibilitychange", saatTerlihat);
+      clearTimeout(timerData);
+      clearTimeout(timerKatalog);
+      unsubscribe();
     };
   }, [authenticated, refresh, loadCatalog]);
 
@@ -1760,10 +1739,8 @@ export default function StudentPortal() {
     setTopupStep(1);
     setTopupNominal("50000");
     setTopupCode("");
-    setTopupOtp("");
     setTopupError("");
     setTopupInfo("");
-    setTopupDevOtp("");
   };
 
   const requestTopup = async (e) => {
@@ -1779,43 +1756,14 @@ export default function StudentPortal() {
       });
 
       setTopupCode(data.code);
-      setTopupDevOtp(data.devOtp || "");
-      setTopupInfo(data.message || "Kode OTP dikirim.");
-      setTopupOtp("");
+      setTopupInfo(
+        data.message || "Top up berhasil. Saldo KoperasiPay langsung bertambah."
+      );
       setTopupStep(2);
+      refresh().catch(() => {});
     } catch (err) {
       if (!handleAuthError(err)) {
-        setTopupError(err?.message || "Gagal membuat kode top up.");
-      }
-    } finally {
-      setTopupBusy(false);
-    }
-  };
-
-  const confirmTopup = async (e) => {
-    e.preventDefault();
-    setTopupError("");
-    setTopupBusy(true);
-
-    try {
-      const hasil = await studentRequest("/v2/student/wallet/topup/confirm", {
-        method: "POST",
-        body: { code: topupCode, otp: topupOtp }
-      });
-
-      setTopupOpen(false);
-      setReceipt({
-        kode: hasil.kode,
-        total: hasil.total,
-        metode: "TOP UP KOPERASIPAY",
-        saldo: hasil.saldo,
-        referensi: "Saldo KoperasiPay"
-      });
-      setInfo(`${rupiah(hasil.total)} masuk ke KoperasiPay.`);
-      await refreshAll();
-    } catch (err) {
-      if (!handleAuthError(err)) {
-        setTopupError(err?.message || "Gagal konfirmasi top up.");
+        setTopupError(err?.message || "Gagal membuat permintaan top up.");
       }
     } finally {
       setTopupBusy(false);
@@ -2659,9 +2607,6 @@ export default function StudentPortal() {
           </div>
 
           <div className="student-top-actions">
-            <button type="button" onClick={refresh} disabled={loading}>
-              <RefreshCw size={17} /> {loading ? "Memuat..." : "Muat Ulang"}
-            </button>
             <button type="button" onClick={logout} className="student-logout-top">
               <LogOut size={17} /> Keluar
             </button>
@@ -5114,7 +5059,7 @@ export default function StudentPortal() {
                   <h2>Pinjaman cepat dengan biaya transparan</h2>
                   <p>
                     Nominal Rp50.000-Rp500.000. Dana dicairkan penuh tanpa
-                    potongan di muka. Pengembalian penuh sebesar pokok pinjaman.
+                    potongan di muka. Iuran bulanan 5% ditagih setiap bulan.
                   </p>
                 </div>
                 <HandCoins size={58} strokeWidth={1.4} />
@@ -5407,6 +5352,7 @@ export default function StudentPortal() {
                     }
                     autoComplete="current-password"
                     required
+                  maxLength={72}
                   />
                   <label>Kata Sandi Baru</label>
                   <input
@@ -5421,6 +5367,7 @@ export default function StudentPortal() {
                     }
                     autoComplete="new-password"
                     required
+                  maxLength={72}
                   />
                   <button className="student-primary" type="submit">
                     Ubah Kata Sandi
@@ -6142,7 +6089,7 @@ export default function StudentPortal() {
               <div>
                 <span className="student-chip">KoperasiPay</span>
                 <h2>Top Up Saldo</h2>
-                <p>Verifikasi dengan OTP WhatsApp.</p>
+                <p>Top up langsung menambah saldo KoperasiPay kamu.</p>
               </div>
               <button type="button" onClick={() => setTopupOpen(false)} aria-label="Tutup">
                 <X size={20} />
@@ -6177,8 +6124,9 @@ export default function StudentPortal() {
                 </div>
 
                 <p className="module-hint">
-                  Minimal Rp10.000. Kode OTP dikirim ke WhatsApp{" "}
-                  {data?.profile?.telepon || "terdaftar"}.
+                  Minimal Rp10.000, maksimal Rp2.000.000. Setelah diajukan,
+                  saldo KoperasiPay langsung bertambah tanpa menunggu
+                  verifikasi admin.
                 </p>
 
                 {topupError && (
@@ -6192,52 +6140,35 @@ export default function StudentPortal() {
                     Batal
                   </button>
                   <button type="submit" className="anggota-primary" disabled={topupBusy}>
-                    {topupBusy ? "Mengirim OTP..." : "Kirim OTP WhatsApp"}
+                    {topupBusy ? "Memproses..." : "Top Up Sekarang"}
                   </button>
                 </div>
               </form>
             ) : (
-              <form className="student-form" onSubmit={confirmTopup}>
+              <div className="student-form">
                 <div className="student-receipt-rows">
                   <div><span>Kode</span><strong>{topupCode}</strong></div>
                   <div><span>Nominal</span><strong>{rupiah(angkaDariInput(topupNominal))}</strong></div>
+                  <div><span>Status</span><strong>Berhasil</strong></div>
                 </div>
 
-                <label>Kode OTP WhatsApp</label>
-                <input
-                  value={topupOtp}
-                  onChange={(e) => setTopupOtp(e.target.value.replace(/\D/g, ""))}
-                  inputMode="numeric"
-                  pattern="[0-9]{6}"
-                  maxLength={6}
-                  placeholder="000000"
-                  autoFocus
-                  required
-                />
+                <p className="student-info">{topupInfo}</p>
 
-                {topupDevOtp && (
-                  <p className="module-hint">
-                    Mode lokal — OTP: <strong>{topupDevOtp}</strong>
-                  </p>
-                )}
-
-                <p className="module-hint">{topupInfo}</p>
-
-                {topupError && (
-                  <p className="student-checkout-error" role="alert">
-                    {topupError}
-                  </p>
-                )}
+                <p className="module-hint">
+                  Simpan kode <strong>{topupCode}</strong>. Saldo sudah otomatis
+                  ditambahkan ke KoperasiPay kamu.
+                </p>
 
                 <div className="anggota-modal-footer">
-                  <button type="button" className="anggota-cancel" onClick={() => setTopupStep(1)}>
-                    Kembali
-                  </button>
-                  <button type="submit" className="anggota-primary" disabled={topupBusy}>
-                    {topupBusy ? "Memverifikasi..." : "Konfirmasi Top Up"}
+                  <button
+                    type="button"
+                    className="anggota-primary"
+                    onClick={() => setTopupOpen(false)}
+                  >
+                    Tutup
                   </button>
                 </div>
-              </form>
+              </div>
             )}
           </section>
         </div>

@@ -255,8 +255,8 @@ Aturan biaya dana darurat:
 
 ```text
 principal   = nominal pengajuan (Rp50.000 – Rp500.000)
-admin_fee   = 0  (tanpa potongan di muka)
-disbursed   = principal  (dicairkan penuh)
+admin_fee   = clamp(5% x principal, Rp1.000, Rp15.000)
+disbursed   = principal - admin_fee
 repayment   = principal
 ```
 
@@ -286,7 +286,7 @@ Dengan backend berjalan dan database baru di-seed:
 node scripts/smoke-test-v2.js
 ```
 
-Script menguji 67 skenario (termasuk paywall iuran, QRIS, dan checkout gabungan): registrasi/verifikasi, OTP email & WhatsApp,
+Script menguji 65 skenario: registrasi/verifikasi, OTP email & WhatsApp,
 upload multipart,
 stok/transisi pesanan, kuota tenant, transisi pinjaman, proteksi akun, dan
 pengaturan sistem. Data uji dibersihkan di akhir.

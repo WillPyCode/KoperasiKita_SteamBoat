@@ -258,7 +258,7 @@
 }
 
 .anggota-actions button:hover {
-  color: #006b53;
+  color: #652094;
 }
 
 /* RINGKASAN KYC */
@@ -685,44 +685,4 @@
   opacity: 0.55;
   cursor: not-allowed;
   transform: none;
-}
-
-/* Tombol muat ulang data anggota + animasi saat memuat */
-.anggota-refresh-row {
-  display: flex;
-  justify-content: flex-end;
-  margin: -6px 0 12px;
-}
-
-.anggota-refresh-btn {
-  display: inline-flex;
-  align-items: center;
-  gap: 7px;
-  border: 1px solid #cfded8;
-  background: #ffffff;
-  color: #0b7a5e;
-  border-radius: 11px;
-  padding: 9px 14px;
-  font-size: 0.82rem;
-  font-weight: 700;
-  cursor: pointer;
-  transition: background 0.15s, border-color 0.15s;
-}
-
-.anggota-refresh-btn:hover:not(:disabled) {
-  background: #eef8f4;
-  border-color: #9fd1bd;
-}
-
-.anggota-refresh-btn:disabled {
-  opacity: 0.6;
-  cursor: wait;
-}
-
-.anggota-refresh-btn .spin {
-  animation: anggota-spin 0.9s linear infinite;
-}
-
-@keyframes anggota-spin {
-  to { transform: rotate(360deg); }
 }

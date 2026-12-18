@@ -1,4 +1,4 @@
-import { useEffect, useMemo, useState } from "react";
+import { useMemo, useState } from "react";
 import {
   Users,
   ShieldCheck,
@@ -8,8 +8,7 @@ import {
   X,
   CheckCircle,
   XCircle,
-  Trash2,
-  RefreshCw
+  Trash2
 } from "lucide-react";
 
 import { useKoperasi } from "../context/KoperasiContext";
@@ -20,7 +19,7 @@ import "./DataAnggota.css";
 import "./Modules.css";
 
 export default function DataAnggota() {
-  const { members, verifyMember, deleteMember, refresh } = useKoperasi();
+  const { members, verifyMember, deleteMember, resetMemberPassword } = useKoperasi();
 
   const [tab, setTab] = useState("anggota");
   const [search, setSearch] = useState("");
@@ -29,28 +28,11 @@ export default function DataAnggota() {
   const [rejectTarget, setRejectTarget] = useState(null);
   const [reason, setReason] = useState("");
   const [saving, setSaving] = useState(false);
-  const [reloading, setReloading] = useState(false);
   const [error, setError] = useState("");
   const [pageError, setPageError] = useState("");
-
-  const muatUlang = async () => {
-    setReloading(true);
-    try {
-      await refresh();
-    } catch (err) {
-      setPageError(err?.message || "Gagal memuat ulang data anggota.");
-    } finally {
-      setReloading(false);
-    }
-  };
-
-  /* Pendaftar baru langsung terlihat tanpa admin harus reload halaman. */
-  useEffect(() => {
-    const timer = setInterval(() => {
-      refresh().catch(() => {});
-    }, 15000);
-    return () => clearInterval(timer);
-  }, [refresh]);
+  const [resetPw, setResetPw] = useState("");
+  const [resetBusy, setResetBusy] = useState(false);
+  const [resetMessage, setResetMessage] = useState("");
 
   const pending = useMemo(
     () => members.filter((item) => item.status === "pending"),
@@ -84,11 +66,44 @@ export default function DataAnggota() {
     if (!setuju) return;
 
     setSaving(true);
+    setPageError("");
     try {
       await verifyMember(item.id, "approve");
       setSelected(null);
+    } catch (err) {
+      setPageError(err?.message || "Gagal menyetujui pendaftaran.");
     } finally {
       setSaving(false);
+    }
+  };
+
+  const handleResetPassword = async (item) => {
+    setPageError("");
+    setResetMessage("");
+
+    if (resetPw.length < 8) {
+      setPageError("Kata sandi baru minimal 8 karakter.");
+      return;
+    }
+
+    const setuju = await konfirmasi({
+      title: "Reset Kata Sandi",
+      message: `Reset kata sandi ${item.nama} (${item.nim})? Sesi login lama anggota akan berakhir.`,
+      confirmLabel: "Ya, reset",
+      danger: true
+    });
+
+    if (!setuju) return;
+
+    setResetBusy(true);
+    try {
+      await resetMemberPassword(item.id, resetPw);
+      setResetPw("");
+      setResetMessage(`Kata sandi ${item.nama} berhasil direset.`);
+    } catch (err) {
+      setPageError(err?.message || "Gagal mereset kata sandi.");
+    } finally {
+      setResetBusy(false);
     }
   };
 
@@ -147,18 +162,6 @@ export default function DataAnggota() {
           ACC pendaftaran mahasiswa oleh tim Humas. Hanya akun terverifikasi
           yang dapat bertransaksi, berjualan, dan mengajukan dana darurat.
         </p>
-      </div>
-
-      <div className="anggota-refresh-row">
-        <button
-          type="button"
-          className="anggota-refresh-btn"
-          onClick={muatUlang}
-          disabled={reloading}
-        >
-          <RefreshCw size={15} className={reloading ? "spin" : ""} />
-          {reloading ? "Memuat..." : "Muat Ulang Data Anggota"}
-        </button>
       </div>
 
       <div className="anggota-tabs">
@@ -414,7 +417,7 @@ export default function DataAnggota() {
             <div className="anggota-detail-list">
               {[
                 ["NIM", selected.nim],
-                ["Email Kampus", selected.email],
+                ["Email", selected.email],
                 ["Program Studi", selected.prodi || "-"],
                 ["Angkatan", selected.angkatan || "-"],
                 ["Nomor HP", selected.telepon || "-"],
@@ -437,6 +440,40 @@ export default function DataAnggota() {
                 </p>
               </div>
             )}
+
+            <div className="anggota-detail-note">
+              <ShieldCheck size={18} />
+              <div style={{ width: "100%" }}>
+                <p style={{ marginBottom: 8 }}>
+                  Reset kata sandi anggota (jika anggota lupa kata sandi):
+                </p>
+                <div className="anggota-search">
+                  <input
+                    type="password"
+                    value={resetPw}
+                    onChange={(e) => {
+                      setResetPw(e.target.value);
+                      setResetMessage("");
+                    }}
+                    placeholder="Kata sandi baru (minimal 8 karakter)"
+                    autoComplete="new-password"
+                  maxLength={72}
+                  />
+                  <button
+                    type="button"
+                    disabled={resetBusy || resetPw.length < 8}
+                    onClick={() => handleResetPassword(selected)}
+                  >
+                    {resetBusy ? "Memproses..." : "Reset Kata Sandi"}
+                  </button>
+                </div>
+                {resetMessage && (
+                  <p className="module-hint" role="status">
+                    {resetMessage}
+                  </p>
+                )}
+              </div>
+            </div>
 
             <div className="anggota-detail-actions">
               {selected.status === "pending" && (
@@ -465,7 +502,7 @@ export default function DataAnggota() {
               >
                 Tutup
               </button>
-              {selected.status === "TERVERIFIKASI" && (
+              {selected.status === "verified" && (
                 <button
                   className="anggota-detail-reject"
                   disabled={saving}
@@ -480,9 +517,12 @@ export default function DataAnggota() {
                     if (!setuju) return;
 
                     setSaving(true);
+                    setPageError("");
                     try {
                       await verifyMember(selected.id, "unverify");
                       setSelected(null);
+                    } catch (err) {
+                      setPageError(err?.message || "Gagal membatalkan verifikasi.");
                     } finally {
                       setSaving(false);
                     }

@@ -89,29 +89,6 @@ export default function PublicGroupPayment() {
     };
   }, [grup]);
 
-  useEffect(() => {
-    if (paid) return undefined;
-
-    const timer = setInterval(async () => {
-      try {
-        const data = await apiRequest(
-          `/v2/public/qris-grup/${encodeURIComponent(grup)}`,
-          { auth: false }
-        );
-
-        setOrder(data);
-
-        if (data.status === "confirmed" || data.status === "completed") {
-          setPaid(true);
-        }
-      } catch {
-        /* coba lagi */
-      }
-    }, 4000);
-
-    return () => clearInterval(timer);
-  }, [grup, paid]);
-
   if (loading) {
     return (
       <div className="public-pay-page">

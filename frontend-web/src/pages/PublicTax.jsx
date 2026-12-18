@@ -51,7 +51,7 @@ export default function PublicTax() {
         if (aktif) setTagihan(data);
       })
       .catch((err) => {
-        if (aktif) setError(err?.message || "Tagihan iuran tidak ditemukan.");
+        if (aktif) setError(err?.message || "Tagihan pajak tidak ditemukan.");
       })
       .finally(() => {
         if (aktif) setLoading(false);
@@ -64,8 +64,8 @@ export default function PublicTax() {
 
   const bayar = async () => {
     const setuju = await konfirmasi({
-      title: "Bayar Iuran Wajib Bulanan",
-      message: `Bayar iuran periode ${tagihan.periode} sebesar ${rupiah(
+      title: "Bayar Pajak Bulanan",
+      message: `Bayar pajak periode ${tagihan.periode} sebesar ${rupiah(
         tagihan.total
       )}?`,
       confirmLabel: "Ya, bayar"
@@ -84,7 +84,7 @@ export default function PublicTax() {
 
       setReceipt(hasil);
     } catch (err) {
-      setError(err?.message || "Gagal membayar iuran.");
+      setError(err?.message || "Gagal membayar pajak.");
     } finally {
       setBusy(false);
     }
@@ -104,7 +104,7 @@ export default function PublicTax() {
         <section className="public-pay-card public-pay-error">
           <X size={42} />
           <h1>Tagihan tidak valid</h1>
-          <p>{error || "Tagihan iuran tidak ditemukan."}</p>
+          <p>{error || "Tagihan pajak tidak ditemukan."}</p>
         </section>
       </div>
     );
@@ -126,7 +126,7 @@ export default function PublicTax() {
             <div className="public-pay-success-icon">
               <CheckCircle2 size={44} />
             </div>
-            <h1>Iuran Lunas</h1>
+            <h1>Pajak Lunas</h1>
             <p>Akses portal mahasiswa sudah dapat dibuka kembali.</p>
 
             <div className="public-pay-receipt">
@@ -147,7 +147,7 @@ export default function PublicTax() {
         ) : (
           <>
             <div className="public-pay-title">
-              <span>Total Iuran</span>
+              <span>Total Pajak</span>
               <h1>{rupiah(tagihan.total)}</h1>
               <p>Periode {tagihan.periode}</p>
             </div>
@@ -169,7 +169,7 @@ export default function PublicTax() {
                   onClick={bayar}
                   disabled={busy}
                 >
-                  {busy ? "Memproses..." : "Konfirmasi Pembayaran Iuran"}
+                  {busy ? "Memproses..." : "Konfirmasi Pembayaran Pajak"}
                 </button>
 
                 <button

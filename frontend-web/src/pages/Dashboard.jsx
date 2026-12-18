@@ -23,6 +23,7 @@ import Header from "../components/Header";
 import DataAnggota from "./DataAnggota";
 import MasterMahasiswa from "./MasterMahasiswa";
 import Pesanan from "./Pesanan";
+import TopUp from "./TopUp";
 import DanaDarurat from "./DanaDarurat";
 import Marketplace from "./Marketplace";
 import EventTenant from "./EventTenant";
@@ -46,6 +47,7 @@ import "./Dashboard.css";
 const adminPages = [
   { name: "Verifikasi Anggota", component: DataAnggota },
   { name: "Master Mahasiswa", component: MasterMahasiswa },
+  { name: "Top Up Saldo", component: TopUp },
   { name: "Pesanan & Pembayaran", component: Pesanan },
   { name: "Dana Darurat", component: DanaDarurat },
   { name: "Marketplace", component: Marketplace },
@@ -143,6 +145,7 @@ export default function Dashboard() {
     orders,
     emergencyLoans,
     eventTenants,
+    topups,
     products,
     lapaks,
     logs,
@@ -185,6 +188,16 @@ export default function Dashboard() {
         nama: item.nama,
         nominal: "-",
         menu: "Verifikasi Anggota"
+      })),
+
+    ...(topups || [])
+      .filter((item) => item.status === "pending")
+      .map((item) => ({
+        id: `topup-${item.id}`,
+        jenis: "Top Up Saldo",
+        nama: item.nama,
+        nominal: rupiah(item.nominal),
+        menu: "Top Up Saldo"
       })),
 
     ...(emergencyLoans || [])

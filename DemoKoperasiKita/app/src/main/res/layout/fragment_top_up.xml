@@ -331,7 +331,7 @@
             android:layout_height="wrap_content"
             android:layout_marginTop="5dp"
             android:layout_marginBottom="12dp"
-            android:text="Pilih gambar sebagai bukti transfer."
+            android:text="Pilih gambar dummy sebagai bukti transfer."
             android:visibility="gone"
             android:textColor="@color/kk_text_secondary"
             android:textSize="12sp" />

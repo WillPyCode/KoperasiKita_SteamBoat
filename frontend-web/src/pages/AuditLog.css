@@ -258,7 +258,7 @@
 }
 
 .audit-detail-button:hover {
-  color: #006b53;
+  color: #652094;
 }
 
 /* MODAL */
@@ -379,4 +379,75 @@
   .audit-toolbar button {
     flex: 1;
   }
+}
+
+/* TOMBOL HAPUS AUDIT LOG */
+.audit-danger {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  gap: 8px;
+  min-height: 43px;
+  padding: 10px 17px;
+  border-radius: 9px;
+  font-size: 13px;
+  font-weight: 600;
+  cursor: pointer;
+  background: #fff5f5;
+  border: 1px solid #e7b4b0;
+  color: #b0392e;
+}
+
+.audit-danger:hover:not(:disabled) {
+  background: #fde8e7;
+}
+
+.audit-danger:disabled {
+  opacity: 0.55;
+  cursor: not-allowed;
+}
+
+.audit-actions {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+}
+
+.audit-delete-button {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  border: none;
+  background: transparent;
+  color: #b0392e;
+  cursor: pointer;
+  padding: 2px;
+}
+
+.audit-delete-button:hover:not(:disabled) {
+  color: #8b1e16;
+}
+
+.audit-delete-button:disabled {
+  opacity: 0.45;
+  cursor: wait;
+}
+
+.audit-error {
+  margin: 0;
+  padding: 10px 13px;
+  border: 1px solid #f0c9c5;
+  border-radius: 9px;
+  background: #fff5f4;
+  color: #b0392e;
+  font-size: 13px;
+}
+
+.audit-action-head input {
+  margin-right: 8px;
+  vertical-align: middle;
+}
+
+.audit-actions .audit-checkbox {
+  margin-left: 2px;
 }

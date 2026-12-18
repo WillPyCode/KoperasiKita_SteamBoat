@@ -108,35 +108,6 @@ export default function PublicPayment() {
     };
   }, [token]);
 
-  /* Pantau status pembayaran otomatis. */
-  useEffect(() => {
-    if (paid) return undefined;
-
-    const timer = setInterval(async () => {
-      try {
-        const data = await apiRequest(
-          `/v2/public/qris/${encodeURIComponent(token)}`,
-          { auth: false }
-        );
-
-        setOrder(data);
-
-        if (["confirmed", "completed"].includes(data.status)) {
-          setPaid(true);
-          setReceipt({
-            kode: data.kode,
-            total: data.total,
-            referensi: data.referensi || "Sudah dibayar"
-          });
-        }
-      } catch {
-        /* coba lagi */
-      }
-    }, 4000);
-
-    return () => clearInterval(timer);
-  }, [token, paid]);
-
   if (loading) {
     return (
       <div className="public-pay-page">

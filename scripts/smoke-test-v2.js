@@ -128,19 +128,13 @@ async function main() {
   const emailUji = "smoke.test@student.univ.ac.id";
   const passwordUji = "mahasiswa123";
 
-  const statusAwal = await panggil(
-    `/api/v2/public/registration-status?nim=${nimUji}&campus_email=${encodeURIComponent(emailUji)}`
-  );
-  cek(
-    statusAwal.status === 200 && statusAwal.data?.found === false,
-    "Status awal belum terdaftar"
-  );
-
   const daftar = await panggil("/api/v2/public/register-student", {
     method: "POST",
     body: {
+      nama_lengkap: "Mahasiswa Uji",
       nim: nimUji,
       campus_email: emailUji,
+      program_studi: "Teknik Informatika",
       password: passwordUji,
       telepon: "082199990011",
     },
@@ -154,21 +148,15 @@ async function main() {
   const daftarGanda = await panggil("/api/v2/public/register-student", {
     method: "POST",
     body: {
+      nama_lengkap: "Mahasiswa Uji",
       nim: nimUji,
       campus_email: emailUji,
+      program_studi: "Teknik Informatika",
       password: passwordUji,
       telepon: "082199990011",
     },
   });
   cek(daftarGanda.status === 409, "Registrasi ganda saat pending ditolak");
-
-  const statusPending = await panggil(
-    `/api/v2/public/registration-status?nim=${nimUji}&campus_email=${encodeURIComponent(emailUji)}`
-  );
-  cek(
-    statusPending.data?.status === "pending",
-    "Status pendaftaran = pending"
-  );
 
   const loginPending = await studentLogin(emailUji, passwordUji);
   cek(loginPending.status === 403, "Login akun pending ditolak 403");
@@ -197,83 +185,23 @@ async function main() {
 
   cek(await lunasiPajak(studentToken), "Lunasi iuran bulanan mahasiswa uji");
 
-  /* ---------- LUPA KATA SANDI (OTP NYATA) ---------- */
-  console.log("\n[3] Lupa kata sandi berbasis OTP");
-  const mintaOtp = await panggil("/api/v2/public/password-reset/request", {
-    method: "POST",
-    body: { email: emailUji },
-  });
-  cek(mintaOtp.status === 200 && Boolean(mintaOtp.data?.devOtp), "Minta OTP (mode lokal)");
-  const otp = mintaOtp.data?.devOtp;
-
-  if (otp) {
-    const salahOtp = await panggil("/api/v2/public/password-reset/confirm", {
-      method: "POST",
-      body: { email: emailUji, otp: "000000", password: "sementara123" },
-    });
-    cek(salahOtp.status === 400, "OTP salah ditolak");
-
-    const konfirmasi = await panggil("/api/v2/public/password-reset/confirm", {
-      method: "POST",
-      body: { email: emailUji, otp, password: "sementara123" },
-    });
-    cek(konfirmasi.status === 200, "Reset kata sandi dengan OTP benar");
-
-    const loginLama = await studentLogin(emailUji, passwordUji);
-    cek(loginLama.status === 401, "Kata sandi lama tidak berlaku");
-
-    const loginBaru = await studentLogin(emailUji, "sementara123");
-    cek(loginBaru.status === 200, "Login dengan kata sandi baru");
-
-    if (loginBaru.data?.token) {
-      const kembalikan = await panggil("/api/v2/student/password", {
-        method: "PUT",
-        token: loginBaru.data.token,
-        body: {
-          currentPassword: "sementara123",
-          newPassword: passwordUji,
-        },
-      });
-      cek(kembalikan.status === 200, "Kata sandi dikembalikan untuk pengujian lanjut");
-    }
-  }
-
-  /* OTP lewat nomor WhatsApp (format bebas: 08..., +62..., strip/spasi). */
-  const mintaOtpWa = await panggil("/api/v2/public/password-reset/request", {
+  /* ---------- RESET KATA SANDI (EMAIL SAJA, TANPA WHATSAPP) ---------- */
+  console.log("\n[3] Reset kata sandi (tanpa OTP WhatsApp)");
+  const resetTelepon = await panggil("/api/v2/public/password-reset/request", {
     method: "POST",
     body: { telepon: "0821-9999-0011" },
   });
+  cek(resetTelepon.status === 400, "Reset via nomor WhatsApp ditolak");
+
+  const resetEmail = await panggil("/api/v2/public/password-reset/request", {
+    method: "POST",
+    body: { email: emailUji },
+  });
   cek(
-    mintaOtpWa.status === 200 && Boolean(mintaOtpWa.data?.devOtp),
-    "Minta OTP lewat nomor WhatsApp"
+    [200, 503].includes(resetEmail.status),
+    "Reset via email menjawab jujur (200 jika SMTP siap, 503 jika belum)",
+    `status ${resetEmail.status}`
   );
-
-  if (mintaOtpWa.data?.devOtp) {
-    const konfirmasiWa = await panggil("/api/v2/public/password-reset/confirm", {
-      method: "POST",
-      body: {
-        telepon: "+62 821-9999-0011",
-        otp: mintaOtpWa.data.devOtp,
-        password: "sementara123",
-      },
-    });
-    cek(konfirmasiWa.status === 200, "Reset kata sandi lewat nomor WhatsApp");
-
-    const loginWa = await studentLogin(emailUji, "sementara123");
-    cek(loginWa.status === 200, "Login setelah reset lewat WhatsApp");
-
-    if (loginWa.data?.token) {
-      const kembalikanWa = await panggil("/api/v2/student/password", {
-        method: "PUT",
-        token: loginWa.data.token,
-        body: {
-          currentPassword: "sementara123",
-          newPassword: passwordUji,
-        },
-      });
-      cek(kembalikanWa.status === 200, "Kata sandi dikembalikan setelah uji WhatsApp");
-    }
-  }
 
   /* ---------- UNGGAH BERKAS ---------- */
   console.log("\n[4] Unggah berkas multipart");

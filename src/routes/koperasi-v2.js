@@ -19,6 +19,8 @@ const {
   toIso,
 } = require("../utils/format");
 const { kirimOtp } = require("../utils/otp-delivery");
+const { verifyToken } = require("../utils/jwt");
+const { tambahKlien } = require("../utils/realtime");
 
 const router = express.Router();
 const uuid = () => crypto.randomUUID();
@@ -863,7 +865,7 @@ async function getLapaks() {
               WHERE pr.id_lapak = l.id AND pr.dihapus_pada IS NULL) AS produk_count
        FROM lapak l
        JOIN pengguna p ON p.id = l.id_pengguna
-      WHERE l.dihapus_pada IS NULL
+      WHERE l.dihapus_pada IS NULL AND p.dihapus_pada IS NULL
       ORDER BY l.id DESC`
   );
 
@@ -893,8 +895,11 @@ async function getProducts() {
             l.id_eksternal AS lapak_external,
             COALESCE(l.kategori, 'Lainnya') AS lapak_kategori
        FROM produk_marketplace pr
-       LEFT JOIN lapak l ON l.id = pr.id_lapak
+       JOIN lapak l ON l.id = pr.id_lapak
+       JOIN pengguna p ON p.id = pr.id_penjual
       WHERE pr.dihapus_pada IS NULL
+        AND l.dihapus_pada IS NULL
+        AND p.dihapus_pada IS NULL
       ORDER BY pr.id DESC`
   );
 
@@ -1051,7 +1056,8 @@ async function getEmergencyLoans() {
 
 async function getLogs() {
   const [rows] = await pool.query(
-    `SELECT l.id_eksternal AS id, COALESCE(p.nama_lengkap, 'Admin') AS admin,
+    `SELECT l.id AS id_numeric, l.id_eksternal AS id,
+            COALESCE(p.nama_lengkap, 'Admin') AS admin,
             l.peran_pelaku, l.nama_tabel, l.jenis_aksi,
             COALESCE(l.keterangan, '') AS keterangan, l.status, l.dibuat_pada
        FROM log_aktivitas l
@@ -1061,6 +1067,7 @@ async function getLogs() {
 
   return rows.map((row) => ({
     id: row.id,
+    numericId: row.id_numeric,
     admin: row.admin,
     role: row.peran_pelaku,
     waktu: toIso(row.dibuat_pada),
@@ -1160,167 +1167,48 @@ async function tulisLog(idPelaku, peran, aksi, modul, idData, keterangan) {
 
 /* ================= ROUTE PUBLIK ================= */
 
-router.get("/public/student-lookup", async (req, res, next) => {
-  try {
-    const nim = teks(req.query.nim);
-    const campusEmail = teks(
-      req.query.campus_email || req.query.email_kampus || req.query.email
-    ).toLowerCase();
-
-    if (!nim || !campusEmail) {
-      return res.status(400).json({ error: "NIM dan email kampus wajib diisi." });
-    }
-
-    const [rows] = await pool.query(
-      `SELECT nim, email_kampus, nama_lengkap, program_studi, angkatan
-         FROM mahasiswa_induk
-        WHERE nim = ? AND LOWER(email_kampus) = ?
-        LIMIT 1`,
-      [nim, campusEmail]
-    );
-
-    if (rows.length === 0) {
-      return res.json({ found: false, message: "NIM dan email kampus tidak cocok." });
-    }
-
-    return res.json({
-      found: true,
-      student: {
-        nim: rows[0].nim,
-        campusEmail: rows[0].email_kampus,
-        fullName: rows[0].nama_lengkap,
-        major: rows[0].program_studi,
-        angkatan: rows[0].angkatan,
-      },
-    });
-  } catch (error) {
-    return next(error);
-  }
-});
-
-/* Cek status pendaftaran tanpa login (agar akun yang ditolak tahu alasannya). */
-async function kirimStatusPendaftaran(req, res, next) {
-  try {
-    const email = teks(
-      req.query.campus_email ||
-        req.query.email_kampus ||
-        req.query.email ||
-        req.body?.campus_email ||
-        req.body?.email_kampus ||
-        req.body?.email
-    ).toLowerCase();
-
-    if (!email) {
-      return res.status(400).json({ error: "Email kampus wajib diisi." });
-    }
-
-    const [rows] = await pool.query(
-      `SELECT p.nama_lengkap, p.nim, p.email, p.status_verifikasi,
-              COALESCE(p.alasan_penolakan, '') AS alasan, p.dibuat_pada
-         FROM pengguna p
-        WHERE LOWER(p.email) = ? AND p.peran = 'anggota'
-          AND p.dihapus_pada IS NULL
-        LIMIT 1`,
-      [email]
-    );
-
-    if (rows.length === 0) {
-      return res.json({
-        found: false,
-        status: "belum_terdaftar",
-        statusLabel: "Belum terdaftar",
-        message: "Belum ada pendaftaran dengan email tersebut.",
-      });
-    }
-
-    const row = rows[0];
-    const status = statusMember(row.status_verifikasi);
-
-    return res.json({
-      found: true,
-      status: status.status,
-      statusLabel:
-        row.status_verifikasi === "TERVERIFIKASI"
-          ? "Terverifikasi"
-          : row.status_verifikasi === "DITOLAK"
-          ? "Ditolak"
-          : row.status_verifikasi === "DIBLOKIR"
-          ? "Diblokir"
-          : "Menunggu ACC Humas",
-      reason: row.alasan,
-      account: {
-        nama: row.nama_lengkap,
-        nim: row.nim,
-        email: row.email,
-        tanggal: formatTanggalIndo(row.dibuat_pada),
-      },
-      message:
-        row.status_verifikasi === "DITOLAK"
-          ? `Pendaftaran ditolak. Alasan: ${row.alasan || "tidak disebutkan"}. Anda dapat mendaftar ulang dengan memperbaiki data.`
-          : row.status_verifikasi === "TERVERIFIKASI"
-          ? "Akun sudah terverifikasi. Silakan login."
-          : "Pendaftaran masih menunggu ACC tim Humas.",
-    });
-  } catch (error) {
-    return next(error);
-  }
-}
-
-router.get("/public/registration-status", kirimStatusPendaftaran);
-router.post("/public/registration-status", kirimStatusPendaftaran);
-
 /* ---------- LUPA KATA SANDI (OTP NYATA, TERSIMPAN DI DATABASE) ---------- */
 
 router.post("/public/password-reset/request", async (req, res, next) => {
   try {
     const email = teks(req.body?.email).toLowerCase();
-    const teleponInput = teks(req.body?.telepon || req.body?.phone);
-    const telepon = normalisasiTeleponLokal(teleponInput);
 
-    if (!email && !teleponInput) {
-      return res.status(400).json({ error: "Email atau nomor WhatsApp wajib diisi." });
+    if (!email) {
+      return res.status(400).json({ error: "Alamat email wajib diisi." });
     }
 
-    if (email && !emailValid(email)) {
+    if (!emailValid(email)) {
       return res.status(400).json({ error: "Alamat email tidak valid." });
     }
 
-    if (teleponInput && !telepon) {
-      return res.status(400).json({
+    const smtpSiap = Boolean(
+      teks(process.env.SMTP_URL) ||
+        (teks(process.env.SMTP_HOST) &&
+          teks(process.env.SMTP_USER) &&
+          teks(process.env.SMTP_PASS))
+    );
+
+    if (!smtpSiap) {
+      return res.status(503).json({
         error:
-          "Nomor WhatsApp tidak valid. Gunakan format 08..., 62..., atau +62... (9–15 digit).",
+          "Reset kata sandi lewat email belum tersedia (SMTP belum dikonfigurasi). Hubungi admin koperasi untuk reset kata sandi.",
       });
     }
 
-    let users = [];
-
-    if (telepon) {
-      const varian = varianTelepon(telepon);
-
-      [users] = await pool.query(
-        `SELECT id, nama_lengkap, email, no_hp FROM pengguna
-          WHERE dihapus_pada IS NULL
-            AND status_verifikasi <> 'DIBLOKIR'
-            AND REPLACE(REPLACE(REPLACE(REPLACE(no_hp, ' ', ''), '-', ''), '.', ''), '+', '') IN (?, ?, ?)
-          LIMIT 1`,
-        varian
-      );
-    } else {
-      [users] = await pool.query(
-        `SELECT id, nama_lengkap, email, no_hp FROM pengguna
-          WHERE LOWER(email) = ? AND dihapus_pada IS NULL
-            AND status_verifikasi <> 'DIBLOKIR'
-          LIMIT 1`,
-        [email]
-      );
-    }
+    const [users] = await pool.query(
+      `SELECT id, nama_lengkap, email FROM pengguna
+        WHERE LOWER(email) = ? AND dihapus_pada IS NULL
+          AND status_verifikasi <> 'DIBLOKIR'
+        LIMIT 1`,
+      [email]
+    );
 
     /* Selalu jawab sama agar data akun tidak bisa ditebak (anti-enumerasi). */
     if (users.length === 0) {
       return res.json({
         ok: true,
         message:
-          "Jika data terdaftar, kode verifikasi telah dibuat. Periksa email atau WhatsApp Anda.",
+          "Jika email terdaftar, kode verifikasi telah dikirim ke email tersebut.",
       });
     }
 
@@ -1346,46 +1234,32 @@ router.post("/public/password-reset/request", async (req, res, next) => {
       "Permintaan Reset Kata Sandi",
       "pengguna",
       user.id,
-      `Kode OTP reset dibuat untuk ${user.email}${telepon ? ` / ${telepon}` : ""}.`
+      `Kode OTP reset dibuat untuk ${user.email}.`
     ).catch(() => {});
 
     const pengiriman = await kirimOtp({
       email: user.email,
-      telepon: telepon || user.no_hp,
       nama: user.nama_lengkap,
       otp,
-      kanal: telepon ? "whatsapp" : "email",
     });
 
-    const bolehTampilkanDevOtp =
-      process.env.NODE_ENV !== "production" ||
-      process.env.EXPOSE_RESET_OTP === "true";
-
-    const devOtp = !pengiriman.sent && bolehTampilkanDevOtp ? otp : undefined;
-
-    if (pengiriman.sent) {
-      console.log(
-        `[reset-password] OTP terkirim via ${pengiriman.channel} untuk ${user.email}`
-      );
-    } else {
-      console.warn(
-        `[reset-password] Pengiriman eksternal gagal: ${pengiriman.reason}`
+    if (!pengiriman.sent) {
+      await pool.query(
+        `UPDATE reset_kata_sandi SET sudah_dipakai = 1
+          WHERE id_pengguna = ? AND sudah_dipakai = 0`,
+        [user.id]
       );
 
-      if (devOtp) {
-        console.log(
-          `[reset-password] Kode verifikasi pengembangan ${user.email}: ${otp} (berlaku 10 menit)`
-        );
-      }
+      return res.status(502).json({
+        error: `Gagal mengirim email verifikasi: ${
+          pengiriman.reason || "periksa konfigurasi SMTP."
+        }`,
+      });
     }
 
     return res.json({
       ok: true,
-      /* Pesan disamakan agar keberadaan akun tidak bisa ditebak. */
-      message: devOtp
-        ? "Kode verifikasi dibuat. Periksa kode yang ditampilkan aplikasi."
-        : "Jika data terdaftar, kode verifikasi telah dikirim melalui email atau WhatsApp.",
-      devOtp,
+      message: "Kode verifikasi telah dikirim ke email Anda.",
       expiresInMinutes: 10,
     });
   } catch (error) {
@@ -1417,6 +1291,16 @@ router.post("/public/password-reset/confirm", async (req, res, next) => {
 
     if (password.length < 8) {
       return res.status(400).json({ error: "Kata sandi baru minimal 8 karakter." });
+
+
+    }
+
+
+
+    if (password.length > 72) {
+      return res.status(400).json({ error: "Kata sandi maksimal 72 karakter." });
+
+
     }
 
     let users = [];
@@ -1509,20 +1393,46 @@ router.post("/public/register-student", async (req, res, next) => {
     const campusEmail = teks(
       req.body?.campus_email || req.body?.email_kampus || req.body?.email
     ).toLowerCase();
+    const nama = teks(req.body?.nama_lengkap || req.body?.nama || req.body?.fullName);
+    const programStudi = teks(
+      req.body?.program_studi || req.body?.prodi || req.body?.major
+    ).slice(0, 100);
     const password = String(req.body?.password || "");
     const teleponInput = teks(req.body?.telepon || req.body?.no_hp);
     const telepon = normalisasiTeleponLokal(teleponInput);
 
-    if (!nim || !campusEmail || !password) {
-      return res.status(400).json({ error: "NIM, email kampus, dan kata sandi wajib diisi." });
+    if (!nama || !nim || !campusEmail || !password) {
+      return res
+        .status(400)
+        .json({ error: "Nama lengkap, NIM, email, dan kata sandi wajib diisi." });
+    }
+
+    if (nama.length < 2) {
+      return res.status(400).json({ error: "Nama lengkap tidak valid." });
+    }
+
+    if (!/^[0-9]{5,10}$/.test(nim)) {
+      return res.status(400).json({
+        error: "NIM tidak valid. Gunakan 5–10 digit angka.",
+      });
     }
 
     if (!emailValid(campusEmail)) {
-      return res.status(400).json({ error: "Alamat email kampus tidak valid." });
+      return res.status(400).json({ error: "Alamat email tidak valid." });
     }
 
     if (password.length < 8) {
       return res.status(400).json({ error: "Kata sandi minimal 8 karakter." });
+
+
+    }
+
+
+
+    if (password.length > 72) {
+      return res.status(400).json({ error: "Kata sandi maksimal 72 karakter." });
+
+
     }
 
     if (teleponInput && !telepon) {
@@ -1532,25 +1442,98 @@ router.post("/public/register-student", async (req, res, next) => {
       });
     }
 
-    const [students] = await connection.query(
-      `SELECT * FROM mahasiswa_induk
-        WHERE nim = ? AND LOWER(email_kampus) = ? LIMIT 1`,
+    const student = {
+      id: null,
+      nama_lengkap: nama,
+      nim,
+      email_kampus: campusEmail,
+      program_studi: programStudi || null,
+    };
+
+    const [kandidat] = await connection.query(
+      `SELECT id, id_eksternal, status_verifikasi, dihapus_pada, nim, email
+         FROM pengguna
+        WHERE nim = ? OR LOWER(email) = ?`,
       [nim, campusEmail]
     );
 
-    if (students.length === 0) {
-      return res.status(400).json({
-        error: "NIM dan email kampus tidak cocok dengan data mahasiswa kampus.",
-      });
+    const aktifNim = kandidat.find(
+      (row) => !row.dihapus_pada && row.nim === nim
+    );
+    const aktifEmail = kandidat.find(
+      (row) =>
+        !row.dihapus_pada &&
+        String(row.email || "").toLowerCase() === campusEmail
+    );
+
+    if (aktifNim) {
+      const milikEmailSama = aktifEmail && aktifEmail.id === aktifNim.id;
+
+      if (!milikEmailSama) {
+        return res.status(409).json({
+          error: "NIM yang digunakan untuk mendaftar tidak tersedia.",
+        });
+      }
     }
 
-    const student = students[0];
+    let existing = null;
 
-    const [duplikat] = await connection.query(
-      `SELECT id, id_eksternal, status_verifikasi, dihapus_pada FROM pengguna
-        WHERE (nim = ? OR email = ?) LIMIT 1`,
-      [nim, campusEmail]
-    );
+    if (aktifNim) {
+      if (aktifNim.status_verifikasi === "MENUNGGU") {
+        return res.status(409).json({
+          error:
+            "Pendaftaran Anda masih menunggu ACC Humas. Cek status pendaftaran untuk melihat perkembangannya.",
+        });
+      }
+
+      if (aktifNim.status_verifikasi === "TERVERIFIKASI") {
+        return res.status(409).json({
+          error: "NIM atau email sudah terdaftar dan terverifikasi. Silakan login.",
+        });
+      }
+
+      if (aktifNim.status_verifikasi === "DIBLOKIR") {
+        return res.status(403).json({
+          error: "Akun Anda diblokir. Silakan hubungi pengurus koperasi.",
+        });
+      }
+
+      /* DITOLAK / BELUM_VERIF: boleh daftar ulang pada akun yang sama. */
+      existing = aktifNim;
+    } else if (aktifEmail) {
+      if (aktifEmail.status_verifikasi === "MENUNGGU") {
+        return res.status(409).json({
+          error:
+            "Pendaftaran Anda masih menunggu ACC Humas. Cek status pendaftaran untuk melihat perkembangannya.",
+        });
+      }
+
+      if (aktifEmail.status_verifikasi === "TERVERIFIKASI") {
+        return res.status(409).json({
+          error: "Email sudah terdaftar dan terverifikasi. Silakan login.",
+        });
+      }
+
+      if (aktifEmail.status_verifikasi === "DIBLOKIR") {
+        return res.status(403).json({
+          error: "Akun Anda diblokir. Silakan hubungi pengurus koperasi.",
+        });
+      }
+
+      existing = aktifEmail;
+    } else {
+      /* NIM/email bisa dipakai ulang bila baris lamanya sudah dihapus. */
+      existing =
+        kandidat.find((row) => row.dihapus_pada && row.nim === nim) ||
+        kandidat.find(
+          (row) =>
+            row.dihapus_pada &&
+            String(row.email || "").toLowerCase() === campusEmail
+        ) ||
+        null;
+    }
+
+    const duplikat = existing ? [existing] : [];
 
     const noHp = telepon || "08" + String(crypto.randomInt(100000000, 999999999));
 
@@ -1575,27 +1558,7 @@ router.post("/public/register-student", async (req, res, next) => {
 
     /* Akun lama yang ditolak atau pernah dihapus boleh mendaftar ulang. */
     if (duplikat.length > 0) {
-      const existing = duplikat[0];
-      const dihapus = Boolean(existing.dihapus_pada);
-
-      if (!dihapus && existing.status_verifikasi === "MENUNGGU") {
-        return res.status(409).json({
-          error:
-            "Pendaftaran Anda masih menunggu ACC Humas. Cek status pendaftaran untuk melihat perkembangannya.",
-        });
-      }
-
-      if (!dihapus && existing.status_verifikasi === "TERVERIFIKASI") {
-        return res.status(409).json({
-          error: "NIM atau email kampus sudah terdaftar dan terverifikasi. Silakan login.",
-        });
-      }
-
-      if (!dihapus && existing.status_verifikasi === "DIBLOKIR") {
-        return res.status(403).json({
-          error: "Akun Anda diblokir. Silakan hubungi pengurus koperasi.",
-        });
-      }
+      const existingRow = duplikat[0];
 
       /* DITOLAK / BELUM_VERIF / akun terhapus: izinkan daftar ulang. */
       await connection.beginTransaction();
@@ -1609,7 +1572,7 @@ router.post("/public/register-student", async (req, res, next) => {
                 versi_sesi = versi_sesi + 1
           WHERE id = ?`,
         [
-          student.id,
+          null,
           student.nama_lengkap,
           student.email_kampus,
           hash,
@@ -1626,15 +1589,23 @@ router.post("/public/register-student", async (req, res, next) => {
         [existing.id]
       );
 
+      await connection.query(
+        `UPDATE dompet
+            SET saldo_aktif = 0, saldo_tertahan = 0, uang_jaminan = 0,
+                simpanan_wajib = 0, tunggakan_iuran = 0
+          WHERE id_pengguna = ?`,
+        [existing.id]
+      );
+
       await connection.commit();
 
       await tulisLog(
         existing.id,
         "Mahasiswa",
         "Daftar Ulang Mahasiswa",
-        "mahasiswa_induk",
+        "pengguna",
         existing.id,
-        `${student.nama_lengkap} (${student.nim}) mendaftar ulang setelah ditolak.`
+        `${student.nama_lengkap} (${student.nim}) mendaftar ulang.`
       ).catch(() => {});
 
       return res.status(200).json({
@@ -1643,7 +1614,7 @@ router.post("/public/register-student", async (req, res, next) => {
           nama: student.nama_lengkap,
           nim: student.nim,
           email: student.email_kampus,
-          major: student.program_studi,
+          major: student.program_studi || "",
           status: "pending",
         },
       });
@@ -1658,7 +1629,7 @@ router.post("/public/register-student", async (req, res, next) => {
        VALUES (?, ?, ?, ?, ?, ?, 'anggota', 'mahasiswa', ?, ?, ?, 'MENUNGGU', 'Mahasiswa')`,
       [
         uuid(),
-        student.id,
+        null,
         student.nama_lengkap,
         student.email_kampus,
         hash,
@@ -1670,7 +1641,9 @@ router.post("/public/register-student", async (req, res, next) => {
     );
 
     await connection.query(
-      "INSERT INTO dompet (id_pengguna) VALUES (?) ON DUPLICATE KEY UPDATE id_pengguna = id_pengguna",
+      `INSERT INTO dompet
+        (id_pengguna, saldo_aktif, saldo_tertahan, uang_jaminan, simpanan_wajib, tunggakan_iuran)
+       VALUES (?, 0, 0, 0, 0, 0)`,
       [result.insertId]
     );
 
@@ -1681,7 +1654,7 @@ router.post("/public/register-student", async (req, res, next) => {
       result.insertId,
       "Mahasiswa",
       "Registrasi Mahasiswa",
-      "mahasiswa_induk",
+      "pengguna",
       result.insertId,
       `Pendaftaran ${student.nama_lengkap} (${student.nim}) menunggu ACC Humas.`
     ).catch(() => {});
@@ -1692,7 +1665,7 @@ router.post("/public/register-student", async (req, res, next) => {
         nama: student.nama_lengkap,
         nim: student.nim,
         email: student.email_kampus,
-        major: student.program_studi,
+        major: student.program_studi || "",
         status: "pending",
       },
     });
@@ -1706,7 +1679,7 @@ router.post("/public/register-student", async (req, res, next) => {
 
 /* ================= LOGIN & API MAHASISWA ================= */
 
-const { signToken, verifyToken } = require("../utils/jwt");
+const { signToken } = require("../utils/jwt");
 
 async function requireStudent(req, res, next) {
   try {
@@ -2167,6 +2140,7 @@ router.get("/student/products", requireStudent, async (req, res, next) => {
       "pr.status = 'AKTIF'",
       "pr.stok > 0",
       "l.dihapus_pada IS NULL",
+      "p.dihapus_pada IS NULL",
     ];
     const values = [];
 
@@ -4732,6 +4706,8 @@ router.post("/public/qris/:token/confirm", async (req, res, next) => {
 /* ================= TOP UP KOPERASIPAY DENGAN OTP WHATSAPP ================= */
 
 router.post("/student/wallet/topup/request", requireStudent, async (req, res, next) => {
+  const connection = await pool.getConnection();
+
   try {
     const nominal = Math.round(Number(req.body?.nominal || 0));
 
@@ -4741,144 +4717,124 @@ router.post("/student/wallet/topup/request", requireStudent, async (req, res, ne
       });
     }
 
-    if (!req.student.no_hp) {
-      return res.status(400).json({
-        error: "Nomor WhatsApp belum tersedia pada akun Anda.",
-      });
-    }
-
-    const otp = String(crypto.randomInt(100000, 999999));
-    const hash = await bcrypt.hash(otp, 10);
     const code = "TOPUP-" + uuid().slice(0, 8).toUpperCase();
-
-    await pool.query(
-      `UPDATE topup_dompet SET status = 'rejected'
-        WHERE id_pengguna = ? AND status = 'pending'`,
-      [req.student.id]
-    );
-
-    await pool.query(
-      `INSERT INTO topup_dompet
-        (kode, id_pengguna, nominal, hash_otp, kedaluwarsa_pada)
-       VALUES (?, ?, ?, ?, DATE_ADD(NOW(), INTERVAL 10 MINUTE))`,
-      [code, req.student.id, nominal, hash]
-    );
-
-    const pengiriman = await kirimOtp({
-      email: req.student.email,
-      telepon: req.student.no_hp,
-      nama: req.student.nama_lengkap,
-      otp,
-      kanal: "whatsapp",
-    });
-
-    const devOtp =
-      !pengiriman.sent &&
-      (process.env.NODE_ENV !== "production" ||
-        process.env.EXPOSE_RESET_OTP === "true")
-        ? otp
-        : undefined;
-
-    return res.json({
-      ok: true,
-      code,
-      nominal,
-      message: devOtp
-        ? "Kode OTP dibuat. Periksa kode yang ditampilkan aplikasi."
-        : "Kode OTP telah dikirim ke WhatsApp terdaftar.",
-      devOtp,
-      expiresInMinutes: 10,
-    });
-  } catch (error) {
-    return next(error);
-  }
-});
-
-router.post("/student/wallet/topup/confirm", requireStudent, async (req, res, next) => {
-  const connection = await pool.getConnection();
-
-  try {
-    const code = teks(req.body?.code);
-    const otp = teks(req.body?.otp);
-
-    if (!code || otp.length !== 6) {
-      return res.status(400).json({ error: "Kode top up dan OTP wajib diisi." });
-    }
 
     await connection.beginTransaction();
 
-    const [rows] = await connection.query(
-      `SELECT id, nominal, hash_otp, percobaan
-         FROM topup_dompet
-        WHERE kode = ? AND id_pengguna = ? AND status = 'pending'
-          AND kedaluwarsa_pada > NOW()
-        LIMIT 1
-        FOR UPDATE`,
-      [code, req.student.id]
+    const [result] = await connection.query(
+      `INSERT INTO topup_dompet
+        (kode, id_pengguna, nominal, status, hash_otp, kedaluwarsa_pada, dikonfirmasi_pada)
+       VALUES (?, ?, ?, 'confirmed', '', DATE_ADD(NOW(), INTERVAL 7 DAY), NOW())`,
+      [code, req.student.id, nominal]
     );
-
-    if (rows.length === 0) {
-      await connection.rollback();
-      return res.status(400).json({ error: "Kode top up tidak ditemukan atau kedaluwarsa." });
-    }
-
-    const topup = rows[0];
-    const cocok = await bcrypt.compare(otp, topup.hash_otp);
-
-    if (!cocok) {
-      const attempts = Number(topup.percobaan) + 1;
-
-      await connection.query(
-        "UPDATE topup_dompet SET percobaan = ?, status = ? WHERE id = ?",
-        [attempts, attempts >= 5 ? "rejected" : "pending", topup.id]
-      );
-      await connection.commit();
-
-      return res.status(400).json({
-        error:
-          attempts >= 5
-            ? "Terlalu banyak percobaan. Minta kode top up baru."
-            : "Kode OTP salah.",
-      });
-    }
 
     const saldo = await kreditDompetTopup(
       connection,
       req.student.id,
-      topup.nominal,
-      topup.id,
+      nominal,
+      result.insertId,
       `Top up KoperasiPay ${code}.`
     );
 
-    await connection.query(
-      `UPDATE topup_dompet
-          SET status = 'confirmed', dikonfirmasi_pada = NOW()
-        WHERE id = ?`,
-      [topup.id]
-    );
+    if (saldo === null || saldo === undefined) {
+      await connection.rollback();
+      return res.status(400).json({ error: "Dompet mahasiswa tidak ditemukan." });
+    }
 
     await connection.query(
       `INSERT INTO pengajuan_saldo
         (kode_pengajuan, id_pengguna, jenis_pengajuan, nominal_pengajuan,
          nominal_bersih, status, diverifikasi_oleh, waktu_verifikasi)
-       VALUES (?, ?, 'TOPUP', ?, ?, 'DISETUJUI', ?, NOW())`,
-      [code, req.student.id, topup.nominal, topup.nominal, req.student.id]
+       VALUES (?, ?, 'TOPUP', ?, ?, 'DISETUJUI', NULL, NOW())`,
+      [code, req.student.id, nominal, nominal]
     ).catch(() => {});
 
     await connection.commit();
 
-    return res.json({
+    await tulisLog(
+      req.student.id,
+      "Mahasiswa",
+      "Top Up KoperasiPay",
+      "topup_dompet",
+      result.insertId,
+      `Top up ${code} sebesar Rp${nominal} langsung masuk ke saldo KoperasiPay.`
+    ).catch(() => {});
+
+    return res.status(201).json({
       ok: true,
-      kode: code,
-      total: angka(topup.nominal),
+      code,
+      nominal,
+      status: "confirmed",
       saldo,
-      metode: "TOP UP KOPERASIPAY",
+      message: "Top up berhasil. Saldo KoperasiPay langsung bertambah.",
     });
   } catch (error) {
     await connection.rollback().catch(() => {});
     return next(error);
   } finally {
     connection.release();
+  }
+});
+
+/* Konfirmasi OTP top up sudah tidak dipakai (verifikasi oleh admin). */
+router.post("/student/wallet/topup/confirm", requireStudent, async (req, res) => {
+  return res.status(410).json({
+    error: "Konfirmasi OTP top up sudah tidak digunakan. Top up langsung diproses saat pengajuan.",
+  });
+});
+
+/* ================= SSE PERUBAHAN DATA ================= */
+
+router.get("/events", async (req, res) => {
+  try {
+    const header = req.headers.authorization || "";
+    const token = header.startsWith("Bearer ") ? header.slice(7) : null;
+
+    if (!token) {
+      return res.status(401).json({ error: "Token autentikasi tidak ditemukan." });
+    }
+
+    let payload;
+    try {
+      payload = verifyToken(token);
+    } catch (error) {
+      if (error.name === "TokenExpiredError") {
+        return res.status(401).json({ error: "Sesi login kedaluwarsa." });
+      }
+      return res.status(401).json({ error: "Token autentikasi tidak valid." });
+    }
+
+    const [rows] = await pool.query(
+      `SELECT id, peran, status_verifikasi
+         FROM pengguna
+        WHERE id = ? AND dihapus_pada IS NULL
+        LIMIT 1`,
+      [payload.sub]
+    );
+
+    if (rows.length === 0) {
+      return res.status(401).json({ error: "Akun tidak ditemukan." });
+    }
+
+    const user = rows[0];
+
+    if (user.status_verifikasi === "DIBLOKIR") {
+      return res.status(403).json({ error: "Akun diblokir." });
+    }
+
+    const admin = ["admin_aplikasi", "kepala_koperasi"].includes(user.peran);
+    const mahasiswa = user.peran === "anggota" && user.status_verifikasi === "TERVERIFIKASI";
+
+    if (!admin && !mahasiswa) {
+      return res.status(403).json({ error: "Akun tidak dapat mengakses pembaruan realtime." });
+    }
+
+    return tambahKlien(req, res, {
+      role: admin ? "admin" : "student",
+      userId: user.id,
+    });
+  } catch (error) {
+    return res.status(500).json({ error: "Gagal membuka koneksi pembaruan." });
   }
 });
 
@@ -4920,6 +4876,31 @@ function tanganiUnggah({ denganLog }) {
 
 router.post("/uploads", upload.single("file"), tanganiUnggah({ denganLog: true }));
 
+async function getTopups() {
+  const [rows] = await pool.query(
+    `SELECT t.id, t.kode, t.nominal, t.status, t.dibuat_pada, t.dikonfirmasi_pada,
+            p.nama_lengkap, COALESCE(p.nim, '') AS nim, p.email
+       FROM topup_dompet t
+       JOIN pengguna p ON p.id = t.id_pengguna
+      ORDER BY t.id DESC
+      LIMIT 200`
+  );
+
+  return rows.map((row) => ({
+    id: row.id,
+    kode: row.kode,
+    nominal: angka(row.nominal),
+    status: row.status,
+    nama: row.nama_lengkap,
+    nim: row.nim,
+    email: row.email,
+    dibuatPada: formatTanggalIndo(row.dibuat_pada),
+    dikonfirmasiPada: row.dikonfirmasi_pada
+      ? formatTanggalIndo(row.dikonfirmasi_pada)
+      : "",
+  }));
+}
+
 router.get("/bootstrap", async (req, res, next) => {
   try {
     const [
@@ -4934,6 +4915,7 @@ router.get("/bootstrap", async (req, res, next) => {
       logs,
       admins,
       system,
+      topups,
     ] = await Promise.all([
       getMembers(),
       getMasterStudents(),
@@ -4946,6 +4928,7 @@ router.get("/bootstrap", async (req, res, next) => {
       getLogs(),
       getAdmins(),
       getSystem(),
+      getTopups(),
     ]);
 
     const stats = {
@@ -4957,6 +4940,7 @@ router.get("/bootstrap", async (req, res, next) => {
       pendingTenants: eventTenants.filter((t) => t.status === "pending").length,
       pendingLoans: emergencyLoans.filter((l) => l.status === "pending").length,
       activeLoans: emergencyLoans.filter((l) => ["approved", "disbursed"].includes(l.status)).length,
+      pendingTopups: topups.filter((t) => t.status === "pending").length,
     };
 
     return res.json({
@@ -4972,8 +4956,177 @@ router.get("/bootstrap", async (req, res, next) => {
       logs,
       admins,
       system,
+      topups,
       stats,
     });
+  } catch (error) {
+    return next(error);
+  }
+});
+
+/* ================= VERIFIKASI TOP UP ================= */
+
+router.put("/wallet-topups/:id/status", async (req, res, next) => {
+  const connection = await pool.getConnection();
+
+  try {
+    const action = teks(req.body?.action);
+    const id = Number(req.params.id);
+
+    if (!Number.isInteger(id) || id <= 0) {
+      return res.status(400).json({ error: "ID top up tidak valid." });
+    }
+
+    if (!["approve", "reject"].includes(action)) {
+      return res.status(400).json({ error: "Aksi top up tidak valid." });
+    }
+
+    await connection.beginTransaction();
+
+    const [rows] = await connection.query(
+      `SELECT t.id, t.kode, t.id_pengguna, t.nominal, t.status,
+              p.nama_lengkap, COALESCE(p.nim, '') AS nim
+         FROM topup_dompet t
+         JOIN pengguna p ON p.id = t.id_pengguna
+        WHERE t.id = ?
+        FOR UPDATE`,
+      [id]
+    );
+
+    if (rows.length === 0) {
+      await connection.rollback();
+      return res.status(404).json({ error: "Permintaan top up tidak ditemukan." });
+    }
+
+    const topup = rows[0];
+
+    if (topup.status !== "pending") {
+      await connection.rollback();
+      return res.status(400).json({
+        error: "Permintaan top up sudah diproses sebelumnya.",
+      });
+    }
+
+    if (action === "reject") {
+      await connection.query(
+        `UPDATE topup_dompet SET status = 'rejected', dikonfirmasi_pada = NOW() WHERE id = ?`,
+        [topup.id]
+      );
+      await connection.commit();
+
+      await tulisLog(
+        req.user.id,
+        req.user.jabatan || req.user.peran,
+        "Tolak Top Up",
+        "topup_dompet",
+        topup.id,
+        `Menolak top up ${topup.kode} (${topup.nama_lengkap} / ${topup.nim}) sebesar Rp${Math.round(angka(topup.nominal))}.`
+      ).catch(() => {});
+
+      return res.json({ ok: true, id: topup.id, status: "rejected" });
+    }
+
+    const saldo = await kreditDompetTopup(
+      connection,
+      topup.id_pengguna,
+      topup.nominal,
+      topup.id,
+      `Top up KoperasiPay ${topup.kode}.`
+    );
+
+    if (!saldo) {
+      await connection.rollback();
+      return res.status(400).json({ error: "Dompet mahasiswa tidak ditemukan." });
+    }
+
+    await connection.query(
+      `UPDATE topup_dompet SET status = 'confirmed', dikonfirmasi_pada = NOW() WHERE id = ?`,
+      [topup.id]
+    );
+
+    await connection.query(
+      `INSERT INTO pengajuan_saldo
+        (kode_pengajuan, id_pengguna, jenis_pengajuan, nominal_pengajuan,
+         nominal_bersih, status, diverifikasi_oleh, waktu_verifikasi)
+       VALUES (?, ?, 'TOPUP', ?, ?, 'DISETUJUI', ?, NOW())`,
+      [topup.kode, topup.id_pengguna, topup.nominal, topup.nominal, req.user.id]
+    ).catch(() => {});
+
+    await connection.commit();
+
+    await tulisLog(
+      req.user.id,
+      req.user.jabatan || req.user.peran,
+      "Setujui Top Up",
+      "topup_dompet",
+      topup.id,
+      `Menyetujui top up ${topup.kode} (${topup.nama_lengkap} / ${topup.nim}) sebesar Rp${Math.round(angka(topup.nominal))}.`
+    ).catch(() => {});
+
+    return res.json({
+      ok: true,
+      id: topup.id,
+      status: "confirmed",
+      saldo,
+    });
+  } catch (error) {
+    await connection.rollback().catch(() => {});
+    return next(error);
+  } finally {
+    connection.release();
+  }
+});
+
+/* Reset kata sandi anggota oleh admin. */
+router.put("/members/:id/password", async (req, res, next) => {
+  try {
+    const password = String(req.body?.password || "");
+
+    if (password.length < 8) {
+      return res.status(400).json({ error: "Kata sandi minimal 8 karakter." });
+
+
+    }
+
+
+
+    if (password.length > 72) {
+      return res.status(400).json({ error: "Kata sandi maksimal 72 karakter." });
+
+
+    }
+
+    const [rows] = await pool.query(
+      `SELECT id, nama_lengkap, nim FROM pengguna
+        WHERE id_eksternal = ? AND peran = 'anggota' AND dihapus_pada IS NULL
+        LIMIT 1`,
+      [req.params.id]
+    );
+
+    if (rows.length === 0) {
+      return res.status(404).json({ error: "Anggota tidak ditemukan." });
+    }
+
+    const member = rows[0];
+    const hash = await bcrypt.hash(password, 10);
+
+    await pool.query(
+      `UPDATE pengguna
+          SET kata_sandi = ?, versi_sesi = versi_sesi + 1
+        WHERE id = ?`,
+      [hash, member.id]
+    );
+
+    await tulisLog(
+      req.user.id,
+      req.user.jabatan || req.user.peran,
+      "Reset Kata Sandi Anggota",
+      "pengguna",
+      member.id,
+      `Kata sandi ${member.nama_lengkap} (${member.nim}) direset oleh admin.`
+    ).catch(() => {});
+
+    return res.json({ ok: true });
   } catch (error) {
     return next(error);
   }
@@ -5174,6 +5327,8 @@ router.post("/lapaks", async (req, res, next) => {
 });
 
 router.put("/lapaks/:id", async (req, res, next) => {
+  const connection = await pool.getConnection();
+
   try {
     const body = req.body || {};
     const owner = await cariPengguna(body.userId);
@@ -5182,11 +5337,25 @@ router.put("/lapaks/:id", async (req, res, next) => {
       return res.status(400).json({ error: "Pemilik lapak tidak ditemukan." });
     }
 
-    await pool.query(
+    await connection.beginTransaction();
+
+    const [lapakRows] = await connection.query(
+      "SELECT id FROM lapak WHERE id_eksternal = ? AND dihapus_pada IS NULL LIMIT 1 FOR UPDATE",
+      [req.params.id]
+    );
+
+    if (lapakRows.length === 0) {
+      await connection.rollback();
+      return res.status(404).json({ error: "Lapak tidak ditemukan." });
+    }
+
+    const lapakId = lapakRows[0].id;
+
+    await connection.query(
       `UPDATE lapak
           SET id_pengguna = ?, nama_lapak = ?, deskripsi = ?,
               whatsapp = ?, kategori = ?, status = ?
-        WHERE id_eksternal = ? AND dihapus_pada IS NULL`,
+        WHERE id = ?`,
       [
         owner.id,
         teks(body.nama),
@@ -5194,14 +5363,27 @@ router.put("/lapaks/:id", async (req, res, next) => {
         teks(body.whatsapp),
         teks(body.kategori) || "Lainnya",
         body.status === "Nonaktif" ? "Nonaktif" : "Aktif",
-        req.params.id,
+        lapakId,
       ]
     );
 
-    await tulisLog(req.user.id, req.user.jabatan, "Edit Lapak", "lapak", 1, `Memperbarui lapak ${body.nama}.`);
+    /* Penggantian pemilik lapak juga memindahkan semua produk di dalamnya. */
+    await connection.query(
+      `UPDATE produk_marketplace
+          SET id_penjual = ?
+        WHERE id_lapak = ? AND dihapus_pada IS NULL`,
+      [owner.id, lapakId]
+    );
+
+    await connection.commit();
+
+    await tulisLog(req.user.id, req.user.jabatan, "Edit Lapak", "lapak", lapakId, `Memperbarui lapak ${body.nama}.`);
     return res.json({ id: req.params.id });
   } catch (error) {
+    await connection.rollback().catch(() => {});
     return next(error);
+  } finally {
+    connection.release();
   }
 });
 
@@ -6084,6 +6266,49 @@ router.post("/logs", async (req, res, next) => {
   }
 });
 
+router.delete("/logs/:id", async (req, res, next) => {
+  try {
+    const id = Number(req.params.id);
+
+    if (!Number.isInteger(id) || id <= 0) {
+      return res.status(400).json({ error: "ID log tidak valid." });
+    }
+
+    const [result] = await pool.query("DELETE FROM log_aktivitas WHERE id = ?", [id]);
+
+    if (result.affectedRows === 0) {
+      return res.status(404).json({ error: "Log tidak ditemukan." });
+    }
+
+    return res.json({ ok: true, id });
+  } catch (error) {
+    return next(error);
+  }
+});
+
+router.delete("/logs", async (req, res, next) => {
+  try {
+    const ids = Array.isArray(req.body?.ids)
+      ? req.body.ids
+          .map((item) => Number(item))
+          .filter((item) => Number.isInteger(item) && item > 0)
+      : [];
+
+    if (ids.length > 0) {
+      const [result] = await pool.query(
+        "DELETE FROM log_aktivitas WHERE id IN (?)",
+        [ids]
+      );
+      return res.json({ ok: true, dihapus: result.affectedRows });
+    }
+
+    const [result] = await pool.query("DELETE FROM log_aktivitas");
+    return res.json({ ok: true, dihapus: result.affectedRows });
+  } catch (error) {
+    return next(error);
+  }
+});
+
 router.post("/admins", async (req, res, next) => {
   try {
     const body = req.body || {};
@@ -6091,6 +6316,10 @@ router.post("/admins", async (req, res, next) => {
 
     if (!teks(body.nama) || !emailValid(body.email) || password.length < 8) {
       return res.status(400).json({ error: "Nama, email valid, dan kata sandi minimal 8 karakter wajib diisi." });
+    }
+
+    if (password.length > 72) {
+      return res.status(400).json({ error: "Kata sandi maksimal 72 karakter." });
     }
 
     const hash = await bcrypt.hash(password, 10);
@@ -6111,6 +6340,13 @@ router.post("/admins", async (req, res, next) => {
         body.status === "Nonaktif" ? "DIBLOKIR" : "TERVERIFIKASI",
         teks(body.role) || "Administrator",
       ]
+    );
+
+    await pool.query(
+      `INSERT INTO dompet
+        (id_pengguna, saldo_aktif, saldo_tertahan, uang_jaminan, simpanan_wajib, tunggakan_iuran)
+       VALUES (?, 0, 0, 0, 0, 0)`,
+      [result.insertId]
     );
 
     await tulisLog(req.user.id, req.user.jabatan, "Tambah Admin", "pengguna", result.insertId, body.nama);
@@ -6138,6 +6374,10 @@ router.put("/admins/:id", async (req, res, next) => {
       teks(body.role),
       body.status === "Nonaktif" ? "DIBLOKIR" : "TERVERIFIKASI",
     ];
+
+    if (String(body.password || "").length > 72) {
+      return res.status(400).json({ error: "Kata sandi maksimal 72 karakter." });
+    }
 
     if (String(body.password || "").length >= 8) {
       fields.push("kata_sandi = ?");

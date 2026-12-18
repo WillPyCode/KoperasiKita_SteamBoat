@@ -132,140 +132,22 @@ async function kirimEmailOtp({ email, nama, otp }) {
   return { sent: true, channel: "email" };
 }
 
-async function kirimWhatsAppOtp({ telepon, nama, otp }) {
-  const target = normalisasiTelepon(telepon);
-  const token = teks(process.env.WHATSAPP_TOKEN || process.env.FONNTE_TOKEN);
-
-  if (!target || !token) {
-    return {
-      sent: false,
-      channel: "whatsapp",
-      reason: "Token WhatsApp atau nomor HP belum tersedia.",
-    };
-  }
-
-  const endpoint =
-    teks(process.env.WHATSAPP_API_URL) || "https://api.fonnte.com/send";
-
-  const pesan = [
-    `KoperasiKita — Kode Verifikasi`,
-    ``,
-    `Halo ${nama || "Pengguna"},`,
-    `Kode reset kata sandi Anda: *${otp}*`,
-    ``,
-    `Kode berlaku 10 menit dan hanya dapat dipakai sekali.`,
-    `Abaikan pesan ini bila Anda tidak meminta reset kata sandi.`,
-  ].join("\n");
-
-  const body = new URLSearchParams({
-    target,
-    message: pesan,
-    countryCode: "62",
-  });
-
-  const response = await fetch(endpoint, {
-    method: "POST",
-    headers: {
-      Authorization: token,
-      "Content-Type": "application/x-www-form-urlencoded",
-    },
-    body,
-    signal: AbortSignal.timeout(12000),
-  });
-
-  let data = null;
-
-  try {
-    data = await response.json();
-  } catch {
-    data = null;
-  }
-
-  if (!response.ok || data?.status === false) {
-    throw new Error(
-      `WhatsApp gateway menolak permintaan (${response.status}): ${
-        data?.reason || data?.message || "tanpa keterangan"
-      }`
-    );
-  }
-
-  return { sent: true, channel: "whatsapp" };
-}
-
 /**
  * Kirim OTP ke kanal yang tersedia.
  * auto: coba email dulu, lalu WhatsApp bila email gagal/tidak disetel.
  */
-async function kirimOtp({ email, telepon, nama, otp, kanal: kanalOverride }) {
-  const kanal = String(kanalOverride || process.env.OTP_CHANNEL || "auto").toLowerCase();
-  const percobaan = [];
-
-  const cobaEmail = async () => {
-    try {
-      const hasil = await kirimEmailOtp({ email, nama, otp });
-      percobaan.push({ ...hasil });
-      return hasil;
-    } catch (error) {
-      const hasil = {
-        sent: false,
-        channel: "email",
-        reason: error.message,
-      };
-      percobaan.push(hasil);
-      return hasil;
-    }
-  };
-
-  const cobaWhatsApp = async () => {
-    try {
-      const hasil = await kirimWhatsAppOtp({ telepon, nama, otp });
-      percobaan.push({ ...hasil });
-      return hasil;
-    } catch (error) {
-      const hasil = {
-        sent: false,
-        channel: "whatsapp",
-        reason: error.message,
-      };
-      percobaan.push(hasil);
-      return hasil;
-    }
-  };
-
-  if (kanal === "email") {
-    const hasil = await cobaEmail();
-    return { ...hasil, percobaan };
+async function kirimOtp({ email, nama, otp }) {
+  try {
+    const hasil = await kirimEmailOtp({ email, nama, otp });
+    return { ...hasil, percobaan: [hasil] };
+  } catch (error) {
+    const hasil = { sent: false, channel: "email", reason: error.message };
+    return { ...hasil, percobaan: [hasil] };
   }
-
-  if (kanal === "whatsapp") {
-    const hasil = await cobaWhatsApp();
-    return { ...hasil, percobaan };
-  }
-
-  const emailHasil = await cobaEmail();
-
-  if (emailHasil.sent) {
-    return { ...emailHasil, percobaan };
-  }
-
-  const waHasil = await cobaWhatsApp();
-
-  if (waHasil.sent) {
-    return { ...waHasil, percobaan };
-  }
-
-  return {
-    sent: false,
-    channel: null,
-    reason:
-      "Belum ada kanal OTP eksternal yang berhasil. Periksa konfigurasi SMTP/WhatsApp.",
-    percobaan,
-  };
 }
 
 module.exports = {
   kirimOtp,
   kirimEmailOtp,
-  kirimWhatsAppOtp,
   normalisasiTelepon,
 };

@@ -25,7 +25,7 @@ const BULAN = [
   "Desember"
 ];
 
-const KATEGORI = ["Iuran", "Aplikasi", "Pembayaran", "Akademik", "Lainnya"];
+const KATEGORI = ["Pajak", "Aplikasi", "Pembayaran", "Akademik", "Lainnya"];
 
 const tanggalKey = (date) =>
   `${date.getFullYear()}-${String(date.getMonth() + 1).padStart(2, "0")}-${String(
@@ -183,7 +183,7 @@ export default function ProfileCalendar({ studentId, systemEvents = [] }) {
           <span className="calendar-eyebrow">Agenda Penting</span>
           <h2>Kalender Pembayaran</h2>
           <p>
-            Pantau iuran, pembayaran, dan agenda kampus dalam satu kalender.
+            Pantau pajak aplikasi, iuran, dan agenda kampus dalam satu kalender.
           </p>
         </div>
         <div className="calendar-head-meta">
@@ -311,7 +311,7 @@ export default function ProfileCalendar({ studentId, systemEvents = [] }) {
               onChange={(e) =>
                 setForm((prev) => ({ ...prev, title: e.target.value }))
               }
-              placeholder="Contoh: Bayar iuran wajib"
+              placeholder="Contoh: Bayar pajak aplikasi"
               required
             />
 

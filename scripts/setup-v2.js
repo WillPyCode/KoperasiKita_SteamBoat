@@ -173,34 +173,6 @@ async function migrasiKolom(connection) {
   }
 }
 
-/*
- * Kolom yang ditambahkan setelah skema awal (untuk database yang sudah ada).
- * Aman dijalankan berulang: hanya menambah kolom bila belum ada.
- */
-const KOLOM_TAMBAHAN = [
-  [
-    "pesanan_marketplace",
-    "log_dibatalkan_dihapus",
-    "tinyint(1) NOT NULL DEFAULT '0'",
-  ],
-];
-
-async function pastikanKolom(connection) {
-  for (const [tabel, kolom, definisi] of KOLOM_TAMBAHAN) {
-    const [rows] = await connection.query(
-      `SELECT COLUMN_NAME FROM information_schema.COLUMNS
-        WHERE TABLE_SCHEMA = ? AND TABLE_NAME = ? AND COLUMN_NAME = ?`,
-      [DB, tabel, kolom]
-    );
-
-    if (rows.length === 0) {
-      await connection.query(
-        `ALTER TABLE \`${tabel}\` ADD COLUMN \`${kolom}\` ${definisi}`
-      );
-      console.log(`  + ${tabel}.${kolom}`);
-    }
-  }
-}
 
 async function main() {
   let connection = await mysql.createConnection({ ...base, multipleStatements: true });
@@ -221,22 +193,17 @@ async function main() {
   /* ================= MIGRASI NAMA KOLOM ================= */
   console.log("Menyelaraskan nama kolom database ...");
   await migrasiKolom(connection);
-  await pastikanKolom(connection);
 
   /* ================= SEED ================= */
-  if (process.argv.includes("--no-seed")) {
-    console.log("Mode --no-seed: melewati impor data demo.");
-  } else {
-    /* Sumber tunggal data demo: databases/seed-v2.sql (idempotent). */
-    const seedPath = path.join(ROOT, "databases", "seed-v2.sql");
-    const seedSql = fs
-      .readFileSync(seedPath, "utf8")
-      .replace(/^\uFEFF/, "")
-      .replace(/\/\*M!999999[^*]*\*\//g, "");
-    console.log("Mengimpor data demo databases/seed-v2.sql ...");
-    await connection.query(seedSql);
-    console.log("Data demo selesai diimpor.");
-  }
+  /* Sumber tunggal data demo: databases/seed-v2.sql (idempotent). */
+  const seedPath = path.join(ROOT, "databases", "seed-v2.sql");
+  const seedSql = fs
+    .readFileSync(seedPath, "utf8")
+    .replace(/^\uFEFF/, "")
+    .replace(/\/\*M!999999[^*]*\*\//g, "");
+  console.log("Mengimpor data demo databases/seed-v2.sql ...");
+  await connection.query(seedSql);
+  console.log("Data demo selesai diimpor.");
 
   const [tables] = await connection.query(`SHOW TABLES FROM \`${DB}\``);
   console.log("Selesai. Total tabel:", tables.length);

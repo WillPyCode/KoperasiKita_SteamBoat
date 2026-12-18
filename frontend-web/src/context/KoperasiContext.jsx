@@ -7,7 +7,7 @@ import {
   useState
 } from "react";
 
-import { apiRequest, clearSession } from "../api/client";
+import { apiRequest, clearSession, subscribeChanges } from "../api/client";
 
 /* =========================================================
    CONTEXT ADMIN KOPERASI — KONSEP TERBARU
@@ -44,6 +44,7 @@ const initialData = {
   emergencyLoans: [],
   logs: [],
   admins: [],
+  topups: [],
   profile: initialProfile,
   system: initialSystem,
   stats: {}
@@ -109,6 +110,23 @@ export function KoperasiProvider({ children }) {
       .finally(() => setLoading(false));
   }, [refresh]);
 
+  /* Backend mendeteksi perubahan (mis. QRIS dibayar dari HP), lalu memberi tahu tab ini. */
+  useEffect(() => {
+    let timer = null;
+
+    const unsubscribe = subscribeChanges(() => {
+      clearTimeout(timer);
+      timer = setTimeout(() => {
+        refresh().catch(() => {});
+      }, 250);
+    });
+
+    return () => {
+      clearTimeout(timer);
+      unsubscribe();
+    };
+  }, [refresh]);
+
   /* Aksi umum: jalankan request lalu muat ulang data. */
   const run = useCallback(
     async (path, options) => {
@@ -137,6 +155,24 @@ export function KoperasiProvider({ children }) {
 
   const deleteMember = useCallback(
     (id) => run(`/v2/members/${id}`, { method: "DELETE" }),
+    [run]
+  );
+
+  const resetMemberPassword = useCallback(
+    (id, password) =>
+      run(`/v2/members/${id}/password`, {
+        method: "PUT",
+        body: { password }
+      }),
+    [run]
+  );
+
+  const updateTopupStatus = useCallback(
+    (id, action) =>
+      run(`/v2/wallet-topups/${id}/status`, {
+        method: "PUT",
+        body: { action }
+      }),
     [run]
   );
 
@@ -384,6 +420,21 @@ export function KoperasiProvider({ children }) {
     [refresh]
   );
 
+  const deleteLog = useCallback(
+    (id) => run(`/v2/logs/${id}`, { method: "DELETE" }),
+    [run]
+  );
+
+  const deleteLogs = useCallback(
+    (ids) => run("/v2/logs", { method: "DELETE", body: { ids } }),
+    [run]
+  );
+
+  const clearLogs = useCallback(
+    () => run("/v2/logs", { method: "DELETE" }),
+    [run]
+  );
+
   const value = {
     ...data,
 
@@ -393,6 +444,8 @@ export function KoperasiProvider({ children }) {
 
     verifyMember,
     deleteMember,
+    resetMemberPassword,
+    updateTopupStatus,
 
     saveMasterStudent,
     deleteMasterStudent,
@@ -421,7 +474,10 @@ export function KoperasiProvider({ children }) {
     setSystem,
     setAdmins,
     setLogs,
-    tambahLog
+    tambahLog,
+    deleteLog,
+    deleteLogs,
+    clearLogs
   };
 
   if (loading) {

@@ -215,14 +215,8 @@ export default function Login() {
     setError("");
     setMessage("");
 
-    const pakaiWhatsApp = resetMode === "whatsapp";
-
-    if (pakaiWhatsApp ? !resetPhone.trim() : !resetEmail.trim()) {
-      setError(
-        pakaiWhatsApp
-          ? "Masukkan nomor WhatsApp akun Anda."
-          : "Masukkan alamat email akun Anda."
-      );
+    if (!resetEmail.trim()) {
+      setError("Masukkan alamat email akun Anda.");
       return;
     }
 
@@ -230,13 +224,10 @@ export default function Login() {
       const data = await apiRequest("/v2/public/password-reset/request", {
         method: "POST",
         auth: false,
-        body: pakaiWhatsApp
-          ? { telepon: resetPhone.trim() }
-          : { email: resetEmail.trim().toLowerCase() }
+        body: { email: resetEmail.trim().toLowerCase() }
       });
 
-      setDevOtp(data.devOtp || "");
-      setMessage(data.message || "Kode verifikasi dibuat.");
+      setMessage(data.message || "Kode verifikasi dikirim ke email.");
       setOtp("");
       setForgotStep(2);
     } catch (err) {
@@ -279,14 +270,10 @@ export default function Login() {
       const data = await apiRequest("/v2/public/password-reset/request", {
         method: "POST",
         auth: false,
-        body:
-          resetMode === "whatsapp"
-            ? { telepon: resetPhone.trim() }
-            : { email: resetEmail.trim().toLowerCase() }
+        body: { email: resetEmail.trim().toLowerCase() }
       });
 
-      setDevOtp(data.devOtp || "");
-      setMessage(data.message || "Kode verifikasi baru dibuat.");
+      setMessage(data.message || "Kode verifikasi baru dikirim ke email.");
     } catch (err) {
       setError(err?.message || "Gagal mengirim ulang kode.");
     }
@@ -322,9 +309,7 @@ export default function Login() {
         method: "POST",
         auth: false,
         body: {
-          ...(resetMode === "whatsapp"
-            ? { telepon: resetPhone.trim() }
-            : { email: resetEmail.trim().toLowerCase() }),
+          email: resetEmail.trim().toLowerCase(),
           otp,
           password: newPassword
         }
@@ -504,6 +489,7 @@ export default function Login() {
                 }
                 autoComplete="current-password"
                 required
+              maxLength={72}
               />
 
               <button
@@ -687,77 +673,36 @@ export default function Login() {
                       Email
                     </label>
 
-                    <label
-                      className={resetMode === "whatsapp" ? "active" : ""}
-                    >
-                      <input
-                        type="radio"
-                        name="resetMode"
-                        value="whatsapp"
-                        checked={resetMode === "whatsapp"}
-                        onChange={() => {
-                          setResetMode("whatsapp");
-                          setError("");
-                          setMessage("");
-                        }}
-                      />
-                      <Phone size={16} />
-                      WhatsApp
-                    </label>
+
                   </div>
 
-                  {resetMode === "email" ? (
-                    <>
-                      <label htmlFor="reset-email">
-                        <Mail size={18} />
-                        Alamat Email
-                      </label>
+                  <>
+                    <label htmlFor="reset-email">
+                      <Mail size={18} />
+                      Alamat Email
+                    </label>
 
-                      <input
-                        id="reset-email"
-                        type="email"
-                        placeholder="admin@koperasikita.id"
-                        value={resetEmail}
-                        onChange={(e) => {
-                          setResetEmail(e.target.value);
-                          setError("");
-                        }}
-                        autoComplete="email"
-                        inputMode="email"
-                        autoFocus
-                        required
-                      />
-                    </>
-                  ) : (
-                    <>
-                      <label htmlFor="reset-phone">
-                        <Phone size={18} />
-                        Nomor WhatsApp
-                      </label>
+                    <input
+                      id="reset-email"
+                      type="email"
+                      placeholder="nama@email.com"
+                      value={resetEmail}
+                      onChange={(e) => {
+                        setResetEmail(e.target.value);
+                        setError("");
+                      }}
+                      autoComplete="email"
+                      inputMode="email"
+                      autoFocus
+                      required
+                    />
 
-                      <input
-                        id="reset-phone"
-                        type="tel"
-                        placeholder="08xxxxxxxxxx"
-                        value={resetPhone}
-                        onChange={(e) => {
-                          setResetPhone(e.target.value);
-                          setError("");
-                        }}
-                        autoComplete="tel"
-                        inputMode="tel"
-                        pattern="\+?[0-9]{8,16}"
-                        maxLength={17}
-                        autoFocus
-                        required
-                      />
-
-                      <p className="module-hint">
-                        Nomor harus sama dengan nomor WhatsApp yang tersimpan
-                        pada akun koperasi.
-                      </p>
-                    </>
-                  )}
+                    <p className="module-hint">
+                      Kode verifikasi dikirim ke email akun. Jika email belum
+                      dikonfigurasi di server, hubungi admin koperasi untuk
+                      reset kata sandi.
+                    </p>
+                  </>
 
                   {error && (
 
@@ -816,25 +761,14 @@ export default function Login() {
 
                 <p className="forgot-email">
 
-                  {resetMode === "whatsapp" ? resetPhone : resetEmail}
+                  {resetEmail}
 
                 </p>
 
                 <div className="forgot-info-note">
 
-                  {devOtp ? (
-                    <>
-                      Kode verifikasi: <strong>{devOtp}</strong>
-                      <br />
-                      Kode berlaku 10 menit. Pada lingkungan produksi, kode
-                      dikirim ke email atau WhatsApp terdaftar.
-                    </>
-                  ) : (
-                    <>
-                      Kode verifikasi berlaku 10 menit dan hanya dapat dipakai
-                      sekali. Periksa email atau WhatsApp terdaftar Anda.
-                    </>
-                  )}
+                  Kode verifikasi berlaku 10 menit dan hanya dapat dipakai
+                  sekali. Periksa email terdaftar Anda.
 
                 </div>
 

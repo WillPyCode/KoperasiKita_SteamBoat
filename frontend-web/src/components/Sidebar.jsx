@@ -16,6 +16,7 @@ export default function Sidebar({ active, onMenuClick }) {
     { name: "Dashboard", icon: House },
     { name: "Verifikasi Anggota", icon: Users },
     { name: "Master Mahasiswa", icon: GraduationCap },
+    { name: "Top Up Saldo", icon: Wallet },
     { name: "Pesanan & Pembayaran", icon: Wallet },
     { name: "Dana Darurat", icon: FileText },
     { name: "Marketplace", icon: Store },

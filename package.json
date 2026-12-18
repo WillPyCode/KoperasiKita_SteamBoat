@@ -14,7 +14,6 @@
     "secret": "node scripts/generate-secret.js",
     "test": "node scripts/smoke-test-v2.js",
     "test:qris": "node scripts/test-qris.js",
-    "qr:apk": "node scripts/generate-apk-qr.js",
     "pdf": "node scripts/generate-pdf.js"
   },
   "keywords": [],

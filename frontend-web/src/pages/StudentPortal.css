@@ -6535,3 +6535,16 @@
   filter: grayscale(0.85);
   opacity: 0.75;
 }
+
+/* Setelah pendaftaran berhasil, input yang sudah dikosongkan bukan error. */
+.student-auth-form.is-success input:user-invalid,
+.student-auth-form.is-success select:user-invalid,
+.student-auth-form.is-success textarea:user-invalid {
+  border-color: #dbe7e2 !important;
+  box-shadow: none !important;
+}
+
+.student-auth-form.is-success input[type="checkbox"]:user-invalid,
+.student-auth-form.is-success input[type="radio"]:user-invalid {
+  outline: none !important;
+}

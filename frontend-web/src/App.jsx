@@ -11,7 +11,6 @@ import StudentPortal from "./pages/StudentPortal";
 import PublicPayment from "./pages/PublicPayment";
 import PublicGroupPayment from "./pages/PublicGroupPayment";
 import PublicTax from "./pages/PublicTax";
-import Download from "./pages/Download";
 
 import {
   KoperasiProvider
@@ -76,12 +75,6 @@ function App() {
         <Route
           path="/bayar-pajak/:token"
           element={<PublicTax />}
-        />
-
-        {/* Halaman unduh aplikasi Android + QR permanen */}
-        <Route
-          path="/download"
-          element={<Download />}
         />
 
         {/* Area admin hanya lewat /admin. */}

@@ -9,6 +9,7 @@ const helmet = require("helmet");
 const authRoutes = require("./routes/auth");
 const koperasiV2Routes = require("./routes/koperasi-v2");
 const pool = require("./config/db");
+const realtime = require("./utils/realtime");
 
 const app = express();
 
@@ -52,6 +53,31 @@ app.use(
 );
 
 app.use(express.json({ limit: "2mb" }));
+
+function topikPerubahan(path) {
+  if (/public\/qris|orders|pesanan|cart|keranjang/i.test(path)) return "orders";
+  if (/wallet|topup|pajak|pinjaman|loan/i.test(path)) return "wallet";
+  if (/member|register|verifikasi|master-student|admins/i.test(path)) return "members";
+  if (/lapak|products|event|tenant/i.test(path)) return "catalog";
+  return "all";
+}
+
+/* Deteksi perubahan dari request yang berhasil, lalu teruskan ke klien SSE. */
+app.use("/api", (req, res, next) => {
+  if (!["POST", "PUT", "PATCH", "DELETE"].includes(req.method)) return next();
+  if (req.path === "/v2/events" || req.path.startsWith("/auth/")) return next();
+
+  res.on("finish", () => {
+    if (res.statusCode >= 400) return;
+    realtime.siarkan(
+      topikPerubahan(req.path),
+      { method: req.method, path: req.path },
+      req.headers["x-client-id"]
+    );
+  });
+
+  return next();
+});
 
 /* Health check */
 app.get("/api/health", async (req, res) => {
@@ -127,17 +153,7 @@ app.use((error, req, res, next) => {
     });
   }
 
-  // Error tak terduga (termasuk error SQL): detail hanya ditulis ke log server.
-  // Pengguna menerima pesan umum agar nama kolom/tabel tidak bocor ke browser.
-  const status = error.status || error.statusCode || 500;
-
-  if (status >= 500 || (error.code && error.sqlMessage)) {
-    return res.status(500).json({
-      error: "Terjadi kesalahan pada server.",
-    });
-  }
-
-  return res.status(status).json({
+  return res.status(500).json({
     error: error.message || "Terjadi kesalahan pada server.",
   });
 });

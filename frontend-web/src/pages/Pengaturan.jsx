@@ -5,7 +5,8 @@ import {
   Settings,
   ShieldCheck,
   Pencil,
-  Plus,  LockKeyhole,
+  Plus,
+  LockKeyhole,
   Save,
   X,
   Inbox,
@@ -1261,6 +1262,7 @@ export default function Pengaturan() {
                   minLength={selected ? undefined : 8}
                   required={!selected}
                   autoComplete="new-password"
+                maxLength={72}
                 />
 
               </label>
@@ -1383,6 +1385,7 @@ export default function Pengaturan() {
                   placeholder="Masukkan kata sandi saat ini"
                   autoComplete="current-password"
                   required
+                maxLength={72}
                 />
 
               </label>
@@ -1400,6 +1403,7 @@ export default function Pengaturan() {
                   minLength={8}
                   autoComplete="new-password"
                   required
+                maxLength={72}
                 />
 
               </label>
@@ -1417,6 +1421,7 @@ export default function Pengaturan() {
                   minLength={8}
                   autoComplete="new-password"
                   required
+                maxLength={72}
                 />
 
               </label>
