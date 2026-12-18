@@ -1523,27 +1523,12 @@ router.post("/public/register-student", async (req, res, next) => {
       });
     }
 
-    const [masterRows] = await connection.query(
-      `SELECT id, nama_lengkap, nim, email_kampus, program_studi
-         FROM mahasiswa_induk
-        WHERE nim = ? AND LOWER(email_kampus) = ?
-        LIMIT 1`,
-      [nim, campusEmail]
-    );
-
-    if (masterRows.length === 0) {
-      return res.status(400).json({
-        error: "NIM dan email kampus tidak cocok dengan data mahasiswa kampus.",
-      });
-    }
-
-    const master = masterRows[0];
     const student = {
-      id: master.id,
+      id: null,
       nama_lengkap: nama,
       nim,
       email_kampus: campusEmail,
-      program_studi: programStudi || master.program_studi || null,
+      program_studi: programStudi || null,
     };
 
     const [kandidat] = await connection.query(
@@ -1668,7 +1653,7 @@ router.post("/public/register-student", async (req, res, next) => {
                 versi_sesi = versi_sesi + 1
           WHERE id = ?`,
         [
-          student.id,
+          null,
           student.nama_lengkap,
           student.email_kampus,
           hash,
@@ -1725,7 +1710,7 @@ router.post("/public/register-student", async (req, res, next) => {
        VALUES (?, ?, ?, ?, ?, ?, 'anggota', 'mahasiswa', ?, ?, ?, 'MENUNGGU', 'Mahasiswa')`,
       [
         uuid(),
-        student.id,
+        null,
         student.nama_lengkap,
         student.email_kampus,
         hash,
