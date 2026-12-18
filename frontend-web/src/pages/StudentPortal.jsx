@@ -1,5 +1,6 @@
 import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import jsQR from "jsqr";
+import { createPortal } from "react-dom";
 import {
   Store,
   ShoppingBag,
@@ -525,6 +526,7 @@ export default function StudentPortal() {
   const orderCreateRef = useRef(false);
   const checkoutRef = useRef(false);
   const passwordSaveRef = useRef(false);
+  const warningTimerRef = useRef(null);
   const [sidebarCollapsed, setSidebarCollapsed] = useState(() => {
     try {
       const tersimpan = localStorage.getItem(SIDEBAR_STORAGE_KEY);
@@ -724,6 +726,17 @@ export default function StudentPortal() {
   });
   const [passwordBusy, setPasswordBusy] = useState(false);
   const [passwordNotice, setPasswordNotice] = useState(null);
+  const [warningPopup, setWarningPopup] = useState(null);
+
+  const tampilkanPeringatan = (title, message = "") => {
+    if (warningTimerRef.current) clearTimeout(warningTimerRef.current);
+    setWarningPopup({ id: Date.now(), title, message });
+    warningTimerRef.current = setTimeout(() => setWarningPopup(null), 2800);
+  };
+
+  useEffect(() => () => {
+    if (warningTimerRef.current) clearTimeout(warningTimerRef.current);
+  }, []);
 
   const handleAuthError = useCallback((err) => {
     if (err?.status === 401) {
@@ -824,6 +837,7 @@ export default function StudentPortal() {
   const loadCatalog = useCallback(async () => {
     try {
       const params = new URLSearchParams();
+      params.set("limit", "60");
       if (search.trim()) params.set("search", search.trim());
       if (kategori !== "Semua") params.set("kategori", kategori);
       if (hargaMin) params.set("harga_min", hargaMin);
@@ -1322,10 +1336,9 @@ export default function StudentPortal() {
       orderForm.metode === "koperasipay" &&
       Number(data?.wallet?.saldo || 0) < total
     ) {
-      setError(
-        `Saldo KoperasiPay tidak cukup. Saldo Anda ${rupiah(
-          data?.wallet?.saldo || 0
-        )}, total ${rupiah(total)}.`
+      tampilkanPeringatan(
+        "Saldo KoperasiPay tidak cukup",
+        `Saldo Anda ${rupiah(data?.wallet?.saldo || 0)}, total belanja ${rupiah(total)}.`
       );
       return;
     }
@@ -1401,7 +1414,12 @@ export default function StudentPortal() {
       setTab("Pesanan");
     } catch (err) {
       if (!handleAuthError(err)) {
-        setError(err?.message || "Gagal membuat pesanan.");
+        const pesan = err?.message || "Gagal membuat pesanan.";
+        if (/saldo|tidak cukup|mencukupi/i.test(pesan)) {
+          tampilkanPeringatan("Saldo KoperasiPay tidak cukup", pesan);
+        } else {
+          setError(pesan);
+        }
       }
     } finally {
       orderCreateRef.current = false;
@@ -1469,10 +1487,9 @@ export default function StudentPortal() {
       cartMethod === "koperasipay" &&
       Number(data?.wallet?.saldo || 0) < Number(cartCheckout.total)
     ) {
-      setCartError(
-        `Saldo KoperasiPay tidak cukup. Saldo Anda ${rupiah(
-          data?.wallet?.saldo || 0
-        )}, total belanja ${rupiah(cartCheckout.total)}. Pilih QRIS atau kurangi item.`
+      tampilkanPeringatan(
+        "Saldo KoperasiPay tidak cukup",
+        `Saldo Anda ${rupiah(data?.wallet?.saldo || 0)}, total belanja ${rupiah(cartCheckout.total)}. Pilih QRIS atau kurangi item.`
       );
       return;
     }
@@ -1575,7 +1592,12 @@ export default function StudentPortal() {
       setTab("Pesanan");
     } catch (err) {
       if (!handleAuthError(err)) {
-        setCartError(err?.message || "Gagal membuat pesanan.");
+        const pesan = err?.message || "Gagal membuat pesanan.";
+        if (/saldo|tidak cukup|mencukupi/i.test(pesan)) {
+          tampilkanPeringatan("Saldo KoperasiPay tidak cukup", pesan);
+        } else {
+          setCartError(pesan);
+        }
       }
     } finally {
       checkoutRef.current = false;
@@ -2658,6 +2680,22 @@ export default function StudentPortal() {
             {info}
           </p>
         )}
+
+        {warningPopup &&
+          createPortal(
+            <div
+              className="student-popup-warning"
+              role="alert"
+              key={warningPopup.id}
+            >
+              <AlertTriangle size={19} />
+              <div>
+                <strong>{warningPopup.title}</strong>
+                {warningPopup.message && <p>{warningPopup.message}</p>}
+              </div>
+            </div>,
+            document.body
+          )}
 
         <header className="student-topbar">
           <div className="student-topbar-left">
