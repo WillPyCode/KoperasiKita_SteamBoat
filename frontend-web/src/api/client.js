@@ -110,13 +110,18 @@ export function isStudentAuthenticated() {
 
 /* REQUEST KE BACKEND */
 
+const GRAPHQL_QUERY =
+  "query ApiRequest($input: ApiRequestInput!) { api(input: $input) { status ok data error } }";
+
+const GRAPHQL_MUTATION =
+  "mutation ApiRequest($input: ApiRequestInput!) { api(input: $input) { status ok data error } }";
+
 async function request(path, options = {}, token) {
   const { method = "GET", body, auth = true } = options;
-  const headers = { "X-Client-Id": CLIENT_ID };
-
-  if (body !== undefined) {
-    headers["Content-Type"] = "application/json";
-  }
+  const headers = {
+    "Content-Type": "application/json",
+    "X-Client-Id": CLIENT_ID
+  };
 
   if (auth && token) {
     headers.Authorization = `Bearer ${token}`;
@@ -125,10 +130,19 @@ async function request(path, options = {}, token) {
   let response;
 
   try {
-    response = await fetch(`/api${path}`, {
-      method,
+    response = await fetch("/api/graphql", {
+      method: "POST",
       headers,
-      body: body === undefined ? undefined : JSON.stringify(body)
+      body: JSON.stringify({
+        query: method === "GET" ? GRAPHQL_QUERY : GRAPHQL_MUTATION,
+        variables: {
+          input: {
+            path,
+            method,
+            body: body === undefined ? null : body
+          }
+        }
+      })
     });
   } catch {
     throw new Error(
@@ -136,25 +150,41 @@ async function request(path, options = {}, token) {
     );
   }
 
-  let data = null;
+  let payload = null;
 
   try {
-    data = await response.json();
+    payload = await response.json();
   } catch {
-    data = null;
+    payload = null;
   }
 
   if (!response.ok) {
-    const error = new Error(
-      data?.error || `Permintaan gagal (${response.status}).`
+    throw new Error(
+      payload?.errors?.[0]?.message ||
+        `Permintaan gagal (${response.status}).`
     );
+  }
 
-    error.status = response.status;
-    error.data = data;
+  if (Array.isArray(payload?.errors) && payload.errors.length > 0) {
+    throw new Error(payload.errors[0].message || "Terjadi kesalahan GraphQL.");
+  }
+
+  const hasil = payload?.data?.api;
+
+  if (!hasil) {
+    throw new Error("Respon GraphQL tidak valid.");
+  }
+
+  if (!hasil.ok) {
+    const error = new Error(
+      hasil.error || `Permintaan gagal (${hasil.status}).`
+    );
+    error.status = hasil.status;
+    error.data = hasil.data;
     throw error;
   }
 
-  return data;
+  return hasil.data;
 }
 
 /* UNGGAH BERKAS MULTIPART (GAMBAR PRODUK / BUKTI TRANSFER) */

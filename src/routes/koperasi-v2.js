@@ -272,6 +272,56 @@ async function ambilKeranjang(idPengguna) {
   };
 }
 
+/* Kembalikan produk dari pesanan yang dibatalkan ke keranjang pembeli. */
+async function kembalikanItemKeKeranjang(connection, idPengguna, items) {
+  for (const item of items || []) {
+    if (!item.id_produk) continue;
+
+    const jumlah = Math.max(0, Number(item.jumlah || 0));
+    if (!jumlah) continue;
+
+    const [produkRows] = await connection.query(
+      `SELECT id, id_penjual, stok, status
+         FROM produk_marketplace
+        WHERE id = ? AND dihapus_pada IS NULL
+        LIMIT 1`,
+      [item.id_produk]
+    );
+
+    if (produkRows.length === 0) continue;
+
+    const produk = produkRows[0];
+    if (produk.status !== "AKTIF") continue;
+    if (Number(produk.id_penjual) === Number(idPengguna)) continue;
+
+    const stok = Number(produk.stok || 0);
+    if (stok <= 0) continue;
+
+    const [existing] = await connection.query(
+      "SELECT id, jumlah FROM item_keranjang WHERE id_pengguna = ? AND id_produk = ? LIMIT 1",
+      [idPengguna, produk.id]
+    );
+
+    if (existing.length > 0) {
+      const jumlahBaru = Math.min(
+        stok,
+        Number(existing[0].jumlah || 0) + jumlah
+      );
+      await connection.query(
+        "UPDATE item_keranjang SET jumlah = ? WHERE id = ?",
+        [jumlahBaru, existing[0].id]
+      );
+    } else {
+      const jumlahBaru = Math.min(stok, jumlah);
+      await connection.query(
+        `INSERT INTO item_keranjang (id_eksternal, id_pengguna, id_produk, jumlah)
+         VALUES (?, ?, ?, ?)`,
+        [uuid(), idPengguna, produk.id, jumlahBaru]
+      );
+    }
+  }
+}
+
 /* Top up saldo KoperasiPay (mode internal). */
 async function kreditDompetTopup(connection, idPengguna, nominal, idReferensi, keterangan) {
   const nilai = Math.round(angka(nominal));
@@ -2236,6 +2286,18 @@ router.post("/student/lapak", requireStudent, async (req, res, next) => {
       return res.status(400).json({ error: "Nama lapak wajib diisi." });
     }
 
+    const [lapakDuplikat] = await pool.query(
+      `SELECT id FROM lapak
+        WHERE id_pengguna = ? AND LOWER(TRIM(nama_lapak)) = LOWER(?)
+          AND dihapus_pada IS NULL
+        LIMIT 1`,
+      [req.student.id, nama]
+    );
+
+    if (lapakDuplikat.length > 0) {
+      return res.status(409).json({ error: "Lapak dengan nama yang sama sudah ada." });
+    }
+
     const [result] = await pool.query(
       `INSERT INTO lapak (id_eksternal, id_pengguna, nama_lapak, deskripsi,
                           whatsapp, kategori, status)
@@ -2309,9 +2371,23 @@ router.post("/student/products", requireStudent, async (req, res, next) => {
 
     const harga = angka(body.harga);
     const stok = Number(body.stok);
+    const namaProduk = teks(body.nama);
 
-    if (!teks(body.nama) || harga <= 0 || !Number.isInteger(stok) || stok < 0) {
+    if (!namaProduk || harga <= 0 || !Number.isInteger(stok) || stok < 0) {
       return res.status(400).json({ error: "Nama, harga, atau stok tidak valid." });
+    }
+
+    const [produkDuplikat] = await pool.query(
+      `SELECT id FROM produk_marketplace
+        WHERE id_lapak = ? AND id_penjual = ?
+          AND LOWER(TRIM(nama_produk)) = LOWER(?)
+          AND dihapus_pada IS NULL
+        LIMIT 1`,
+      [lapakRows[0].id, req.student.id, namaProduk]
+    );
+
+    if (produkDuplikat.length > 0) {
+      return res.status(409).json({ error: "Produk dengan nama yang sama sudah ada di lapak ini." });
     }
 
     const [result] = await pool.query(
@@ -2323,7 +2399,7 @@ router.post("/student/products", requireStudent, async (req, res, next) => {
         uuid(),
         req.student.id,
         lapakRows[0].id,
-        teks(body.nama),
+        namaProduk,
         teks(body.deskripsi),
         harga,
         stok,
@@ -3347,6 +3423,13 @@ router.put("/student/orders/:id/cancel", requireStudent, async (req, res, next) 
         `Pembatalan pesanan ${order.kode_pesanan} oleh pembeli.`
       );
 
+      const [itemsKembali] = await connection.query(
+        `SELECT id_produk, jumlah FROM detail_pesanan_marketplace
+          WHERE id_pesanan = ? AND dihapus_pada IS NULL`,
+        [order.id]
+      );
+      await kembalikanItemKeKeranjang(connection, req.student.id, itemsKembali);
+
       await connection.commit();
 
       await tulisLog(
@@ -3380,6 +3463,8 @@ router.put("/student/orders/:id/cancel", requireStudent, async (req, res, next) 
         [Number(item.jumlah), item.id_produk]
       );
     }
+
+    await kembalikanItemKeKeranjang(connection, req.student.id, items);
 
     let refund = 0;
 
@@ -4231,6 +4316,13 @@ router.post("/student/orders/grup/:grup/batal", requireStudent, async (req, res,
           order,
           `Pembatalan checkout bersama ${order.kode_pesanan}.`
         );
+
+        const [items] = await connection.query(
+          `SELECT id_produk, jumlah FROM detail_pesanan_marketplace
+            WHERE id_pesanan = ? AND dihapus_pada IS NULL`,
+          [order.id]
+        );
+        await kembalikanItemKeKeranjang(connection, req.student.id, items);
       } else if (order.status_pesanan !== "refunded" && order.status_pesanan !== "rejected") {
         const [items] = await connection.query(
           `SELECT id_produk, jumlah FROM detail_pesanan_marketplace
@@ -4246,6 +4338,8 @@ router.post("/student/orders/grup/:grup/batal", requireStudent, async (req, res,
             );
           }
         }
+
+        await kembalikanItemKeKeranjang(connection, req.student.id, items);
 
         await connection.query(
           `UPDATE pesanan_marketplace
@@ -4302,6 +4396,13 @@ router.post("/student/orders/batal-semua", requireStudent, async (req, res, next
           order,
           `Pembatalan semua pesanan ${order.kode_pesanan}.`
         );
+
+        const [items] = await connection.query(
+          `SELECT id_produk, jumlah FROM detail_pesanan_marketplace
+            WHERE id_pesanan = ? AND dihapus_pada IS NULL`,
+          [order.id]
+        );
+        await kembalikanItemKeKeranjang(connection, req.student.id, items);
       } else {
         const [items] = await connection.query(
           `SELECT id_produk, jumlah FROM detail_pesanan_marketplace
@@ -4317,6 +4418,8 @@ router.post("/student/orders/batal-semua", requireStudent, async (req, res, next
             );
           }
         }
+
+        await kembalikanItemKeKeranjang(connection, req.student.id, items);
 
         await connection.query(
           `UPDATE pesanan_marketplace
@@ -5304,6 +5407,18 @@ router.post("/lapaks", async (req, res, next) => {
       return res.status(400).json({ error: "Nama lapak wajib diisi." });
     }
 
+    const [lapakDuplikat] = await pool.query(
+      `SELECT id FROM lapak
+        WHERE id_pengguna = ? AND LOWER(TRIM(nama_lapak)) = LOWER(?)
+          AND dihapus_pada IS NULL
+        LIMIT 1`,
+      [owner.id, nama]
+    );
+
+    if (lapakDuplikat.length > 0) {
+      return res.status(409).json({ error: "Lapak dengan nama yang sama sudah ada untuk pemilik ini." });
+    }
+
     const [result] = await pool.query(
       `INSERT INTO lapak (id_eksternal, id_pengguna, nama_lapak, deskripsi,
                           whatsapp, kategori, status)
@@ -5413,9 +5528,23 @@ router.post("/products", async (req, res, next) => {
 
     const harga = angka(body.harga);
     const stok = Number(body.stok);
+    const namaProduk = teks(body.nama);
 
-    if (!teks(body.nama) || harga <= 0 || !Number.isInteger(stok) || stok < 0) {
+    if (!namaProduk || harga <= 0 || !Number.isInteger(stok) || stok < 0) {
       return res.status(400).json({ error: "Nama, harga, atau stok produk tidak valid." });
+    }
+
+    const [produkDuplikat] = await pool.query(
+      `SELECT id FROM produk_marketplace
+        WHERE id_lapak = ?
+          AND LOWER(TRIM(nama_produk)) = LOWER(?)
+          AND dihapus_pada IS NULL
+        LIMIT 1`,
+      [lapakRows[0].id, namaProduk]
+    );
+
+    if (produkDuplikat.length > 0) {
+      return res.status(409).json({ error: "Produk dengan nama yang sama sudah ada di lapak ini." });
     }
 
     const [result] = await pool.query(
@@ -5427,7 +5556,7 @@ router.post("/products", async (req, res, next) => {
         uuid(),
         lapakRows[0].id_pengguna,
         lapakRows[0].id,
-        teks(body.nama),
+        namaProduk,
         teks(body.deskripsi),
         harga,
         stok,

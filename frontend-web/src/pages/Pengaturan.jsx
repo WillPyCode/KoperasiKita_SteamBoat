@@ -486,8 +486,23 @@ export default function Pengaturan() {
 
     if (passwordSubmitting) return;
 
+    if (!passwordForm.current) {
+      setPasswordError("Kata sandi saat ini wajib diisi.");
+      return;
+    }
+
     if (passwordForm.next.length < 8) {
       setPasswordError("Kata sandi baru minimal 8 karakter.");
+      return;
+    }
+
+    if (passwordForm.next.length > 72) {
+      setPasswordError("Kata sandi baru maksimal 72 karakter.");
+      return;
+    }
+
+    if (passwordForm.next === passwordForm.current) {
+      setPasswordError("Kata sandi baru harus berbeda dari kata sandi saat ini.");
       return;
     }
 
@@ -517,6 +532,8 @@ export default function Pengaturan() {
         return;
       }
 
+      setPasswordError("");
+      setPasswordForm({ current: "", next: "", confirm: "" });
       setModal(null);
 
       setMessage(
@@ -533,7 +550,7 @@ export default function Pengaturan() {
     } catch (error) {
       console.error("Gagal mengubah kata sandi:", error);
       setPasswordError(
-        "Terjadi kesalahan saat mengubah kata sandi."
+        error?.message || "Terjadi kesalahan saat mengubah kata sandi."
       );
     } finally {
       setPasswordSubmitting(false);
@@ -560,7 +577,7 @@ export default function Pengaturan() {
 
       {message && (
 
-        <div className="settings-message">
+        <div className="settings-message" role="status" aria-live="polite">
 
           <CheckCircle size={20} />
 

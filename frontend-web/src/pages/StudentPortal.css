@@ -6548,3 +6548,40 @@
 .student-auth-form.is-success input[type="radio"]:user-invalid {
   outline: none !important;
 }
+
+/* Checkout bersama yang seluruhnya dibatalkan tetap tampil abu & dicoret. */
+.student-order-card.is-group.is-history {
+  background: #f7f9f9;
+  border-color: #e3e8ea;
+  filter: grayscale(0.85);
+}
+
+.student-order-card.is-group.is-history .student-order-main h3,
+.student-order-card.is-group.is-history .student-order-main p,
+.student-order-card.is-group.is-history .student-order-main p strong,
+.student-order-card.is-group.is-history .student-chip {
+  text-decoration: line-through;
+  text-decoration-thickness: 1.5px;
+  color: #8a979c;
+}
+
+.student-password-notice {
+  margin: 2px 0 0;
+  padding: 9px 12px;
+  border-radius: 9px;
+  font-size: 0.82rem;
+  font-weight: 600;
+  border: 1px solid transparent;
+}
+
+.student-password-notice.success {
+  background: #e9f8f1;
+  border-color: #bfe7d5;
+  color: #067a52;
+}
+
+.student-password-notice.error {
+  background: #fdeeee;
+  border-color: #f3cccc;
+  color: #b0392e;
+}

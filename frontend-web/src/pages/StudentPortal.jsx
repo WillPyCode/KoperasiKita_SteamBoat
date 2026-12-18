@@ -1,4 +1,4 @@
-import { useCallback, useEffect, useMemo, useState } from "react";
+import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import jsQR from "jsqr";
 import {
   Store,
@@ -520,6 +520,11 @@ function StudentAuth({ onAuthenticated }) {
 
 export default function StudentPortal() {
   const [authenticated, setAuthenticated] = useState(isStudentAuthenticated());
+  const lapakSaveRef = useRef(false);
+  const productSaveRef = useRef(false);
+  const orderCreateRef = useRef(false);
+  const checkoutRef = useRef(false);
+  const passwordSaveRef = useRef(false);
   const [sidebarCollapsed, setSidebarCollapsed] = useState(() => {
     try {
       const tersimpan = localStorage.getItem(SIDEBAR_STORAGE_KEY);
@@ -717,6 +722,8 @@ export default function StudentPortal() {
     currentPassword: "",
     newPassword: ""
   });
+  const [passwordBusy, setPasswordBusy] = useState(false);
+  const [passwordNotice, setPasswordNotice] = useState(null);
 
   const handleAuthError = useCallback((err) => {
     if (err?.status === 401) {
@@ -1028,7 +1035,7 @@ export default function StudentPortal() {
     const aktif = list.filter((item) => !item.diarsipkan);
     const selesai = aktif.filter((item) => item.status === "completed").length;
     const dibatalkan = list.filter(
-      (item) => statusBatal.includes(item.status) || item.diarsipkan
+      (item) => !item.logDibatalkanDihapus && statusBatal.includes(item.status)
     ).length;
     const totalBelanja = aktif
       .filter((item) => !statusBatal.includes(item.status))
@@ -1067,7 +1074,13 @@ export default function StudentPortal() {
 
     map.forEach((info) => {
       info.active = info.items.filter((item) => !statusBatal.includes(item.status));
+      info.cancelled = info.items.filter((item) => statusBatal.includes(item.status));
+      info.allCancelled = info.items.length > 0 && info.active.length === 0;
       info.total = info.active.reduce(
+        (jumlah, item) => jumlah + Number(item.total || 0),
+        0
+      );
+      info.totalAll = info.items.reduce(
         (jumlah, item) => jumlah + Number(item.total || 0),
         0
       );
@@ -1097,7 +1110,7 @@ export default function StudentPortal() {
       return list.filter(
         (item) =>
           !item.logDibatalkanDihapus &&
-          (item.diarsipkan || statusBatal.includes(item.status))
+          statusBatal.includes(item.status)
       );
     }
 
@@ -1326,7 +1339,8 @@ export default function StudentPortal() {
   };
 
   const prosesOrder = async () => {
-    if (!orderTarget) return;
+    if (!orderTarget || orderCreateRef.current) return;
+    orderCreateRef.current = true;
     setError("");
 
     if (orderForm.metode === "koperasipay") {
@@ -1336,7 +1350,10 @@ export default function StudentPortal() {
         confirmLabel: "Ya, bayar"
       });
 
-      if (!setuju) return;
+      if (!setuju) {
+        orderCreateRef.current = false;
+        return;
+      }
     }
 
     try {
@@ -1386,6 +1403,8 @@ export default function StudentPortal() {
       if (!handleAuthError(err)) {
         setError(err?.message || "Gagal membuat pesanan.");
       }
+    } finally {
+      orderCreateRef.current = false;
     }
   };
 
@@ -1467,7 +1486,8 @@ export default function StudentPortal() {
   };
 
   const prosesCheckout = async () => {
-    if (!cartCheckout) return;
+    if (!cartCheckout || checkoutRef.current) return;
+    checkoutRef.current = true;
 
     if (cartMethod === "koperasipay") {
       const setuju = await konfirmasi({
@@ -1476,7 +1496,10 @@ export default function StudentPortal() {
         confirmLabel: "Ya, bayar"
       });
 
-      if (!setuju) return;
+      if (!setuju) {
+        checkoutRef.current = false;
+        return;
+      }
     }
 
     try {
@@ -1554,6 +1577,8 @@ export default function StudentPortal() {
       if (!handleAuthError(err)) {
         setCartError(err?.message || "Gagal membuat pesanan.");
       }
+    } finally {
+      checkoutRef.current = false;
     }
   };
 
@@ -1822,7 +1847,7 @@ export default function StudentPortal() {
         method: "POST",
         body: {}
       });
-      tampilkanToast("Pesanan dibatalkan", "Dana grup dikembalikan.");
+      tampilkanToast("Pesanan dibatalkan", "Dana dikembalikan dan produk masuk lagi ke keranjang.");
       await refreshAll();
     } catch (err) {
       if (!handleAuthError(err)) {
@@ -1897,7 +1922,7 @@ export default function StudentPortal() {
         method: "POST",
         body: {}
       });
-      tampilkanToast("Semua pesanan dibatalkan", "Dana dikembalikan.");
+      tampilkanToast("Semua pesanan dibatalkan", "Dana dikembalikan dan produk masuk lagi ke keranjang.");
       await refreshAll();
     } catch (err) {
       if (!handleAuthError(err)) {
@@ -2067,7 +2092,7 @@ export default function StudentPortal() {
       });
       setOrderDetail(null);
       await refreshAll();
-      setInfo("Pesanan dibatalkan dan dana dikembalikan.");
+      setInfo("Pesanan dibatalkan. Dana dikembalikan dan produk masuk lagi ke keranjang.");
       setTimeout(() => setInfo(""), 2500);
     } catch (err) {
       if (!handleAuthError(err)) {
@@ -2179,6 +2204,8 @@ export default function StudentPortal() {
 
   const saveLapak = async (e) => {
     e.preventDefault();
+    if (lapakSaveRef.current) return;
+    lapakSaveRef.current = true;
     setError("");
 
     try {
@@ -2208,11 +2235,14 @@ export default function StudentPortal() {
       if (!handleAuthError(err)) {
         setError(err?.message || "Gagal menyimpan lapak.");
       }
+    } finally {
+      lapakSaveRef.current = false;
     }
   };
 
   const saveProduct = async (e) => {
     e.preventDefault();
+    if (productSaveRef.current) return;
     setError("");
 
     const lapakId = productForm.lapakId || data?.lapak?.[0]?.id || "";
@@ -2238,6 +2268,8 @@ export default function StudentPortal() {
       setError("Stok harus berupa angka bulat 0 atau lebih.");
       return;
     }
+
+    productSaveRef.current = true;
 
     try {
       let gambarUrl = productForm.gambarUrl;
@@ -2283,6 +2315,8 @@ export default function StudentPortal() {
       if (!handleAuthError(err)) {
         setError(err?.message || "Gagal menyimpan produk.");
       }
+    } finally {
+      productSaveRef.current = false;
     }
   };
 
@@ -2440,7 +2474,41 @@ export default function StudentPortal() {
 
   const savePassword = async (e) => {
     e.preventDefault();
+    if (passwordSaveRef.current) return;
     setError("");
+    setPasswordNotice(null);
+
+    if (!passwordForm.currentPassword) {
+      setPasswordNotice({
+        type: "error",
+        text: "Kata sandi saat ini wajib diisi."
+      });
+      return;
+    }
+
+    if (passwordForm.newPassword.length < 8) {
+      setPasswordNotice({
+        type: "error",
+        text: "Kata sandi baru minimal 8 karakter."
+      });
+      return;
+    }
+
+    if (passwordForm.newPassword.length > 72) {
+      setPasswordNotice({
+        type: "error",
+        text: "Kata sandi baru maksimal 72 karakter."
+      });
+      return;
+    }
+
+    if (passwordForm.newPassword === passwordForm.currentPassword) {
+      setPasswordNotice({
+        type: "error",
+        text: "Kata sandi baru harus berbeda dari kata sandi saat ini."
+      });
+      return;
+    }
 
     const setuju = await konfirmasi({
       title: "Ubah Kata Sandi",
@@ -2450,18 +2518,28 @@ export default function StudentPortal() {
 
     if (!setuju) return;
 
+    passwordSaveRef.current = true;
+    setPasswordBusy(true);
+
     try {
-      await studentRequest("/v2/student/password", {
+      const hasil = await studentRequest("/v2/student/password", {
         method: "PUT",
         body: passwordForm
       });
+
+      const pesan = hasil?.message || "Kata sandi berhasil diubah.";
       setPasswordForm({ currentPassword: "", newPassword: "" });
-      setInfo("Kata sandi berhasil diubah.");
+      setPasswordNotice({ type: "success", text: pesan });
+      setInfo(pesan);
       setTimeout(() => setInfo(""), 3000);
     } catch (err) {
       if (!handleAuthError(err)) {
-        setError(err?.message || "Gagal mengubah kata sandi.");
+        const pesan = err?.message || "Gagal mengubah kata sandi.";
+        setPasswordNotice({ type: "error", text: pesan });
       }
+    } finally {
+      passwordSaveRef.current = false;
+      setPasswordBusy(false);
     }
   };
 
@@ -3436,13 +3514,15 @@ export default function StudentPortal() {
                   const info = item.grup ? grupInfo.get(item.grup) : null;
                   const gabung =
                     Boolean(info && info.count > 1) && orderFilter !== "Dibatalkan";
+                  const grupDibatalkan = gabung && Boolean(info?.allCancelled);
                   const statusAktif = gabung
                     ? [...new Set(info.active.map((p) => p.status))]
                     : [];
-                  const statusGrup =
-                    statusAktif.length === 1
-                      ? statusLabelOrder[statusAktif[0]] || statusAktif[0]
-                      : "Status Beragam";
+                  const statusGrup = grupDibatalkan
+                    ? "Dibatalkan"
+                    : statusAktif.length === 1
+                    ? statusLabelOrder[statusAktif[0]] || statusAktif[0]
+                    : "Status Beragam";
                   const dibatalkan =
                     !gabung &&
                     (["rejected", "cancelled", "refunded"].includes(item.status) ||
@@ -3476,6 +3556,7 @@ export default function StudentPortal() {
                             <strong>{item.produk || "Produk"}</strong>
                             <small>
                               {item.penjual || item.lapak || "Penjual"} ·{" "}
+                              {item.grup ? "Checkout Bersama · " : ""}
                               {item.kode} · {item.tanggal}
                             </small>
                           </div>
@@ -3505,7 +3586,9 @@ export default function StudentPortal() {
 
                   return (
                   <article
-                    className={`student-order-card${gabung ? " is-group" : ""}`}
+                    className={`student-order-card${gabung ? " is-group" : ""}${
+                      grupDibatalkan ? " is-history" : ""
+                    }`}
                     key={item.id}
                   >
                     <div className={`student-order-head${gabung ? " no-thumb" : ""}`}>
@@ -3535,11 +3618,15 @@ export default function StudentPortal() {
                         <p>
                           {gabung ? (
                             <>
-                              <strong>{info.count} penjual</strong>
+                              <strong>{info.count} pesanan</strong>
                               <span>•</span>
-                              {info.active.length} pesanan aktif
+                              {grupDibatalkan
+                                ? `${info.items.length} pesanan dibatalkan`
+                                : `${info.active.length} pesanan aktif`}
                               <span>•</span>
-                              <strong>{rupiah(info.total)}</strong>
+                              <strong>
+                                {rupiah(grupDibatalkan ? info.totalAll : info.total)}
+                              </strong>
                             </>
                           ) : (
                             <>
@@ -3550,7 +3637,11 @@ export default function StudentPortal() {
                           )}
                         </p>
                       </div>
-                      <span className={`module-status ${gabung ? "mixed" : item.status}`}>
+                      <span
+                        className={`module-status ${
+                          grupDibatalkan ? "rejected" : gabung ? "mixed" : item.status
+                        }`}
+                      >
                         {gabung
                           ? statusGrup
                           : statusLabelOrder[item.status] || item.status}
@@ -5369,8 +5460,16 @@ export default function StudentPortal() {
                     required
                   maxLength={72}
                   />
-                  <button className="student-primary" type="submit">
-                    Ubah Kata Sandi
+                  {passwordNotice && (
+                    <p
+                      className={`student-password-notice ${passwordNotice.type}`}
+                      role={passwordNotice.type === "error" ? "alert" : "status"}
+                    >
+                      {passwordNotice.text}
+                    </p>
+                  )}
+                  <button className="student-primary" type="submit" disabled={passwordBusy}>
+                    {passwordBusy ? "Menyimpan..." : "Ubah Kata Sandi"}
                   </button>
                 </form>
 

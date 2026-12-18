@@ -5,7 +5,8 @@ Aplikasi koperasi mahasiswa berbasis web untuk marketplace, dompet digital, even
 ## Teknologi
 
 - **Frontend:** React 19, Vite, React Router
-- **Backend:** Node.js, Express, JWT, bcrypt
+- **Backend:** Node.js, Express, GraphQL (`POST /api/graphql`), JWT, bcrypt
+- **Kompatibilitas:** REST `/api/v2` tetap tersedia untuk aplikasi Android/Expo, upload file, dan SSE realtime
 - **Database:** MySQL (nama tabel dan kolom berbahasa Indonesia)
 - **Android:** folder `DemoKoperasiKita` (aplikasi anggota yang memakai API yang sama)
 
@@ -77,7 +78,7 @@ NIM dan email kampus tersebut.
 - Halaman QRIS publik yang dapat dibuka dari kamera ponsel.
 - Riwayat pesanan, pembatalan, refund saldo, dan pengembalian stok.
 - Lapak Saya untuk menambah, mengubah, dan menghapus produk.
-- KoperasiPay dengan riwayat mutasi, pencarian, sembunyikan saldo, dan top up OTP.
+- KoperasiPay dengan riwayat mutasi, pencarian, sembunyikan saldo, dan top up saldo langsung.
 - Event tenant dan pengajuan dana darurat.
 - Profil mahasiswa dengan kalender agenda dan agenda otomatis dari transaksi.
 - Panel admin untuk verifikasi anggota, pesanan, tenant, pinjaman, dan audit log.
