@@ -1486,14 +1486,14 @@ public class KoperasiDemoRepository {
                 return;
             }
 
-            callback.onReady(
-                    new TopUpChallenge(
+            loadDashboard((loadError, loadInfo) -> callback.onReady(
+                new TopUpChallenge(
                             result.body.optString("code", ""),
                             result.body.optString("devOtp", ""),
                             result.body.optString("message", "")
                     ),
-                    null
-            );
+                null
+        ));
         });
     }
 

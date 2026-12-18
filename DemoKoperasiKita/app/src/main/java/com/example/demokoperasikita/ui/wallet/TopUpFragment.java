@@ -545,9 +545,8 @@ public class TopUpFragment extends Fragment {
                         "Nominal top up: "
                                 + formattedAmount
 
-                                + "\n\nKode verifikasi (OTP) akan dikirim "
-                                + "ke WhatsApp/email terdaftar. "
-                                + "Saldo bertambah setelah kode dikonfirmasi."
+                                + "\n\nSaldo KoperasiPay akan langsung ditambahkan "
+                    + "setelah pengajuan dikirim."
                 )
 
                 .setNegativeButton(
@@ -608,8 +607,16 @@ public class TopUpFragment extends Fragment {
                 return;
             }
 
-            showOtpDialog(challenge);
-        });
+            String pesanSukses = (challenge != null && challenge.message != null && !challenge.message.isEmpty())
+                                ? challenge.message
+                                : "Top up berhasil. Saldo KoperasiPay langsung bertambah.";
+
+                        Toast.makeText(requireContext(), pesanSukses, Toast.LENGTH_LONG).show();
+
+                        if (getView() != null) {
+                            Navigation.findNavController(requireView()).navigateUp();
+                        }
+                    });
     }
 
     private void showOtpDialog(KoperasiDemoRepository.TopUpChallenge challenge) {

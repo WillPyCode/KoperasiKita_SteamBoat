@@ -6,14 +6,12 @@ const express = require("express");
 const cors = require("cors");
 const helmet = require("helmet");
 const crypto = require("node:crypto");
-const { buildSchema, graphql } = require("graphql");
-const httpMocks = require("node-mocks-http");
-const { EventEmitter } = require("node:events");
 
 const authRoutes = require("./routes/auth");
 const koperasiV2Routes = require("./routes/koperasi-v2");
 const pool = require("./config/db");
 const realtime = require("./utils/realtime");
+const { apolloMiddleware } = require("./graphql");
 
 const app = express();
 
@@ -89,6 +87,16 @@ app.use("/api", (req, res, next) => {
   if (req.method !== "POST") return next();
   if (!req.is("application/json")) return next();
   if (req.path === "/v2/events") return next();
+
+  /* Jalur autentikasi/publik tidak boleh di-cache idempotency:
+     register/login/reset yang berulang harus selalu dieksekusi handler. */
+  if (
+    req.path.startsWith("/v2/public/") ||
+    req.path.startsWith("/public/") ||
+    req.path === "/graphql"
+  ) {
+    return next();
+  }
   if (
     req.path === "/graphql" &&
     !/\bmutation\b/.test(String(req.body?.query || ""))
@@ -206,226 +214,13 @@ app.get("/api/health", async (req, res) => {
   }
 });
 
-/* ================= GRAPHQL API =================
-   Semua operasi frontend masuk lewat /api/graphql dan diteruskan ke
-   handler bisnis yang sama agar perilaku REST tetap identik. */
+/* ================= GRAPHQL API (APOLLO SERVER) =================
+   Semua operasi web masuk lewat POST /api/graphql dengan skema domain
+   (lihat src/graphql/operations.js). REST /api/v2 tetap tersedia untuk
+   aplikasi Android dan unggahan berkas. */
 
-const graphqlSchema = buildSchema(`
-  scalar JSON
-
-  input ApiRequestInput {
-    path: String!
-    method: String
-    body: JSON
-  }
-
-  type ApiResult {
-    status: Int!
-    ok: Boolean!
-    data: JSON
-    error: String
-  }
-
-  type Query {
-    api(input: ApiRequestInput!): ApiResult!
-  }
-
-  type Mutation {
-    api(input: ApiRequestInput!): ApiResult!
-  }
-`);
-
-async function jalankanRouterInternal(router, method, relativeUrl, headers, body) {
-  return new Promise((resolve) => {
-    let selesai = false;
-
-    const selesaikan = (status, data) => {
-      if (selesai) return;
-      selesai = true;
-      resolve({
-        status,
-        ok: status < 400,
-        data,
-        error:
-          status < 400
-            ? null
-            : data?.error || `Permintaan gagal (${status}).`,
-      });
-    };
-
-    const urlObj = new URL(relativeUrl, "http://internal.local");
-    const query = {};
-    urlObj.searchParams.forEach((nilai, kunci) => {
-      query[kunci] = nilai;
-    });
-
-    const reqMock = httpMocks.createRequest({
-      method,
-      url: relativeUrl,
-      headers,
-      body: body ?? {},
-      query,
-    });
-    reqMock.query = query;
-    reqMock.ip = headers["x-forwarded-for"] || "127.0.0.1";
-
-    const resMock = httpMocks.createResponse({ eventEmitter: EventEmitter });
-
-    resMock.json = (data) => {
-      selesaikan(resMock.statusCode || 200, data);
-      return resMock;
-    };
-    resMock.send = (data) => {
-      selesaikan(resMock.statusCode || 200, data);
-      return resMock;
-    };
-
-    const next = (error) => {
-      if (!error) {
-        return selesaikan(404, { error: "Endpoint tidak ditemukan." });
-      }
-
-      if (error.code === "ER_DUP_ENTRY") {
-        return selesaikan(409, {
-          error: "Data sudah ada. Periksa email, NIK, NIM, atau nomor HP.",
-        });
-      }
-
-      if (error.code === "LIMIT_FILE_SIZE") {
-        return selesaikan(400, { error: "Ukuran gambar maksimal 5 MB." });
-      }
-
-      return selesaikan(error.status || error.statusCode || 500, {
-        error: error.message || "Terjadi kesalahan pada server.",
-      });
-    };
-
-    const batas = setTimeout(
-      () => selesaikan(504, { error: "Waktu proses habis." }),
-      30000
-    );
-    if (typeof batas.unref === "function") batas.unref();
-
-    try {
-      router(reqMock, resMock, next);
-    } catch (error) {
-      next(error);
-    }
-  });
-}
-
-async function jalankanApiGraphql(input, req) {
-  const method = String(input?.method || "GET").toUpperCase();
-  const path = String(input?.path || "");
-
-  if (
-    !path.startsWith("/") ||
-    path.startsWith("//") ||
-    path.startsWith("/graphql")
-  ) {
-    throw new Error("Path API GraphQL tidak valid.");
-  }
-
-  if (path === "/health") {
-    try {
-      await pool.query("SELECT 1");
-      return {
-        status: 200,
-        ok: true,
-        data: {
-          ok: true,
-          service: "KoperasiKita API",
-          db: "ok",
-          time: new Date().toISOString(),
-        },
-        error: null,
-      };
-    } catch {
-      return {
-        status: 503,
-        ok: false,
-        data: {
-          ok: false,
-          service: "KoperasiKita API",
-          db: "error",
-          error: "Database tidak dapat dihubungi.",
-        },
-        error: "Database tidak dapat dihubungi.",
-      };
-    }
-  }
-
-  let router;
-  let relativeUrl;
-
-  if (path.startsWith("/auth/")) {
-    router = authRoutes;
-    relativeUrl = path.slice("/auth".length) || "/";
-  } else if (path.startsWith("/v2/")) {
-    router = koperasiV2Routes;
-    relativeUrl = path.slice("/v2".length) || "/";
-  } else {
-    throw new Error("Endpoint GraphQL tidak ditemukan.");
-  }
-
-  const headers = {};
-  if (req.headers.authorization) headers.authorization = req.headers.authorization;
-  if (req.headers["x-client-id"]) headers["x-client-id"] = req.headers["x-client-id"];
-  if (req.headers["user-agent"]) headers["user-agent"] = req.headers["user-agent"];
-  if (req.headers["accept-language"]) headers["accept-language"] = req.headers["accept-language"];
-  if (req.headers["x-forwarded-for"]) headers["x-forwarded-for"] = req.headers["x-forwarded-for"];
-  if (req.headers["x-real-ip"]) headers["x-real-ip"] = req.headers["x-real-ip"];
-  if (req.headers["x-forwarded-proto"]) headers["x-forwarded-proto"] = req.headers["x-forwarded-proto"];
-  if (req.headers["x-forwarded-host"]) headers["x-forwarded-host"] = req.headers["x-forwarded-host"];
-  if (req.headers.host) headers.host = req.headers.host;
-  if (!["GET", "HEAD"].includes(method)) headers["content-type"] = "application/json";
-
-  const hasil = await jalankanRouterInternal(
-    router,
-    method,
-    relativeUrl,
-    headers,
-    input?.body ?? {}
-  );
-
-  if (hasil.ok && !["GET", "HEAD"].includes(method)) {
-    realtime.siarkan(
-      topikPerubahan(path),
-      { method, path },
-      req.headers["x-client-id"]
-    );
-  }
-
-  return hasil;
-}
-
-app.post("/api/graphql", async (req, res) => {
-  try {
-    const { query, variables, operationName } = req.body || {};
-
-    if (!query || typeof query !== "string") {
-      return res.status(400).json({
-        errors: [{ message: "Query GraphQL wajib diisi." }],
-      });
-    }
-
-    const result = await graphql({
-      schema: graphqlSchema,
-      source: query,
-      variableValues: variables,
-      operationName,
-      contextValue: { req },
-      rootValue: {
-        api: ({ input }) => jalankanApiGraphql(input, req),
-      },
-    });
-
-    return res.status(200).json(result);
-  } catch (error) {
-    return res.status(500).json({
-      errors: [{ message: error.message || "Terjadi kesalahan GraphQL." }],
-    });
-  }
+app.use("/api/graphql", (req, res, next) => {
+  apolloMiddleware(req, res, next);
 });
 
 /* ROUTE API */

@@ -184,6 +184,37 @@ async function debitDompet(connection, idPengguna, nominal, idReferensi, keteran
   return { ok: true, saldo: sesudah, sebelum };
 }
 
+/* Catat pengajuan saldo jenis TOPUP (idempoten per kode). */
+async function catatPengajuanTopup(connection, kode, idPengguna, nominal, verifikator) {
+  await connection.query(
+    `INSERT INTO pengajuan_saldo
+      (kode_pengajuan, id_pengguna, jenis_pengajuan, nominal_pengajuan,
+       nominal_bersih, status, diverifikasi_oleh, waktu_verifikasi)
+     VALUES (?, ?, 'TOPUP', ?, ?, 'DISETUJUI', ?, NOW())
+     ON DUPLICATE KEY UPDATE
+       status = 'DISETUJUI',
+       diverifikasi_oleh = VALUES(diverifikasi_oleh),
+       waktu_verifikasi = NOW()`,
+    [kode, idPengguna, nominal, nominal, verifikator || null]
+  );
+}
+
+/* Pencatatan ringkasan kas koperasi (tabel kas_koperasi, satu baris id=1). */
+async function catatKas(executor, kolom, delta) {
+  const kolomValid = {
+    pendapatan_admin: true,
+    total_pinjaman_aktif: true,
+  };
+  const nilai = Math.round(Number(delta || 0));
+  if (!kolomValid[kolom] || !Number.isFinite(nilai) || nilai === 0) return;
+
+  await executor.query(
+    `INSERT INTO kas_koperasi (id, ${kolom}) VALUES (1, GREATEST(0, ?))
+     ON DUPLICATE KEY UPDATE ${kolom} = GREATEST(0, ${kolom} + VALUES(${kolom}))`,
+    [nilai]
+  );
+}
+
 async function ambilDompet(idPengguna) {
   await pool.query(
     "INSERT INTO dompet (id_pengguna) VALUES (?) ON DUPLICATE KEY UPDATE id_pengguna = id_pengguna",
@@ -1492,12 +1523,27 @@ router.post("/public/register-student", async (req, res, next) => {
       });
     }
 
+    const [masterRows] = await connection.query(
+      `SELECT id, nama_lengkap, nim, email_kampus, program_studi
+         FROM mahasiswa_induk
+        WHERE nim = ? AND LOWER(email_kampus) = ?
+        LIMIT 1`,
+      [nim, campusEmail]
+    );
+
+    if (masterRows.length === 0) {
+      return res.status(400).json({
+        error: "NIM dan email kampus tidak cocok dengan data mahasiswa kampus.",
+      });
+    }
+
+    const master = masterRows[0];
     const student = {
-      id: null,
+      id: master.id,
       nama_lengkap: nama,
       nim,
       email_kampus: campusEmail,
-      program_studi: programStudi || null,
+      program_studi: programStudi || master.program_studi || null,
     };
 
     const [kandidat] = await connection.query(
@@ -1622,7 +1668,7 @@ router.post("/public/register-student", async (req, res, next) => {
                 versi_sesi = versi_sesi + 1
           WHERE id = ?`,
         [
-          null,
+          student.id,
           student.nama_lengkap,
           student.email_kampus,
           hash,
@@ -1679,7 +1725,7 @@ router.post("/public/register-student", async (req, res, next) => {
        VALUES (?, ?, ?, ?, ?, ?, 'anggota', 'mahasiswa', ?, ?, ?, 'MENUNGGU', 'Mahasiswa')`,
       [
         uuid(),
-        null,
+        student.id,
         student.nama_lengkap,
         student.email_kampus,
         hash,
@@ -3828,6 +3874,8 @@ router.post("/student/pajak/:id/bayar", requireStudent, async (req, res, next) =
       [`PAJAK-SALDO-${tagihan.periode}`, tagihan.id]
     );
 
+    await catatKas(connection, "pendapatan_admin", angka(tagihan.nominal));
+
     await connection.commit();
 
     return res.json({
@@ -4114,6 +4162,8 @@ router.post("/public/pajak/:token/confirm", async (req, res, next) => {
       tagihan.id,
       `Pembayaran iuran bulanan periode ${tagihan.periode}.`
     );
+
+    await catatKas(connection, "pendapatan_admin", angka(tagihan.nominal));
 
     await connection.commit();
 
@@ -4500,6 +4550,12 @@ router.post("/student/emergency-loans/:id/bayar", requireStudent, async (req, re
       [pinjaman.id]
     );
 
+    await catatKas(
+      connection,
+      "total_pinjaman_aktif",
+      -angka(pinjaman.total_pengembalian)
+    );
+
     const [[aktif]] = await connection.query(
       `SELECT COUNT(*) AS jumlah FROM pinjaman_darurat
         WHERE id_pengguna = ? AND status IN ('approved', 'disbursed')`,
@@ -4844,13 +4900,7 @@ router.post("/student/wallet/topup/request", requireStudent, async (req, res, ne
       return res.status(400).json({ error: "Dompet mahasiswa tidak ditemukan." });
     }
 
-    await connection.query(
-      `INSERT INTO pengajuan_saldo
-        (kode_pengajuan, id_pengguna, jenis_pengajuan, nominal_pengajuan,
-         nominal_bersih, status, diverifikasi_oleh, waktu_verifikasi)
-       VALUES (?, ?, 'TOPUP', ?, ?, 'DISETUJUI', NULL, NOW())`,
-      [code, req.student.id, nominal, nominal]
-    ).catch(() => {});
+    await catatPengajuanTopup(connection, code, req.student.id, nominal, null);
 
     await connection.commit();
 
@@ -4871,6 +4921,7 @@ router.post("/student/wallet/topup/request", requireStudent, async (req, res, ne
       saldo,
       message: "Top up berhasil. Saldo KoperasiPay langsung bertambah.",
     });
+
   } catch (error) {
     await connection.rollback().catch(() => {});
     return next(error);
@@ -4879,7 +4930,7 @@ router.post("/student/wallet/topup/request", requireStudent, async (req, res, ne
   }
 });
 
-/* Konfirmasi OTP top up sudah tidak dipakai (verifikasi oleh admin). */
+/* Top up langsung diproses tanpa OTP; endpoint konfirmasi OTP tidak dipakai. */
 router.post("/student/wallet/topup/confirm", requireStudent, async (req, res) => {
   return res.status(410).json({
     error: "Konfirmasi OTP top up sudah tidak digunakan. Top up langsung diproses saat pengajuan.",
@@ -5147,13 +5198,13 @@ router.put("/wallet-topups/:id/status", async (req, res, next) => {
       [topup.id]
     );
 
-    await connection.query(
-      `INSERT INTO pengajuan_saldo
-        (kode_pengajuan, id_pengguna, jenis_pengajuan, nominal_pengajuan,
-         nominal_bersih, status, diverifikasi_oleh, waktu_verifikasi)
-       VALUES (?, ?, 'TOPUP', ?, ?, 'DISETUJUI', ?, NOW())`,
-      [topup.kode, topup.id_pengguna, topup.nominal, topup.nominal, req.user.id]
-    ).catch(() => {});
+    await catatPengajuanTopup(
+      connection,
+      topup.kode,
+      topup.id_pengguna,
+      topup.nominal,
+      req.user.id
+    );
 
     await connection.commit();
 
@@ -6239,6 +6290,12 @@ router.put("/emergency-loans/:id/status", async (req, res, next) => {
           rows[0].id,
           `Pencairan dana darurat ${rows[0].id} ke KoperasiPay.`
         );
+
+        await catatKas(
+          pool,
+          "total_pinjaman_aktif",
+          rows[0].jumlah_dicairkan || rows[0].pokok_pinjaman
+        );
       }
     }
 
@@ -6254,13 +6311,17 @@ router.put("/emergency-loans/:id/status", async (req, res, next) => {
       );
 
       if (angka(terlanjur?.total) > 0) {
-        await debitDompet(
+        const tarikKembali = await debitDompet(
           pool,
           rows[0].id_pengguna,
           angka(terlanjur.total),
           rows[0].id,
           `Penarikan pencairan dana darurat ${rows[0].id} dibatalkan.`
         );
+
+        if (tarikKembali?.ok) {
+          await catatKas(pool, "total_pinjaman_aktif", -angka(terlanjur.total));
+        }
       }
     }
 

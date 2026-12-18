@@ -2,7 +2,7 @@
 
 Implementasi konsep terbaru di atas aplikasi admin yang sudah ada:
 
-- Pendaftaran mahasiswa dengan validasi **NIM + email kampus** terhadap `master_students`.
+- Pendaftaran mahasiswa dengan validasi **NIM + email kampus** terhadap `mahasiswa_induk`.
 - **Humas** menyetujui/menolak pendaftaran (`pending → verified / rejected`).
 - **Marketplace** lapak mahasiswa, produk/jasa, pesanan, pembayaran transfer/QRIS, unggah bukti.
 - **Event tenant**: event koperasi + pendaftaran booth mahasiswa dengan persetujuan admin.
@@ -255,10 +255,12 @@ Aturan biaya dana darurat:
 
 ```text
 principal   = nominal pengajuan (Rp50.000 – Rp500.000)
-admin_fee   = clamp(5% x principal, Rp1.000, Rp15.000)
-disbursed   = principal - admin_fee
+admin_fee   = 0  (tanpa potongan di muka)
+disbursed   = principal  (dicairkan penuh)
 repayment   = principal
 ```
+
+Catatan implementasi: iuran wajib bulanan peminjam = 5% x total pokok pinjaman aktif (minimal Rp1.000/bulan, `pajak_bulanan`) dan dicatat sebagai `pendapatan_admin` pada `kas_koperasi`; pencairan/pengembalian pinjaman memperbarui `total_pinjaman_aktif`.
 
 ## 8. Checklist uji end-to-end
 
@@ -286,7 +288,7 @@ Dengan backend berjalan dan database baru di-seed:
 node scripts/smoke-test-v2.js
 ```
 
-Script menguji 65 skenario: registrasi/verifikasi, OTP email & WhatsApp,
+Script menguji 67 skenario: registrasi/verifikasi, OTP email & WhatsApp,
 upload multipart,
 stok/transisi pesanan, kuota tenant, transisi pinjaman, proteksi akun, dan
 pengaturan sistem. Data uji dibersihkan di akhir.

@@ -809,8 +809,8 @@ export default function StudentPortal() {
     if (!tagihanPajak || pajakBusy) return;
 
     const setuju = await konfirmasi({
-      title: "Bayar Pajak Bulanan",
-      message: `Bayar pajak ${tagihanPajak.periode} sebesar ${rupiah(
+      title: "Bayar Iuran Wajib Bulanan",
+      message: `Bayar iuran ${tagihanPajak.periode} sebesar ${rupiah(
         tagihanPajak.nominal
       )} dari saldo KoperasiPay?`,
       confirmLabel: "Ya, bayar"
@@ -828,7 +828,7 @@ export default function StudentPortal() {
       setTagihanPajak(null);
       await refreshAll();
     } catch (err) {
-      setError(err?.message || "Gagal membayar pajak.");
+      setError(err?.message || "Gagal membayar iuran.");
     } finally {
       setPajakBusy(false);
     }
@@ -5188,7 +5188,7 @@ export default function StudentPortal() {
                   <h2>Pinjaman cepat dengan biaya transparan</h2>
                   <p>
                     Nominal Rp50.000-Rp500.000. Dana dicairkan penuh tanpa
-                    potongan di muka. Iuran bulanan 5% ditagih setiap bulan.
+                    potongan di muka. Iuran wajib bulanan 5% dari pokok pinjaman aktif (minimal Rp1.000) ditagih terpisah.
                   </p>
                 </div>
                 <HandCoins size={58} strokeWidth={1.4} />
@@ -6261,9 +6261,8 @@ export default function StudentPortal() {
                 </div>
 
                 <p className="module-hint">
-                  Minimal Rp10.000, maksimal Rp2.000.000. Setelah diajukan,
-                  saldo KoperasiPay langsung bertambah tanpa menunggu
-                  verifikasi admin.
+                  Minimal Rp10.000, maksimal Rp2.000.000. Saldo KoperasiPay
+                  langsung bertambah setelah pengajuan.
                 </p>
 
                 {topupError && (
@@ -6292,8 +6291,7 @@ export default function StudentPortal() {
                 <p className="student-info">{topupInfo}</p>
 
                 <p className="module-hint">
-                  Simpan kode <strong>{topupCode}</strong>. Saldo sudah otomatis
-                  ditambahkan ke KoperasiPay kamu.
+                  Saldo sudah otomatis ditambahkan ke KoperasiPay kamu.
                 </p>
 
                 <div className="anggota-modal-footer">

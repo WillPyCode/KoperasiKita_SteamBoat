@@ -5,8 +5,9 @@ Aplikasi koperasi mahasiswa berbasis web untuk marketplace, dompet digital, even
 ## Teknologi
 
 - **Frontend:** React 19, Vite, React Router
-- **Backend:** Node.js, Express, GraphQL (`POST /api/graphql`), JWT, bcrypt
-- **Kompatibilitas:** REST `/api/v2` tetap tersedia untuk aplikasi Android/Expo, upload file, dan SSE realtime
+- **Backend:** Node.js, Express, **Apollo Server 5 + GraphQL** (`POST /api/graphql`), JWT, bcrypt
+- **GraphQL (Web):** schema domain `src/graphql/operations.js`, resolver `src/graphql/index.js` — seluruh data web lewat Apollo GraphQL
+- **Kompatibilitas:** REST `/api/v2` dipertahankan untuk aplikasi Android, unggahan berkas (multipart), dan SSE realtime
 - **Database:** MySQL (nama tabel dan kolom berbahasa Indonesia)
 - **Android:** folder `DemoKoperasiKita` (aplikasi anggota yang memakai API yang sama)
 
@@ -71,7 +72,7 @@ NIM dan email kampus tersebut.
 
 ## Fitur utama
 
-- Pendaftaran mahasiswa dengan NIM dan email kampus, lalu persetujuan admin.
+- Pendaftaran mahasiswa dengan validasi NIM + email kampus terhadap data induk (`mahasiswa_induk`), lalu persetujuan admin.
 - Katalog 40 produk dari 9 lapak, pencarian, filter, dan pengurutan.
 - Keranjang, checkout multi-item per lapak, dan pengurangan stok transaksional.
 - Pembayaran KoperasiPay, QRIS internal, dan transfer manual.
@@ -82,6 +83,33 @@ NIM dan email kampus tersebut.
 - Event tenant dan pengajuan dana darurat.
 - Profil mahasiswa dengan kalender agenda dan agenda otomatis dari transaksi.
 - Panel admin untuk verifikasi anggota, pesanan, tenant, pinjaman, dan audit log.
+
+## API GraphQL (Web)
+
+Frontend web memakai **Apollo Server** di `POST /api/graphql`. Daftar operasi ada di
+`src/graphql/operations.js` (query & mutation bernama seperti `studentBootstrap`,
+`studentLogin`, `studentCheckoutAll`, `adminVerifyMember`, `adminBootstrap`, dst.);
+resolver di `src/graphql/index.js` memanggil handler bisnis internal yang sama sehingga
+perilaku identik dengan REST untuk Android.
+
+Contoh pemakaian (variabel `input` bertipe `JSON`):
+
+```graphql
+mutation Login($input: JSON) {
+  studentLogin(input: $input)
+}
+# variables: { "input": { "email": "budi.sandira@student.univ.ac.id", "password": "mahasiswa123" } }
+```
+
+```graphql
+query Bootstrap {
+  adminBootstrap
+}
+```
+
+Setiap field mengembalikan envelope `{ status, ok, data, error }`. Setelah mengubah
+`src/graphql/operations.js`, jalankan `npm run gql:client` untuk menyinkronkan peta operasi
+di frontend (`frontend-web/src/api/graphqlOps.js`).
 
 ## Struktur proyek
 

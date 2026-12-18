@@ -1,4 +1,5 @@
 /* KLIEN API KOPERASIKITA */
+import { GRAPHQL_OPS } from "./graphqlOps";
 
 const TOKEN_KEY = "koperasiToken";
 const SESSION_KEY = "koperasiAdminSession";
@@ -108,16 +109,79 @@ export function isStudentAuthenticated() {
   return Boolean(getStudentToken() && getStudentSession());
 }
 
-/* REQUEST KE BACKEND */
+/* REQUEST KE BACKEND — SEMUA DATA LEWAT GRAPHQL (APOLLO) */
 
-const GRAPHQL_QUERY =
-  "query ApiRequest($input: ApiRequestInput!) { api(input: $input) { status ok data error } }";
+function siapkanOperasi() {
+  const jumlahStatis = (p) =>
+    p.split("/").filter((s) => s && !s.startsWith(":")).length;
 
-const GRAPHQL_MUTATION =
-  "mutation ApiRequest($input: ApiRequestInput!) { api(input: $input) { status ok data error } }";
+  return GRAPHQL_OPS.map((op) => {
+    const keys = [];
+    const pola = op.path
+      .replace(/[.*+?^${}()|[\]\\]/g, "\\$&")
+      .replace(/:([A-Za-z_][A-Za-z0-9_]*)/g, (_, k) => {
+        keys.push(k);
+        return "([^/]+)";
+      });
+    return { ...op, keys, re: new RegExp(`^${pola}$`) };
+  }).sort(
+    (a, b) =>
+      jumlahStatis(b.path) - jumlahStatis(a.path) ||
+      b.path.length - a.path.length
+  );
+}
+
+const OPERASI = siapkanOperasi();
+
+function dokumenGraphql(op) {
+  const def = [];
+  const pakai = [];
+
+  if (op.body) {
+    def.push("$input: JSON");
+    pakai.push("input: $input");
+  }
+  for (const k of op.keys) {
+    def.push(`$${k}: String!`);
+    pakai.push(`${k}: $${k}`);
+  }
+  for (const q of op.query) {
+    def.push(`$${q}: String`);
+    pakai.push(`${q}: $${q}`);
+  }
+
+  const kw = op.kind === "mutation" ? "mutation" : "query";
+  return `${kw} ${op.name}${def.length ? `(${def.join(", ")})` : ""} { ${op.name}${
+    pakai.length ? `(${pakai.join(", ")})` : ""
+  } }`;
+}
 
 async function request(path, options = {}, token) {
   const { method = "GET", body, auth = true } = options;
+  const [pathname, queryString = ""] = String(path).split("?");
+  const op = OPERASI.find(
+    (item) => item.method === method && item.re.test(pathname)
+  );
+
+  if (!op) {
+    throw new Error(`Operasi GraphQL tidak tersedia untuk ${method} ${pathname}.`);
+  }
+
+  const cocok = pathname.match(op.re);
+  const variables = {};
+
+  op.keys.forEach((kunci, indeks) => {
+    variables[kunci] = decodeURIComponent(cocok[indeks + 1]);
+  });
+
+  const sp = new URLSearchParams(queryString);
+  for (const q of op.query) {
+    const nilai = sp.get(q);
+    if (nilai !== null && nilai !== "") variables[q] = nilai;
+  }
+
+  if (op.body) variables.input = body === undefined ? {} : body;
+
   const headers = {
     "Content-Type": "application/json",
     "X-Client-Id": CLIENT_ID
@@ -133,16 +197,7 @@ async function request(path, options = {}, token) {
     response = await fetch("/api/graphql", {
       method: "POST",
       headers,
-      body: JSON.stringify({
-        query: method === "GET" ? GRAPHQL_QUERY : GRAPHQL_MUTATION,
-        variables: {
-          input: {
-            path,
-            method,
-            body: body === undefined ? null : body
-          }
-        }
-      })
+      body: JSON.stringify({ query: dokumenGraphql(op), variables })
     });
   } catch {
     throw new Error(
@@ -169,7 +224,7 @@ async function request(path, options = {}, token) {
     throw new Error(payload.errors[0].message || "Terjadi kesalahan GraphQL.");
   }
 
-  const hasil = payload?.data?.api;
+  const hasil = payload?.data?.[op.name];
 
   if (!hasil) {
     throw new Error("Respon GraphQL tidak valid.");
