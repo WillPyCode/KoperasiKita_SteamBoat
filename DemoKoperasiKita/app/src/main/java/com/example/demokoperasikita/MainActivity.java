@@ -113,21 +113,76 @@ public class MainActivity extends AppCompatActivity {
 
                         R.id.navigation_tenant,
 
-                        R.id.navigation_wallet,
-
                         R.id.navigation_profile
 
                 ).build();
 
-        NavigationUI.setupWithNavController(
-                bottomNavigationView,
-                navController
-        );
+        bottomNavigationView.setOnItemSelectedListener(item -> {
+
+            if (navController.getCurrentDestination() != null
+                    && navController.getCurrentDestination().getId()
+                    == item.getItemId()) {
+                return true;
+            }
+
+            return NavigationUI.onNavDestinationSelected(
+                    item,
+                    navController
+            );
+        });
+
+        bottomNavigationView.setOnItemReselectedListener(item -> {
+
+            if (navController.getCurrentDestination() == null) return;
+
+            if (navController.getCurrentDestination().getId()
+                    == item.getItemId()) {
+                return;
+            }
+
+            NavigationUI.onNavDestinationSelected(
+                    item,
+                    navController
+            );
+        });
 
         NavigationUI.setupActionBarWithNavController(
                 this,
                 navController,
                 appBarConfiguration
+        );
+
+        navController.addOnDestinationChangedListener(
+                (controller, destination, arguments) -> {
+
+                    int id = destination.getId();
+                    Menu menu = bottomNavigationView.getMenu();
+                    boolean adaDiMenu = false;
+
+                    for (int i = 0; i < menu.size(); i++) {
+                        if (menu.getItem(i).getItemId() == id) {
+                            adaDiMenu = true;
+                            break;
+                        }
+                    }
+
+                    if (adaDiMenu) {
+                        MenuItem item = menu.findItem(id);
+                        if (item != null) {
+                            item.setChecked(true);
+                        }
+                        bottomNavigationView.setSelectedItemId(id);
+                        return;
+                    }
+
+                    menu.setGroupCheckable(0, true, false);
+
+                    for (int i = 0; i < menu.size(); i++) {
+                        menu.getItem(i).setChecked(false);
+                    }
+
+                    menu.setGroupCheckable(0, true, true);
+                }
         );
 
         // =====================================
@@ -169,27 +224,6 @@ public class MainActivity extends AppCompatActivity {
                             ContextCompat.getColor(this, R.color.kk_error)
                     );
                 });
-
-        // =====================================
-        // SUBTITLE TOOLBAR
-        // =====================================
-
-        navController.addOnDestinationChangedListener(
-                (controller, destination, arguments) -> {
-
-                    if (destination.getId()
-                            == R.id.navigation_home) {
-
-                        toolbar.setSubtitle(
-                                "Ekosistem Kampus"
-                        );
-
-                    } else {
-
-                        toolbar.setSubtitle(null);
-                    }
-                }
-        );
     }
 
     // =========================================

@@ -405,7 +405,7 @@
             <TextView
                 android:layout_width="match_parent"
                 android:layout_height="wrap_content"
-                android:text="Total Pembayaran Berikutnya"
+                android:text="Tagihan Pinjaman"
                 android:textColor="@color/kk_teal"
                 android:textSize="12sp" />
 
@@ -428,7 +428,7 @@
                 android:layout_width="match_parent"
                 android:layout_height="wrap_content"
                 android:layout_marginTop="5dp"
-                android:text="Angsuran berikutnya + akumulasi denda"
+                android:text="Pembayaran melalui saldo KoperasiPay"
                 android:textColor="@color/kk_text_secondary"
                 android:textSize="10sp" />
 
@@ -464,7 +464,7 @@
                 android:layout_height="wrap_content"
                 android:minHeight="52dp"
                 android:backgroundTint="@color/kk_purple"
-                android:text="Kembalikan Dana"
+                android:text="Bayar"
                 android:textAllCaps="false"
                 android:textColor="@color/kk_white"
                 android:textSize="14sp"

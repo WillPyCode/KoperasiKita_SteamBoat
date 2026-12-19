@@ -17,14 +17,14 @@
             android:layout_width="64dp"
             android:layout_height="64dp"
             android:layout_marginTop="12dp"
-            android:contentDescription="Iuran bulanan"
+            android:contentDescription="Biaya Paket Aplikasi"
             android:src="@drawable/ic_koperasikita_logo" />
 
         <TextView
             android:layout_width="wrap_content"
             android:layout_height="wrap_content"
             android:layout_marginTop="14dp"
-            android:text="IURAN BULANAN"
+            android:text="BIAYA PAKET APLIKASI"
             android:textColor="@color/kk_pending"
             android:textSize="12sp"
             android:textStyle="bold" />
@@ -99,7 +99,7 @@
                         android:layout_width="240dp"
                         android:layout_height="240dp"
                         android:adjustViewBounds="true"
-                        android:contentDescription="QRIS iuran bulanan"
+                        android:contentDescription="QRIS Biaya Paket Aplikasi"
                         android:scaleType="fitCenter" />
 
                     <ProgressBar

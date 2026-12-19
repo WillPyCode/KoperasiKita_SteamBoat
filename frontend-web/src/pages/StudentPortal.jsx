@@ -773,7 +773,8 @@ export default function StudentPortal({ onAdminLogin }) {
   const [profileForm, setProfileForm] = useState({ nama: "", telepon: "", prodi: "" });
   const [passwordForm, setPasswordForm] = useState({
     currentPassword: "",
-    newPassword: ""
+    newPassword: "",
+    confirmPassword: ""
   });
   const [passwordBusy, setPasswordBusy] = useState(false);
   const [passwordNotice, setPasswordNotice] = useState(null);
@@ -2701,6 +2702,14 @@ export default function StudentPortal({ onAdminLogin }) {
       return;
     }
 
+    if (passwordForm.newPassword !== passwordForm.confirmPassword) {
+      setPasswordNotice({
+        type: "error",
+        text: "Konfirmasi kata sandi tidak sesuai."
+      });
+      return;
+    }
+
     const setuju = await konfirmasi({
       title: "Ubah Kata Sandi",
       message: "Kata sandi lama tidak akan berlaku lagi setelah diubah. Lanjutkan?",
@@ -2715,11 +2724,17 @@ export default function StudentPortal({ onAdminLogin }) {
     try {
       const hasil = await studentRequest("/v2/student/password", {
         method: "PUT",
-        body: passwordForm
+        body: {
+          currentPassword: passwordForm.currentPassword,
+          newPassword: passwordForm.newPassword
+        }
       });
-
+      setPasswordForm({
+        currentPassword: "",
+        newPassword: "",
+        confirmPassword: ""
+      });
       const pesan = hasil?.message || "Kata sandi berhasil diubah.";
-      setPasswordForm({ currentPassword: "", newPassword: "" });
       setPasswordNotice({ type: "success", text: pesan });
       setInfo(pesan);
       setTimeout(() => setInfo(""), 3000);
@@ -5823,7 +5838,7 @@ export default function StudentPortal({ onAdminLogin }) {
                   </div>
                 </div>
 
-                <form className="student-form" onSubmit={savePassword}>
+                <form className="student-form" onSubmit={savePassword} noValidate>
                   <label>Kata Sandi Saat Ini</label>
                   <input
                     type="password"
@@ -5836,12 +5851,11 @@ export default function StudentPortal({ onAdminLogin }) {
                     }
                     autoComplete="current-password"
                     required
-                  maxLength={72}
+                    maxLength={72}
                   />
                   <label>Kata Sandi Baru</label>
                   <input
                     type="password"
-                    minLength={8}
                     value={passwordForm.newPassword}
                     onChange={(e) =>
                       setPasswordForm((prev) => ({
@@ -5851,7 +5865,21 @@ export default function StudentPortal({ onAdminLogin }) {
                     }
                     autoComplete="new-password"
                     required
-                  maxLength={72}
+                    maxLength={72}
+                  />
+                  <label>Konfirmasi Kata Sandi Baru</label>
+                  <input
+                    type="password"
+                    value={passwordForm.confirmPassword}
+                    onChange={(e) =>
+                      setPasswordForm((prev) => ({
+                        ...prev,
+                        confirmPassword: e.target.value
+                      }))
+                    }
+                    autoComplete="new-password"
+                    required
+                    maxLength={72}
                   />
                   {passwordNotice && (
                     <p

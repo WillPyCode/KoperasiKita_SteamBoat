@@ -9,19 +9,22 @@
     <com.google.android.material.appbar.MaterialToolbar
         android:id="@+id/adminToolbar"
         android:layout_width="match_parent"
-        android:layout_height="68dp"
+        android:layout_height="60dp"
         android:background="@drawable/bg_kk_toolbar"
         android:elevation="0dp"
         android:theme="@style/ThemeOverlay.AppCompat.Dark.ActionBar"
-        app:logo="@drawable/ic_kk_toolbar_logo"
+        app:logo="@drawable/ic_kk_toolbar_logo_small"
         app:logoAdjustViewBounds="true"
         app:logoScaleType="fitCenter"
         app:title="KoperasiKita"
         app:titleTextColor="@color/kk_white"
+        app:titleTextAppearance="@style/KkToolbarTitle"
+        app:titleMarginStart="12dp"
         app:subtitle="Panel Pengurus"
         app:subtitleTextColor="@color/kk_mint"
-        app:contentInsetStart="14dp"
-        app:titleMarginStart="12dp" />
+        app:subtitleTextAppearance="@style/KkToolbarSubtitle"
+        app:contentInsetStart="12dp"
+        app:contentInsetEnd="12dp" />
 
     <FrameLayout
         android:id="@+id/adminContent"

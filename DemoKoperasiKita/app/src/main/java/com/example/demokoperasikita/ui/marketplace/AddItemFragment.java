@@ -511,34 +511,10 @@ public class AddItemFragment extends Fragment {
 
     private void showKycRequiredDialog() {
 
-        new AlertDialog.Builder(requireContext())
-
-                .setTitle(
-                        "Verifikasi KYC Diperlukan"
-                )
-
-                .setMessage(
-                        "Buka lapak hanya tersedia untuk "
-                                + "anggota yang telah "
-                                + "terverifikasi KYC."
-                )
-
-                .setNegativeButton(
-                        "Nanti",
-                        null
-                )
-
-                .setPositiveButton(
-                        "Lengkapi KYC",
-                        (dialog, which) ->
-
-                                Navigation.findNavController(
-                                        requireView()
-                                ).navigate(
-                                        R.id.kycVerificationFragment
-                                )
-                )
-
+        new androidx.appcompat.app.AlertDialog.Builder(requireContext())
+                .setTitle("Akun Belum Terverifikasi")
+                .setMessage("Fitur ini hanya dapat digunakan oleh anggota yang sudah diverifikasi pengurus koperasi.")
+                .setPositiveButton("Mengerti", null)
                 .show();
     }
 

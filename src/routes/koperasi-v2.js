@@ -25,6 +25,18 @@ const { tambahKlien } = require("../utils/realtime");
 const router = express.Router();
 const uuid = () => crypto.randomUUID();
 
+function basisUrlPublik(req) {
+  const dariEnv = String(process.env.PUBLIC_APP_URL || "").trim();
+  if (dariEnv && !/localhost|127\.0\.0\.1/i.test(dariEnv)) {
+    return dariEnv.replace(/\/$/, "");
+  }
+  const host = String(req.get("host") || "").trim();
+  if (host && !/localhost|127\.0\.0\.1/i.test(host)) {
+    return `${req.protocol}://${host}`;
+  }
+  return "https://koperasikita.rxac.my.id";
+}
+
 /* ================= UPLOAD GAMBAR / BUKTI ================= */
 
 const UPLOAD_DIR = path.resolve(__dirname, "..", "..", "uploads");
@@ -1676,6 +1688,64 @@ router.get("/public/student-lookup", async (req, res, next) => {
         major: rows[0].program_studi,
         angkatan: rows[0].angkatan,
       },
+    });
+  } catch (error) {
+    return next(error);
+  }
+});
+
+/* Reset kata sandi langsung dari aplikasi tanpa OTP email. */
+router.post("/public/password-reset/direct", async (req, res, next) => {
+  try {
+    const email = teks(req.body?.email || req.body?.campus_email).toLowerCase();
+    const nim = teks(req.body?.nim);
+    const newPassword = String(req.body?.newPassword || req.body?.password || "");
+
+    if (!email || !emailValid(email)) {
+      return res.status(400).json({ error: "Alamat email tidak valid." });
+    }
+
+    if (!nim) {
+      return res.status(400).json({ error: "NIM wajib diisi untuk reset kata sandi." });
+    }
+
+    if (newPassword.length < 8) {
+      return res.status(400).json({ error: "Kata sandi baru minimal 8 karakter." });
+    }
+
+    const [rows] = await pool.query(
+      `SELECT id FROM pengguna
+        WHERE LOWER(email) = ? AND nim = ? AND peran = 'anggota'
+          AND dihapus_pada IS NULL
+        LIMIT 1`,
+      [email, nim]
+    );
+
+    if (rows.length === 0) {
+      return res.status(404).json({
+        error: "NIM dan email tidak cocok dengan akun mahasiswa terdaftar.",
+      });
+    }
+
+    await pool.query(
+      `UPDATE pengguna
+          SET kata_sandi = ?, versi_sesi = versi_sesi + 1
+        WHERE id = ?`,
+      [await bcrypt.hash(newPassword, 10), rows[0].id]
+    );
+
+    await tulisLog(
+      rows[0].id,
+      "Sistem",
+      "Reset Kata Sandi",
+      "pengguna",
+      rows[0].id,
+      "Kata sandi direset langsung dari aplikasi."
+    ).catch(() => {});
+
+    return res.json({
+      ok: true,
+      message: "Kata sandi berhasil direset. Silakan masuk dengan kata sandi baru.",
     });
   } catch (error) {
     return next(error);
@@ -3495,10 +3565,8 @@ router.get("/student/orders/:id/qris", requireStudent, async (req, res, next) =>
       return res.status(400).json({ error: "Pesanan ini bukan pembayaran QRIS." });
     }
 
-    const publicBase =
-      process.env.PUBLIC_APP_URL ||
-      `${req.protocol}://${req.get("host")}`;
-    const paymentUrl = `${publicBase.replace(/\/$/, "")}/bayar/${order.id_eksternal}`;
+    const publicBase = basisUrlPublik(req);
+    const paymentUrl = `${publicBase}/bayar/${order.id_eksternal}`;
 
     const dataUrl = await QRCode.toDataURL(paymentUrl, {
       width: 640,
@@ -3543,6 +3611,11 @@ router.post("/student/orders/:id/qris/pay", requireStudent, async (req, res, nex
 
     const order = rows[0];
 
+    if (Number(order.id_pembeli) !== Number(req.student.id)) {
+      await connection.rollback();
+      return res.status(404).json({ error: "Pesanan ini bukan milik akun Anda." });
+    }
+
     if (order.metode_pembayaran !== "qris") {
       await connection.rollback();
       return res.status(400).json({ error: "Pesanan ini bukan pembayaran QRIS." });
@@ -3574,7 +3647,7 @@ router.post("/student/orders/:id/qris/pay", requireStudent, async (req, res, nex
 
     await catatMutasiQris(
       connection,
-      order.id_pembeli,
+      req.student.id,
       order.total_bayar,
       order.id,
       `Pembayaran QRIS pesanan ${order.kode_pesanan}.`
@@ -4062,9 +4135,8 @@ router.post("/student/pajak/:id/qris", requireStudent, async (req, res, next) =>
       );
     }
 
-    const publicBase =
-      process.env.PUBLIC_APP_URL || `${req.protocol}://${req.get("host")}`;
-    const paymentUrl = `${publicBase.replace(/\/$/, "")}/bayar-pajak/${token}`;
+    const publicBase = basisUrlPublik(req);
+    const paymentUrl = `${publicBase}/bayar-pajak/${token}`;
 
     const dataUrl = await QRCode.toDataURL(paymentUrl, {
       width: 560,
@@ -4524,9 +4596,8 @@ router.get("/student/orders/grup/:grup/qris", requireStudent, async (req, res, n
     }
 
     const total = rows.reduce((jumlah, row) => jumlah + angka(row.total_bayar), 0);
-    const publicBase =
-      process.env.PUBLIC_APP_URL || `${req.protocol}://${req.get("host")}`;
-    const paymentUrl = `${publicBase.replace(/\/$/, "")}/bayar-grup/${req.params.grup}`;
+    const publicBase = basisUrlPublik(req);
+    const paymentUrl = `${publicBase}/bayar-grup/${req.params.grup}`;
 
     const qrDataUrl = await QRCode.toDataURL(paymentUrl, {
       width: 640,

@@ -6,7 +6,7 @@ Implementasi konsep terbaru di atas aplikasi admin yang sudah ada:
 - **Humas** menyetujui/menolak pendaftaran (`pending → verified / rejected`).
 - **Marketplace** lapak mahasiswa, produk/jasa, pesanan, pembayaran transfer/QRIS, unggah bukti.
 - **Event tenant**: event koperasi + pendaftaran booth mahasiswa dengan persetujuan admin.
-- **Dana darurat mikro** dengan rincian biaya admin transparan dan divalidasi backend.
+- **Dana darurat mikro** dengan iuran perbulan 5% dari pokok pinjaman dan divalidasi backend.
 - REST JSON API di `/api/v2` (dipakai bersama oleh web dan aplikasi Android).
 
 ## 1. Prasyarat

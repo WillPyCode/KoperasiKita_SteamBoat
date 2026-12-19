@@ -21,6 +21,8 @@
         android:layout_width="match_parent"
         android:layout_height="wrap_content"
         android:layout_marginTop="4dp"
+        app:prefixText="Stan "
+        app:prefixTextColor="@color/kk_teal"
         app:boxCornerRadiusBottomEnd="12dp"
         app:boxCornerRadiusBottomStart="12dp"
         app:boxCornerRadiusTopEnd="12dp"
@@ -30,8 +32,9 @@
             android:id="@+id/etTenantBooth"
             android:layout_width="match_parent"
             android:layout_height="wrap_content"
-            android:hint="Contoh: Stan Kopi Senja"
+            android:hint="Nama stan, contoh: Kopi Senja"
             android:inputType="text"
+            android:maxLength="140"
             android:maxLines="1" />
     </com.google.android.material.textfield.TextInputLayout>
 
@@ -44,7 +47,7 @@
         android:textSize="11sp" />
 
     <com.google.android.material.textfield.TextInputLayout
-        style="@style/Widget.Material3.TextInputLayout.OutlinedBox"
+        style="@style/Widget.Material3.TextInputLayout.OutlinedBox.ExposedDropdownMenu"
         android:layout_width="match_parent"
         android:layout_height="wrap_content"
         android:layout_marginTop="4dp"
@@ -53,12 +56,12 @@
         app:boxCornerRadiusTopEnd="12dp"
         app:boxCornerRadiusTopStart="12dp">
 
-        <com.google.android.material.textfield.TextInputEditText
+        <com.google.android.material.textfield.MaterialAutoCompleteTextView
             android:id="@+id/etTenantCategory"
             android:layout_width="match_parent"
             android:layout_height="wrap_content"
-            android:hint="Makanan, Minuman, Jasa..."
-            android:inputType="text"
+            android:hint="Pilih kategori"
+            android:inputType="none"
             android:maxLines="1" />
     </com.google.android.material.textfield.TextInputLayout>
 

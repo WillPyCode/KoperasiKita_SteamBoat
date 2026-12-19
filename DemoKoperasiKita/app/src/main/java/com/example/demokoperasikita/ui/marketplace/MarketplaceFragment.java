@@ -406,13 +406,10 @@ public class MarketplaceFragment extends Fragment {
     }
 
     private void showKycRequiredDialog() {
-        new AlertDialog.Builder(requireContext())
-                .setTitle("Aktivasi KYC Diperlukan")
-                .setMessage("Fitur Marketplace (Beli, Sewa, & Buka Lapak) hanya dapat digunakan oleh anggota yang telah terverifikasi KYC. Silakan selesaikan verifikasi dokumen terlebih dahulu.")
-                .setPositiveButton("Lengkapi KYC", (dialog, which) -> {
-                    Navigation.findNavController(requireView()).navigate(R.id.kycVerificationFragment);
-                })
-                .setNegativeButton("Nanti", null)
+        new androidx.appcompat.app.AlertDialog.Builder(requireContext())
+                .setTitle("Akun Belum Terverifikasi")
+                .setMessage("Fitur Marketplace hanya dapat digunakan oleh anggota yang sudah diverifikasi pengurus koperasi.")
+                .setPositiveButton("Mengerti", null)
                 .show();
     }
 }

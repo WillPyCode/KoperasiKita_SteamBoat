@@ -1,6 +1,20 @@
 # KoperasiKita
 
-Aplikasi koperasi mahasiswa berbasis web untuk marketplace, dompet digital, event kampus, dan pinjaman darurat. Terdiri dari portal mahasiswa dan panel admin yang memakai satu backend dan satu database.
+Aplikasi koperasi mahasiswa berbasis web dan Android untuk marketplace, dompet digital, event kampus, dan pinjaman darurat. Terdiri dari portal mahasiswa, panel admin, dan aplikasi Android yang memakai satu backend dan satu database.
+
+## Status aplikasi
+
+**Status: Launched / Production.**
+
+| Layanan | Alamat |
+|---|---|
+| Portal mahasiswa | https://koperasikita.rxac.my.id/mahasiswa |
+| Panel admin | https://koperasikita.rxac.my.id/admin |
+| Halaman unduh APK | https://koperasikita.rxac.my.id/download |
+| API | https://koperasikita.rxac.my.id/api/v2 |
+| Health check | https://koperasikita.rxac.my.id/api/health |
+
+Aplikasi Android terhubung langsung ke domain produksi `https://koperasikita.rxac.my.id` (tanpa localhost).
 
 ## Teknologi
 
@@ -24,12 +38,12 @@ npm.cmd start
 
 Buka:
 
-| Halaman | Alamat |
-|---|---|
-| Portal mahasiswa | http://localhost:3000/mahasiswa |
-| Panel admin | http://localhost:3000/admin |
-| Demo QRIS publik | http://localhost:3000/bayar/demo-qris-001 |
-| Health check API | http://localhost:3000/api/health |
+| Halaman | Alamat produksi | Alamat lokal (pengembangan) |
+|---|---|---|
+| Portal mahasiswa | https://koperasikita.rxac.my.id/mahasiswa | http://localhost:3000/mahasiswa |
+| Panel admin | https://koperasikita.rxac.my.id/admin | http://localhost:3000/admin |
+| Demo QRIS publik | https://koperasikita.rxac.my.id/bayar/demo-qris-001 | http://localhost:3000/bayar/demo-qris-001 |
+| Health check API | https://koperasikita.rxac.my.id/api/health | http://localhost:3000/api/health |
 
 Untuk pengembangan frontend dengan hot reload:
 
@@ -72,17 +86,20 @@ NIM dan email kampus tersebut.
 
 ## Fitur utama
 
-- Pendaftaran mahasiswa dengan NIM dan email kampus, lalu persetujuan admin.
+- Pendaftaran mahasiswa dengan validasi NIM dan email kampus, data nama/jurusan otomatis dari master mahasiswa, konfirmasi kata sandi, lalu persetujuan admin.
+- Login dengan fitur "Ingat saya" yang menyimpan email dan kata sandi di perangkat.
+- Lupa kata sandi: reset langsung di aplikasi tanpa OTP email.
 - Katalog 40 produk dari 9 lapak, pencarian, filter, dan pengurutan.
 - Keranjang, checkout multi-item per lapak, dan pengurangan stok transaksional.
-- Pembayaran KoperasiPay, QRIS internal, dan transfer manual.
+- Pembayaran KoperasiPay, QRIS (URL domain publik), dan transfer manual.
 - Halaman QRIS publik yang dapat dibuka dari kamera ponsel.
 - Riwayat pesanan, pembatalan, refund saldo, dan pengembalian stok.
 - Lapak Saya untuk menambah, mengubah, dan menghapus produk.
 - KoperasiPay dengan riwayat mutasi, pencarian, sembunyikan saldo, dan top up saldo langsung.
 - Event tenant dan pengajuan dana darurat.
 - Profil mahasiswa dengan kalender agenda dan agenda otomatis dari transaksi.
-- Panel admin untuk verifikasi anggota, pesanan, tenant, pinjaman, dan audit log.
+- Panel admin untuk verifikasi anggota, persetujuan tenant, detail pesanan, pesanan, pinjaman, dan audit log.
+- Aplikasi Android: beranda, KoperasiPay, top up OTP, scan QRIS, pesanan, tenant, pinjaman, profil, dan panel pengurus.
 
 ## API GraphQL (Web)
 

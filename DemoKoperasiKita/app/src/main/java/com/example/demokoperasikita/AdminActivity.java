@@ -1,19 +1,34 @@
 package com.example.demokoperasikita;
 
 import android.content.Intent;
+import android.content.res.ColorStateList;
 import android.graphics.Color;
 import android.graphics.Typeface;
-import android.net.Uri;
 import android.os.Bundle;
 import android.view.Gravity;
 import android.view.View;
 import android.view.ViewGroup;
 import android.widget.FrameLayout;
 import android.widget.HorizontalScrollView;
+import android.widget.ImageView;
 import android.widget.LinearLayout;
 import android.widget.ScrollView;
 import android.widget.TextView;
 import android.widget.Toast;
+
+import androidx.appcompat.app.AppCompatActivity;
+import androidx.appcompat.app.AlertDialog;
+
+import com.example.demokoperasikita.network.ApiClient;
+import com.example.demokoperasikita.network.SessionStore;
+import com.example.demokoperasikita.ui.auth.LoginActivity;
+import com.example.demokoperasikita.utils.WindowInsetsHelper;
+import com.google.android.material.bottomnavigation.BottomNavigationView;
+import com.google.android.material.button.MaterialButton;
+import com.google.android.material.card.MaterialCardView;
+
+import org.json.JSONArray;
+import org.json.JSONObject;
 
 import java.text.SimpleDateFormat;
 import java.util.ArrayList;
@@ -23,26 +38,13 @@ import java.util.List;
 import java.util.Locale;
 import java.util.TimeZone;
 
-import androidx.appcompat.app.AppCompatActivity;
-
-import com.example.demokoperasikita.network.ApiClient;
-import com.example.demokoperasikita.network.SessionStore;
-import com.example.demokoperasikita.repository.KoperasiDemoRepository;
-import com.example.demokoperasikita.ui.auth.LoginActivity;
-import com.example.demokoperasikita.utils.WindowInsetsHelper;
-import com.google.android.material.bottomnavigation.BottomNavigationView;
-
-import org.json.JSONArray;
-import org.json.JSONObject;
-
-/**
- * Panel admin versi Android: verifikasi anggota, aksi pesanan, persetujuan
- * tenant event, persetujuan/pencairan dana darurat, dan akses ke panel web untuk
- * fitur lanjutan (marketplace, master mahasiswa, pengaturan, audit log).
- */
 public class AdminActivity extends AppCompatActivity {
 
+    private static final int BORDER = 0xFFE3E8F0;
+    private static final int DIVIDER = 0xFFEEF1F6;
+
     private FrameLayout content;
+    private BottomNavigationView bottomNav;
     private ApiClient api;
     private JSONObject data;
     private int tab = R.id.admin_nav_home;
@@ -83,9 +85,9 @@ public class AdminActivity extends AppCompatActivity {
 
         api = ApiClient.getInstance();
         content = findViewById(R.id.adminContent);
+        bottomNav = findViewById(R.id.adminBottomNav);
 
-        BottomNavigationView nav = findViewById(R.id.adminBottomNav);
-        nav.setOnItemSelectedListener(item -> {
+        bottomNav.setOnItemSelectedListener(item -> {
             tab = item.getItemId();
             render();
             return true;
@@ -98,33 +100,12 @@ public class AdminActivity extends AppCompatActivity {
         api.get("/api/v2/bootstrap", result -> {
             if (!result.isSuccess()) {
                 Toast.makeText(this, result.error(), Toast.LENGTH_LONG).show();
-                renderGagal(result.error());
                 return;
             }
 
             data = result.body;
-            laporan = null;
-            laporanDimuat = false;
-            laporanError = null;
             render();
         });
-    }
-
-    private void renderGagal(String pesan) {
-        if (content == null) return;
-        content.removeAllViews();
-
-        LinearLayout root = new LinearLayout(this);
-        root.setOrientation(LinearLayout.VERTICAL);
-        root.setPadding(dp(18), dp(24), dp(18), dp(24));
-
-        root.addView(text("Gagal memuat panel admin", 18,
-                getColor(R.color.kk_text_primary), true));
-        root.addView(text(pesan == null ? "Periksa koneksi lalu coba lagi." : pesan, 12,
-                getColor(R.color.kk_text_secondary), false));
-        root.addView(tombol("Muat Ulang", this::muatData));
-
-        content.addView(root);
     }
 
     private void render() {
@@ -135,10 +116,11 @@ public class AdminActivity extends AppCompatActivity {
         ScrollView scroll = new ScrollView(this);
         scroll.setFillViewport(true);
         scroll.setBackgroundColor(getColor(R.color.kk_background));
+        scroll.setClipToPadding(false);
 
         LinearLayout root = new LinearLayout(this);
         root.setOrientation(LinearLayout.VERTICAL);
-        root.setPadding(dp(18), dp(16), dp(18), dp(28));
+        root.setPadding(dp(18), dp(18), dp(18), dp(32));
 
         scroll.addView(root);
         content.addView(scroll);
@@ -161,14 +143,15 @@ public class AdminActivity extends AppCompatActivity {
     private void judul(LinearLayout root, String eyebrow, String title, String sub) {
         root.addView(text(eyebrow, 10, getColor(R.color.kk_teal), true));
 
-        TextView tv = text(title, 22, getColor(R.color.kk_text_primary), true);
-        tv.setPadding(0, dp(4), 0, 0);
+        TextView tv = text(title, 23, getColor(R.color.kk_text_primary), true);
+        tv.setPadding(0, dp(5), 0, 0);
         root.addView(tv);
 
-        root.addView(text(sub, 12, getColor(R.color.kk_text_secondary), false));
+        TextView subTv = text(sub, 12, getColor(R.color.kk_text_secondary), false);
+        subTv.setPadding(0, dp(5), 0, 0);
+        subTv.setLineSpacing(0, 1.25f);
+        root.addView(subTv);
     }
-
-    /* ============================ BERANDA ============================ */
 
     private void renderHome(LinearLayout root) {
         judul(root, "PANEL PENGURUS", "Ringkasan Koperasi",
@@ -178,187 +161,512 @@ public class AdminActivity extends AppCompatActivity {
         JSONArray products = data.optJSONArray("products");
         JSONArray orders = data.optJSONArray("orders");
         JSONArray loans = data.optJSONArray("emergencyLoans");
-        JSONArray tenants = data.optJSONArray("eventTenants");
 
-        LinearLayout stats = new LinearLayout(this);
-        stats.setOrientation(LinearLayout.HORIZONTAL);
-        stats.setPadding(0, dp(16), 0, 0);
-        tambahStat(stats, "Anggota", members == null ? 0 : members.length());
-        tambahStat(stats, "Produk", products == null ? 0 : products.length());
-        tambahStat(stats, "Pesanan", orders == null ? 0 : orders.length());
-        tambahStat(stats, "Dana Darurat", loans == null ? 0 : loans.length());
-        root.addView(stats);
-
-        root.addView(judulSeksi("Tenant Event Menunggu Persetujuan"));
-
-        LinearLayout tenantList = new LinearLayout(this);
-        tenantList.setOrientation(LinearLayout.VERTICAL);
-        tenantList.setPadding(dp(16), dp(4), dp(16), dp(14));
-
-        int tenantPending = 0;
-
-        for (int i = 0; i < (tenants == null ? 0 : tenants.length()); i++) {
-            JSONObject tenant = tenants.optJSONObject(i);
-            if (tenant == null) continue;
-            if (!"pending".equals(tenant.optString("status"))) continue;
-
-            tenantPending++;
-            tenantList.addView(baris(
-                    tenant.optString("nama", "-") + " · " + tenant.optString("boothName", "-"),
-                    tenant.optString("productSummary", "-")
-            ));
-
-            LinearLayout aksi = new LinearLayout(this);
-            aksi.setOrientation(LinearLayout.HORIZONTAL);
-            aksi.addView(tombol("Setujui", () ->
-                    ubahTenant(tenant.optLong("id", 0), "approve")));
-            aksi.addView(tombol("Tolak", () ->
-                    ubahTenant(tenant.optLong("id", 0), "reject")));
-            tenantList.addView(aksi);
+        int pendingMembers = 0;
+        int verifiedMembers = 0;
+        if (members != null) {
+            for (int i = 0; i < members.length(); i++) {
+                JSONObject member = members.optJSONObject(i);
+                if (member == null) continue;
+                String status = member.optString("status");
+                if ("pending".equals(status)) pendingMembers++;
+                if ("verified".equals(status)) verifiedMembers++;
+            }
         }
 
-        if (tenantPending == 0) {
-            tenantList.addView(text("Tidak ada tenant yang menunggu persetujuan.", 11,
-                    getColor(R.color.kk_text_secondary), false));
+        int pendingOrders = 0;
+        if (orders != null) {
+            for (int i = 0; i < orders.length(); i++) {
+                JSONObject order = orders.optJSONObject(i);
+                if (order == null) continue;
+                if ("waiting_verification".equals(order.optString("status"))) pendingOrders++;
+            }
         }
 
-        root.addView(kartu(tenantList));
+        if (pendingMembers > 0) {
+            root.addView(kartuPending(pendingMembers));
+        }
+
+        LinearLayout baris1 = new LinearLayout(this);
+        baris1.setOrientation(LinearLayout.HORIZONTAL);
+        baris1.setPadding(0, dp(14), 0, 0);
+        LinearLayout.LayoutParams lpBaris = new LinearLayout.LayoutParams(
+                ViewGroup.LayoutParams.MATCH_PARENT,
+                ViewGroup.LayoutParams.WRAP_CONTENT);
+        baris1.setLayoutParams(lpBaris);
+
+        LinearLayout baris2 = new LinearLayout(this);
+        baris2.setOrientation(LinearLayout.HORIZONTAL);
+        baris2.setPadding(0, dp(10), 0, 0);
+
+        baris1.addView(tambahStat(R.drawable.ic_kk_user_add, "Anggota Aktif",
+                String.valueOf(verifiedMembers), R.color.kk_teal));
+        baris1.addView(tambahStat(R.drawable.ic_kk_orders, "Menunggu ACC",
+                String.valueOf(pendingMembers), R.color.kk_pending));
+        baris2.addView(tambahStat(R.drawable.ic_cart, "Produk",
+                String.valueOf(products == null ? 0 : products.length()), R.color.kk_teal));
+        baris2.addView(tambahStat(R.drawable.ic_loan, "Dana Darurat",
+                String.valueOf(loans == null ? 0 : loans.length()), R.color.kk_teal));
+
+        root.addView(baris1);
+        root.addView(baris2);
+
+        if (pendingOrders > 0) {
+            root.addView(kartuInfo("Pesanan perlu diproses",
+                    pendingOrders + " pesanan menunggu verifikasi pembayaran.",
+                    R.color.kk_pending_bg, R.color.kk_pending));
+        }
 
         root.addView(judulSeksi("Pesanan Terbaru"));
+
         LinearLayout list = new LinearLayout(this);
         list.setOrientation(LinearLayout.VERTICAL);
-        list.setPadding(dp(16), dp(4), dp(16), dp(14));
+        list.setPadding(dp(16), dp(6), dp(16), dp(12));
 
         int batas = Math.min(6, orders == null ? 0 : orders.length());
 
-        for (int i = 0; i < batas; i++) {
-            JSONObject order = orders.optJSONObject(i);
-            if (order == null) continue;
-
-            list.addView(baris(order.optString("kode", "-"),
-                    order.optString("produk", "-") + " · " + order.optString("pembeli", "-")));
-        }
-
         if (batas == 0) {
-            list.addView(text("Belum ada pesanan.", 11,
-                    getColor(R.color.kk_text_secondary), false));
+            list.addView(emptyState("Belum ada pesanan", "Pesanan mahasiswa akan tampil di sini."));
+        } else {
+            for (int i = 0; i < batas; i++) {
+                JSONObject order = orders.optJSONObject(i);
+                if (order == null) continue;
+
+                if (i > 0) list.addView(divider());
+
+                LinearLayout item = new LinearLayout(this);
+                item.setOrientation(LinearLayout.HORIZONTAL);
+                item.setGravity(Gravity.CENTER_VERTICAL);
+                item.setPadding(0, dp(10), 0, dp(10));
+
+                LinearLayout kiri = new LinearLayout(this);
+                kiri.setOrientation(LinearLayout.VERTICAL);
+                kiri.setLayoutParams(new LinearLayout.LayoutParams(0,
+                        ViewGroup.LayoutParams.WRAP_CONTENT, 1f));
+
+                kiri.addView(text(order.optString("kode", "-"), 12,
+                        getColor(R.color.kk_text_primary), true));
+
+                TextView sub = text(order.optString("produk", "-") + " · "
+                                + order.optString("pembeli", "-"),
+                        11, getColor(R.color.kk_text_secondary), false);
+                sub.setPadding(0, dp(2), 0, 0);
+                kiri.addView(sub);
+
+                item.addView(kiri);
+                item.addView(badge(order.optString("statusLabel", "-"),
+                        order.optString("status", "")));
+                item.addView(text("  ›", 18,
+                        getColor(R.color.kk_text_secondary), false));
+                item.setClickable(true);
+                item.setFocusable(true);
+                item.setOnClickListener(v -> showOrderDetail(order));
+
+                list.addView(item);
+            }
         }
 
         root.addView(kartu(list));
     }
 
-    /* ============================ ANGGOTA ============================ */
+    private View kartuPending(int jumlah) {
+        MaterialCardView card = new MaterialCardView(this);
+        card.setCardBackgroundColor(getColor(R.color.kk_pending_bg));
+        card.setRadius(dp(16));
+        card.setCardElevation(0);
+        LinearLayout.LayoutParams lp = new LinearLayout.LayoutParams(
+                ViewGroup.LayoutParams.MATCH_PARENT,
+                ViewGroup.LayoutParams.WRAP_CONTENT);
+        lp.topMargin = dp(16);
+        card.setLayoutParams(lp);
+
+        LinearLayout isi = new LinearLayout(this);
+        isi.setOrientation(LinearLayout.HORIZONTAL);
+        isi.setGravity(Gravity.CENTER_VERTICAL);
+        isi.setPadding(dp(16), dp(14), dp(12), dp(14));
+
+        LinearLayout teks = new LinearLayout(this);
+        teks.setOrientation(LinearLayout.VERTICAL);
+        teks.setLayoutParams(new LinearLayout.LayoutParams(0,
+                ViewGroup.LayoutParams.WRAP_CONTENT, 1f));
+
+        teks.addView(text("Pendaftaran menunggu ACC", 13,
+                getColor(R.color.kk_pending), true));
+        TextView sub = text(jumlah + " mahasiswa perlu diverifikasi Humas.",
+                11, getColor(R.color.kk_text_secondary), false);
+        sub.setPadding(0, dp(3), 0, 0);
+        teks.addView(sub);
+        isi.addView(teks);
+
+        MaterialButton buka = new MaterialButton(this);
+        buka.setText("Tinjau");
+        buka.setTextSize(11);
+        buka.setAllCaps(false);
+        buka.setTextColor(Color.WHITE);
+        buka.setBackgroundTintList(ColorStateList.valueOf(getColor(R.color.kk_pending)));
+        buka.setCornerRadius(dp(10));
+        buka.setInsetTop(0);
+        buka.setInsetBottom(0);
+        buka.setMinWidth(0);
+        buka.setMinimumWidth(0);
+        buka.setPadding(dp(14), 0, dp(14), 0);
+        buka.setOnClickListener(v -> {
+            tab = R.id.admin_nav_members;
+            bottomNav.setSelectedItemId(R.id.admin_nav_members);
+        });
+        isi.addView(buka);
+
+        card.addView(isi);
+        return card;
+    }
+
+    private View tambahStat(int iconRes, String label, String nilai, int warnaRes) {
+        MaterialCardView card = new MaterialCardView(this);
+        card.setCardBackgroundColor(Color.WHITE);
+        card.setRadius(dp(16));
+        card.setCardElevation(0);
+        card.setStrokeColor(BORDER);
+        card.setStrokeWidth(dp(1));
+        LinearLayout.LayoutParams lp = new LinearLayout.LayoutParams(0,
+                ViewGroup.LayoutParams.WRAP_CONTENT, 1f);
+        lp.setMargins(dp(4), 0, dp(4), 0);
+        card.setLayoutParams(lp);
+
+        LinearLayout isi = new LinearLayout(this);
+        isi.setOrientation(LinearLayout.VERTICAL);
+        isi.setPadding(dp(14), dp(14), dp(14), dp(14));
+
+        FrameLayout iconWrap = new FrameLayout(this);
+        iconWrap.setBackgroundResource(R.drawable.bg_kk_icon_soft);
+        LinearLayout.LayoutParams lpIcon = new LinearLayout.LayoutParams(dp(36), dp(36));
+        iconWrap.setLayoutParams(lpIcon);
+
+        ImageView icon = new ImageView(this);
+        FrameLayout.LayoutParams lpImg = new FrameLayout.LayoutParams(dp(20), dp(20));
+        lpImg.gravity = Gravity.CENTER;
+        icon.setLayoutParams(lpImg);
+        icon.setImageResource(iconRes);
+        icon.setImageTintList(ColorStateList.valueOf(getColor(warnaRes)));
+        iconWrap.addView(icon);
+        isi.addView(iconWrap);
+
+        TextView angka = text(nilai, 21, getColor(warnaRes), true);
+        angka.setPadding(0, dp(12), 0, 0);
+        isi.addView(angka);
+
+        TextView tvLabel = text(label, 11, getColor(R.color.kk_text_secondary), false);
+        tvLabel.setPadding(0, dp(2), 0, 0);
+        isi.addView(tvLabel);
+
+        card.addView(isi);
+        return card;
+    }
+
+    private View kartuInfo(String judul, String sub, int bgRes, int colorRes) {
+        MaterialCardView card = new MaterialCardView(this);
+        card.setCardBackgroundColor(getColor(bgRes));
+        card.setRadius(dp(14));
+        card.setCardElevation(0);
+        LinearLayout.LayoutParams lp = new LinearLayout.LayoutParams(
+                ViewGroup.LayoutParams.MATCH_PARENT,
+                ViewGroup.LayoutParams.WRAP_CONTENT);
+        lp.topMargin = dp(12);
+        card.setLayoutParams(lp);
+
+        LinearLayout isi = new LinearLayout(this);
+        isi.setOrientation(LinearLayout.VERTICAL);
+        isi.setPadding(dp(16), dp(13), dp(16), dp(13));
+        isi.addView(text(judul, 12, getColor(colorRes), true));
+        TextView subTv = text(sub, 11, getColor(R.color.kk_text_secondary), false);
+        subTv.setPadding(0, dp(3), 0, 0);
+        isi.addView(subTv);
+
+        card.addView(isi);
+        return card;
+    }
 
     private void renderMembers(LinearLayout root) {
-        judul(root, "ANGGOTA", "Verifikasi Anggota",
-                "Setujui atau tolak pendaftaran mahasiswa baru.");
+        judul(root, "ANGGOTA", "Data Anggota",
+                "Setujui pendaftaran mahasiswa baru atau tinjau status anggota.");
+
+        renderTenantRequests(root, data.optJSONArray("eventTenants"));
 
         JSONArray members = data.optJSONArray("members");
         LinearLayout list = new LinearLayout(this);
         list.setOrientation(LinearLayout.VERTICAL);
-        list.setPadding(dp(16), dp(4), dp(16), dp(14));
+        list.setPadding(dp(16), dp(6), dp(16), dp(12));
 
-        int jumlahPending = 0;
+        if (members == null || members.length() == 0) {
+            list.addView(emptyState("Belum ada anggota",
+                    "Pendaftaran mahasiswa dari aplikasi akan tampil di sini."));
+        } else {
+            int ditampilkan = 0;
 
-        for (int i = 0; i < (members == null ? 0 : members.length()); i++) {
-            JSONObject member = members.optJSONObject(i);
-            if (member == null) continue;
+            for (int pass = 0; pass < 2; pass++) {
+                for (int i = 0; i < members.length(); i++) {
+                    JSONObject member = members.optJSONObject(i);
+                    if (member == null) continue;
 
-            String status = member.optString("status", "");
+                    boolean pending = "pending".equals(member.optString("status"));
+                    if (pass == 0 && !pending) continue;
+                    if (pass == 1 && pending) continue;
 
-            list.addView(baris(member.optString("nama", "-"),
-                    member.optString("nim", "-") + " · "
-                            + member.optString("statusLabel", "")));
+                    if (ditampilkan > 0) list.addView(divider());
+                    ditampilkan++;
 
-            if ("pending".equals(status)) {
-                jumlahPending++;
-                LinearLayout aksi = new LinearLayout(this);
-                aksi.setOrientation(LinearLayout.HORIZONTAL);
-                aksi.addView(tombol("Setujui", () ->
-                        verifikasiAnggota(member.optString("id"), "approve", "")));
-                aksi.addView(tombol("Tolak", () ->
-                        verifikasiAnggota(member.optString("id"), "reject",
-                                "Ditolak oleh pengurus.")));
-                list.addView(aksi);
+                    LinearLayout blok = new LinearLayout(this);
+                    blok.setOrientation(LinearLayout.VERTICAL);
+                    blok.setPadding(0, dp(12), 0, dp(12));
+
+                    LinearLayout atas = new LinearLayout(this);
+                    atas.setOrientation(LinearLayout.HORIZONTAL);
+                    atas.setGravity(Gravity.CENTER_VERTICAL);
+
+                    LinearLayout teks = new LinearLayout(this);
+                    teks.setOrientation(LinearLayout.VERTICAL);
+                    teks.setLayoutParams(new LinearLayout.LayoutParams(0,
+                            ViewGroup.LayoutParams.WRAP_CONTENT, 1f));
+
+                    teks.addView(text(member.optString("nama", "-"), 13,
+                            getColor(R.color.kk_text_primary), true));
+
+                    String nim = member.optString("nim", "-");
+                    String email = member.optString("email", "");
+                    String sub = email.isEmpty() ? nim : nim + " · " + email;
+                    TextView tvSub = text(sub, 11,
+                            getColor(R.color.kk_text_secondary), false);
+                    tvSub.setPadding(0, dp(2), 0, 0);
+                    teks.addView(tvSub);
+
+                    atas.addView(teks);
+                    atas.addView(badge(member.optString("statusLabel", "-"),
+                            member.optString("status", "")));
+                    blok.addView(atas);
+
+                    if (pending) {
+                        LinearLayout aksi = new LinearLayout(this);
+                        aksi.setOrientation(LinearLayout.HORIZONTAL);
+                        aksi.setPadding(0, dp(10), 0, 0);
+
+                        MaterialButton setujui = tombol("Setujui",
+                                R.color.kk_teal, R.color.kk_white, () ->
+                                        verifikasiAnggota(member.optString("id"),
+                                                "approve", ""));
+                        MaterialButton tolak = tombol("Tolak",
+                                R.color.kk_error_bg, R.color.kk_error, () ->
+                                        verifikasiAnggota(member.optString("id"),
+                                                "reject", "Ditolak oleh pengurus."));
+
+                        LinearLayout.LayoutParams lpSetuju = new LinearLayout.LayoutParams(
+                                0, dp(40), 1f);
+                        lpSetuju.setMargins(0, 0, dp(5), 0);
+                        setujui.setLayoutParams(lpSetuju);
+
+                        LinearLayout.LayoutParams lpTolak = new LinearLayout.LayoutParams(
+                                0, dp(40), 1f);
+                        lpTolak.setMargins(dp(5), 0, 0, 0);
+                        tolak.setLayoutParams(lpTolak);
+
+                        aksi.addView(setujui);
+                        aksi.addView(tolak);
+                        blok.addView(aksi);
+                    }
+
+                    list.addView(blok);
+                }
             }
-        }
-
-        if (jumlahPending == 0) {
-            list.addView(text("Tidak ada pendaftar yang menunggu ACC.", 11,
-                    getColor(R.color.kk_text_secondary), false));
         }
 
         root.addView(kartu(list));
     }
 
-    private void verifikasiAnggota(String idEksternal, String action, String reason) {
-        try {
-            JSONObject body = new JSONObject();
-            body.put("action", action);
-            body.put("reason", reason);
+    private void renderTenantRequests(LinearLayout root, JSONArray tenants) {
+        if (tenants == null || tenants.length() == 0) return;
 
-            api.put("/api/v2/members/" + idEksternal + "/verify", body, result -> {
-                if (!result.isSuccess()) {
-                    Toast.makeText(this, result.error(), Toast.LENGTH_LONG).show();
-                    return;
-                }
-
-                Toast.makeText(this,
-                        "approve".equals(action) ? "Anggota disetujui." : "Pendaftaran ditolak.",
-                        Toast.LENGTH_SHORT).show();
-                muatData();
-            });
-        } catch (Exception ignored) {
+        int pending = 0;
+        for (int i = 0; i < tenants.length(); i++) {
+            JSONObject tenant = tenants.optJSONObject(i);
+            if (tenant != null && "pending".equals(tenant.optString("status"))) {
+                pending++;
+            }
         }
-    }
 
-    /* ============================ PESANAN ============================ */
+        root.addView(judulSeksi("Pengajuan Tenant"));
+        root.addView(text(
+                pending > 0
+                        ? pending + " pengajuan menunggu persetujuan"
+                        : "Semua pengajuan tenant",
+                11, getColor(R.color.kk_text_secondary), false));
 
-    private void renderOrders(LinearLayout root) {
-        judul(root, "PESANAN", "Pesanan & Pembayaran",
-                "Proses pesanan baru; pembeli menandai selesai untuk mencairkan dana.");
-
-        JSONArray orders = data.optJSONArray("orders");
         LinearLayout list = new LinearLayout(this);
         list.setOrientation(LinearLayout.VERTICAL);
-        list.setPadding(dp(16), dp(4), dp(16), dp(14));
+        list.setPadding(dp(16), dp(4), dp(16), dp(12));
 
-        int jumlah = orders == null ? 0 : orders.length();
+        int ditampilkan = 0;
+        for (int pass = 0; pass < 2; pass++) {
+            for (int i = 0; i < tenants.length(); i++) {
+                JSONObject tenant = tenants.optJSONObject(i);
+                if (tenant == null) continue;
 
-        for (int i = 0; i < jumlah; i++) {
-            JSONObject order = orders.optJSONObject(i);
-            if (order == null) continue;
+                boolean isPending = "pending".equals(tenant.optString("status"));
+                if (pass == 0 && !isPending) continue;
+                if (pass == 1 && isPending) continue;
 
-            String id = order.optString("id", "");
-            String status = order.optString("status", "");
+                if (ditampilkan > 0) list.addView(divider());
+                ditampilkan++;
 
-            list.addView(baris(order.optString("kode", "-") + " · "
-                            + order.optString("statusLabel", ""),
-                    order.optString("produk", "-") + " · " + order.optString("pembeli", "-")
-                            + " · " + order.optString("totalLabel", "")));
+                LinearLayout blok = new LinearLayout(this);
+                blok.setOrientation(LinearLayout.VERTICAL);
+                blok.setPadding(0, dp(12), 0, dp(12));
 
-            LinearLayout aksi = new LinearLayout(this);
-            aksi.setOrientation(LinearLayout.HORIZONTAL);
+                LinearLayout atas = new LinearLayout(this);
+                atas.setOrientation(LinearLayout.HORIZONTAL);
+                atas.setGravity(Gravity.CENTER_VERTICAL);
 
-            if ("pending_payment".equals(status)) {
-                aksi.addView(tombol("Proses", () -> ubahStatusPesanan(id, "waiting_verification")));
-                aksi.addView(tombol("Tolak", () -> ubahStatusPesanan(id, "rejected")));
-            } else if ("waiting_verification".equals(status)) {
-                aksi.addView(tombol("Konfirmasi", () -> ubahStatusPesanan(id, "confirmed")));
-                aksi.addView(tombol("Tolak", () -> ubahStatusPesanan(id, "rejected")));
+                LinearLayout teks = new LinearLayout(this);
+                teks.setOrientation(LinearLayout.VERTICAL);
+                teks.setLayoutParams(new LinearLayout.LayoutParams(0,
+                        ViewGroup.LayoutParams.WRAP_CONTENT, 1f));
+
+                teks.addView(text(tenant.optString("boothName", "-"), 13,
+                        getColor(R.color.kk_text_primary), true));
+
+                String event = tenant.optString("event", "");
+                String kategori = tenant.optString("category", "");
+                TextView tvSub = text(
+                        event + (kategori.isEmpty() ? "" : " · " + kategori),
+                        11, getColor(R.color.kk_text_secondary), false);
+                tvSub.setPadding(0, dp(2), 0, 0);
+                teks.addView(tvSub);
+
+                String nama = tenant.optString("nama", "");
+                String nim = tenant.optString("nim", "");
+                TextView tvPemohon = text(
+                        nim.isEmpty() ? nama : nama + " · " + nim,
+                        11, getColor(R.color.kk_text_secondary), false);
+                tvPemohon.setPadding(0, dp(2), 0, 0);
+                teks.addView(tvPemohon);
+
+                atas.addView(teks);
+                atas.addView(badge(tenant.optString("statusLabel", "-"),
+                        tenant.optString("status", "")));
+                blok.addView(atas);
+
+                String ringkasan = tenant.optString("productSummary", "");
+                if (!ringkasan.isEmpty()) {
+                    TextView tvRing = text("Produk: " + ringkasan, 11,
+                            getColor(R.color.kk_text_primary), false);
+                    tvRing.setPadding(0, dp(6), 0, 0);
+                    blok.addView(tvRing);
+                }
+
+                String catatan = tenant.optString("notes", "");
+                if (!catatan.isEmpty()) {
+                    TextView tvCat = text("Catatan: " + catatan, 11,
+                            getColor(R.color.kk_text_secondary), false);
+                    tvCat.setPadding(0, dp(2), 0, 0);
+                    blok.addView(tvCat);
+                }
+
+                if (isPending) {
+                    LinearLayout aksi = new LinearLayout(this);
+                    aksi.setOrientation(LinearLayout.HORIZONTAL);
+                    aksi.setPadding(0, dp(10), 0, 0);
+
+                    MaterialButton setujui = tombol("Setujui",
+                            R.color.kk_teal, R.color.kk_white, () ->
+                                    verifikasiTenant(tenant.optLong("id", 0), "approve"));
+                    MaterialButton tolak = tombol("Tolak",
+                            R.color.kk_error_bg, R.color.kk_error, () ->
+                                    verifikasiTenant(tenant.optLong("id", 0), "reject"));
+
+                    LinearLayout.LayoutParams lpSetuju = new LinearLayout.LayoutParams(
+                            0, dp(40), 1f);
+                    lpSetuju.setMargins(0, 0, dp(5), 0);
+                    setujui.setLayoutParams(lpSetuju);
+
+                    LinearLayout.LayoutParams lpTolak = new LinearLayout.LayoutParams(
+                            0, dp(40), 1f);
+                    lpTolak.setMargins(dp(5), 0, 0, 0);
+                    tolak.setLayoutParams(lpTolak);
+
+                    aksi.addView(setujui);
+                    aksi.addView(tolak);
+                    blok.addView(aksi);
+                }
+
+                list.addView(blok);
             }
-
-            if (aksi.getChildCount() > 0) {
-                list.addView(aksi);
-            }
-        }
-
-        if (jumlah == 0) {
-            list.addView(text("Belum ada pesanan.", 11,
-                    getColor(R.color.kk_text_secondary), false));
         }
 
         root.addView(kartu(list));
+    }
+
+    private void showOrderDetail(JSONObject order) {
+        if (order == null) return;
+
+        ScrollView scroll = new ScrollView(this);
+        LinearLayout isi = new LinearLayout(this);
+        isi.setOrientation(LinearLayout.VERTICAL);
+        isi.setPadding(dp(22), dp(20), dp(22), dp(12));
+
+        isi.addView(text("DETAIL PESANAN", 10,
+                getColor(R.color.kk_teal), true));
+
+        TextView judul = text(order.optString("kode", "-"), 22,
+                getColor(R.color.kk_text_primary), true);
+        judul.setPadding(0, dp(4), 0, dp(10));
+        isi.addView(judul);
+
+        String metode = order.optString("metode", "-");
+        tambahDetail(isi, "Pembeli", order.optString("pembeli", "-"));
+        tambahDetail(isi, "NIM", order.optString("nimPembeli", "-"));
+        tambahDetail(isi, "Produk", order.optString("produk", "-"));
+        tambahDetail(isi, "Lapak", order.optString("lapak", "-"));
+        tambahDetail(isi, "Jumlah", String.valueOf(order.optInt("jumlah", 0)));
+        tambahDetail(isi, "Total", "Rp" + rupiah(order.optDouble("total", 0)));
+        tambahDetail(isi, "Metode", metode.toUpperCase(Locale.ROOT));
+        tambahDetail(isi, "Status", order.optString("statusLabel", "-"));
+        tambahDetail(isi, "Tanggal", order.optString("tanggal", "-"));
+        String catatan = order.optString("catatan", "");
+        tambahDetail(isi, "Catatan Pembeli",
+                catatan.isEmpty() ? "-" : catatan);
+
+        String bukti = order.optString("buktiTransferUrl", "");
+        tambahDetail(isi, "Bukti Transfer",
+                bukti.isEmpty() ? "Belum ada bukti transfer." : bukti);
+
+        if ("transfer".equalsIgnoreCase(metode)) {
+            TextView hint = text(
+                    "Riwayat pembayaran hanya dapat dilihat. Konfirmasi dan pembatalan dilakukan oleh pembeli dari portal mahasiswa.",
+                    11, getColor(R.color.kk_text_secondary), false);
+            hint.setPadding(0, dp(12), 0, 0);
+            hint.setLineSpacing(0, 1.2f);
+            isi.addView(hint);
+        }
+
+        scroll.addView(isi);
+
+        String idPesanan = order.optString("id", "");
+        String statusPesanan = order.optString("status", "");
+
+        AlertDialog.Builder builder = new AlertDialog.Builder(this)
+                .setView(scroll)
+                .setNegativeButton("Tutup", null);
+
+        if ("pending_payment".equals(statusPesanan)) {
+            builder.setPositiveButton("Proses", (d, w) ->
+                    ubahStatusPesanan(idPesanan, "waiting_verification"));
+            builder.setNeutralButton("Tolak", (d, w) ->
+                    ubahStatusPesanan(idPesanan, "rejected"));
+        } else if ("waiting_verification".equals(statusPesanan)) {
+            builder.setPositiveButton("Konfirmasi", (d, w) ->
+                    ubahStatusPesanan(idPesanan, "confirmed"));
+            builder.setNeutralButton("Tolak", (d, w) ->
+                    ubahStatusPesanan(idPesanan, "rejected"));
+        }
+
+        builder.show();
     }
 
     private void ubahStatusPesanan(String id, String status) {
@@ -379,67 +687,399 @@ public class AdminActivity extends AppCompatActivity {
         }
     }
 
-    /* ============================ DANA DARURAT ============================ */
+    private void tambahDetail(LinearLayout parent, String label, String nilai) {
+        LinearLayout baris = new LinearLayout(this);
+        baris.setOrientation(LinearLayout.VERTICAL);
+        baris.setPadding(0, dp(8), 0, dp(8));
+
+        baris.addView(text(label, 11,
+                getColor(R.color.kk_text_secondary), false));
+        TextView tvNilai = text(nilai == null || nilai.isEmpty() ? "-" : nilai,
+                13, getColor(R.color.kk_text_primary), true);
+        tvNilai.setPadding(0, dp(2), 0, 0);
+        baris.addView(tvNilai);
+
+        parent.addView(baris);
+        parent.addView(divider());
+    }
+
+    private void verifikasiTenant(long id, String action) {
+        try {
+            JSONObject body = new JSONObject();
+            body.put("action", action);
+            body.put("note", "approve".equals(action)
+                    ? "Disetujui oleh pengurus."
+                    : "Ditolak oleh pengurus.");
+
+            api.put("/api/v2/event-tenants/" + id + "/status", body, result -> {
+                if (!result.isSuccess()) {
+                    Toast.makeText(this, result.error(), Toast.LENGTH_LONG).show();
+                    return;
+                }
+
+                Toast.makeText(
+                        this,
+                        "approve".equals(action)
+                                ? "Pengajuan tenant disetujui."
+                                : "Pengajuan tenant ditolak.",
+                        Toast.LENGTH_SHORT
+                ).show();
+                muatData();
+            });
+        } catch (Exception ignored) {
+        }
+    }
+
+    private void renderOrders(LinearLayout root) {
+        judul(root, "PESANAN", "Riwayat Pesanan",
+                "Semua pesanan marketplace yang tercatat di koperasi.");
+
+        JSONArray orders = data.optJSONArray("orders");
+        LinearLayout list = new LinearLayout(this);
+        list.setOrientation(LinearLayout.VERTICAL);
+        list.setPadding(dp(16), dp(6), dp(16), dp(12));
+
+        if (orders == null || orders.length() == 0) {
+            list.addView(emptyState("Belum ada pesanan",
+                    "Pesanan dari marketplace mahasiswa akan tampil di sini."));
+        } else {
+            for (int i = 0; i < orders.length(); i++) {
+                JSONObject order = orders.optJSONObject(i);
+                if (order == null) continue;
+
+                if (i > 0) list.addView(divider());
+
+                LinearLayout blok = new LinearLayout(this);
+                blok.setOrientation(LinearLayout.VERTICAL);
+                blok.setPadding(0, dp(12), 0, dp(12));
+
+                LinearLayout atas = new LinearLayout(this);
+                atas.setOrientation(LinearLayout.HORIZONTAL);
+                atas.setGravity(Gravity.CENTER_VERTICAL);
+
+                LinearLayout teks = new LinearLayout(this);
+                teks.setOrientation(LinearLayout.VERTICAL);
+                teks.setLayoutParams(new LinearLayout.LayoutParams(0,
+                        ViewGroup.LayoutParams.WRAP_CONTENT, 1f));
+
+                teks.addView(text(order.optString("kode", "-"), 13,
+                        getColor(R.color.kk_text_primary), true));
+
+                TextView produk = text(order.optString("produk", "-") + " · "
+                                + order.optString("pembeli", "-"),
+                        11, getColor(R.color.kk_text_secondary), false);
+                produk.setPadding(0, dp(2), 0, 0);
+                teks.addView(produk);
+
+                atas.addView(teks);
+                atas.addView(badge(order.optString("statusLabel", "-"),
+                        order.optString("status", "")));
+                blok.addView(atas);
+
+                LinearLayout meta = new LinearLayout(this);
+                meta.setOrientation(LinearLayout.HORIZONTAL);
+                meta.setPadding(0, dp(8), 0, 0);
+
+                TextView total = text("Rp" + rupiah(order.optDouble("total", 0)),
+                        12, getColor(R.color.kk_teal), true);
+                total.setLayoutParams(new LinearLayout.LayoutParams(0,
+                        ViewGroup.LayoutParams.WRAP_CONTENT, 1f));
+                meta.addView(total);
+
+                String tanggal = order.optString("tanggal", "");
+                if (!tanggal.isEmpty()) {
+                    meta.addView(text(tanggal, 10,
+                            getColor(R.color.kk_text_secondary), false));
+                }
+                blok.addView(meta);
+
+                blok.setClickable(true);
+                blok.setFocusable(true);
+                blok.setOnClickListener(v -> showOrderDetail(order));
+
+                list.addView(blok);
+            }
+        }
+
+        root.addView(kartu(list));
+    }
 
     private void renderLoans(LinearLayout root) {
         judul(root, "DANA DARURAT", "Pengajuan Pinjaman",
-                "Setujui, tolak, atau cairkan pengajuan mahasiswa.");
+                "Setujui atau cairkan pengajuan dana darurat mahasiswa.");
 
         JSONArray loans = data.optJSONArray("emergencyLoans");
         LinearLayout list = new LinearLayout(this);
         list.setOrientation(LinearLayout.VERTICAL);
-        list.setPadding(dp(16), dp(6), dp(16), dp(14));
+        list.setPadding(dp(16), dp(6), dp(16), dp(12));
 
-        for (int i = 0; i < (loans == null ? 0 : loans.length()); i++) {
-            JSONObject loan = loans.optJSONObject(i);
-            if (loan == null) continue;
+        if (loans == null || loans.length() == 0) {
+            list.addView(emptyState("Belum ada pengajuan",
+                    "Pengajuan dana darurat mahasiswa akan tampil di sini."));
+        } else {
+            for (int i = 0; i < loans.length(); i++) {
+                JSONObject loan = loans.optJSONObject(i);
+                if (loan == null) continue;
 
-            LinearLayout baris = new LinearLayout(this);
-            baris.setOrientation(LinearLayout.VERTICAL);
-            baris.setPadding(0, dp(8), 0, dp(8));
+                if (i > 0) list.addView(divider());
 
-            baris.addView(text(loan.optString("nama", "-"), 13,
-                    getColor(R.color.kk_text_primary), true));
-            baris.addView(text(loan.optString("code", "-") + " · Rp"
-                            + Math.round(loan.optDouble("principal", 0))
-                            + " · " + loan.optString("statusLabel", ""),
-                    11, getColor(R.color.kk_text_secondary), false));
+                LinearLayout blok = new LinearLayout(this);
+                blok.setOrientation(LinearLayout.VERTICAL);
+                blok.setPadding(0, dp(12), 0, dp(12));
 
-            double sudahBayar = loan.optDouble("paid", 0);
-            double sisaTagihan = loan.optDouble("remaining",
-                    loan.optDouble("repayment", 0));
-            double dendaSisa = loan.optDouble("dendaOutstanding", 0);
-            String rincian = "Dibayar " + rupiah(sudahBayar)
-                    + " · Sisa " + rupiah(sisaTagihan);
-            if (dendaSisa > 0) {
-                rincian += " · Denda " + rupiah(dendaSisa);
+                LinearLayout atas = new LinearLayout(this);
+                atas.setOrientation(LinearLayout.HORIZONTAL);
+                atas.setGravity(Gravity.CENTER_VERTICAL);
+
+                LinearLayout teks = new LinearLayout(this);
+                teks.setOrientation(LinearLayout.VERTICAL);
+                teks.setLayoutParams(new LinearLayout.LayoutParams(0,
+                        ViewGroup.LayoutParams.WRAP_CONTENT, 1f));
+
+                teks.addView(text(loan.optString("nama", "-"), 13,
+                        getColor(R.color.kk_text_primary), true));
+
+                TextView sub = text(loan.optString("code", "-") + " · Rp"
+                                + rupiah(loan.optDouble("principal", 0)),
+                        11, getColor(R.color.kk_text_secondary), false);
+                sub.setPadding(0, dp(2), 0, 0);
+                teks.addView(sub);
+
+                atas.addView(teks);
+                atas.addView(badge(loan.optString("statusLabel", "-"),
+                        loan.optString("status", "")));
+                blok.addView(atas);
+
+                String status = loan.optString("status", "");
+                LinearLayout.LayoutParams lpTombol = new LinearLayout.LayoutParams(
+                        ViewGroup.LayoutParams.MATCH_PARENT, dp(40));
+                lpTombol.topMargin = dp(10);
+
+                if ("pending".equals(status)) {
+                    MaterialButton setujui = tombol("Setujui Pengajuan",
+                            R.color.kk_teal, R.color.kk_white, () ->
+                                    ubahStatus(loan.optLong("id", 0), "approved"));
+                    setujui.setLayoutParams(lpTombol);
+                    blok.addView(setujui);
+                } else if ("approved".equals(status)) {
+                    MaterialButton cairkan = tombol("Cairkan Dana",
+                            R.color.kk_purple, R.color.kk_white, () ->
+                                    ubahStatus(loan.optLong("id", 0), "disbursed"));
+                    cairkan.setLayoutParams(lpTombol);
+                    blok.addView(cairkan);
+                }
+
+                list.addView(blok);
             }
-            baris.addView(text(rincian, 10,
-                    getColor(R.color.kk_text_secondary), false));
-
-            LinearLayout aksi = new LinearLayout(this);
-            aksi.setOrientation(LinearLayout.HORIZONTAL);
-
-            String status = loan.optString("status", "");
-            long id = loan.optLong("id", 0);
-
-            if ("pending".equals(status)) {
-                aksi.addView(tombol("Setujui", () -> ubahStatus(id, "approved")));
-                aksi.addView(tombol("Tolak", () -> ubahStatus(id, "rejected")));
-            } else if ("approved".equals(status)) {
-                aksi.addView(tombol("Cairkan", () -> ubahStatus(id, "disbursed")));
-            } else if ("disbursed".equals(status)) {
-                aksi.addView(tombol("Tandai Lunas", () -> ubahStatus(id, "repaid")));
-            }
-
-            if (aksi.getChildCount() > 0) {
-                baris.addView(aksi);
-            }
-
-            list.addView(baris);
         }
 
         root.addView(kartu(list));
+    }
+
+    private void renderAccount(LinearLayout root) {
+        judul(root, "AKUN", "Pengaturan Akun",
+                "Informasi pengurus yang sedang masuk ke panel.");
+
+        LinearLayout isi = new LinearLayout(this);
+        isi.setOrientation(LinearLayout.VERTICAL);
+        isi.setPadding(dp(18), dp(18), dp(18), dp(18));
+
+        LinearLayout profil = new LinearLayout(this);
+        profil.setOrientation(LinearLayout.HORIZONTAL);
+        profil.setGravity(Gravity.CENTER_VERTICAL);
+
+        TextView avatar = text(initial(
+                        SessionStore.nama(this).isEmpty()
+                                ? "Pengurus Koperasi"
+                                : SessionStore.nama(this)),
+                18, Color.WHITE, true);
+        avatar.setGravity(Gravity.CENTER);
+        avatar.setBackgroundResource(R.drawable.bg_kk_avatar_teal);
+        avatar.setLayoutParams(new LinearLayout.LayoutParams(dp(52), dp(52)));
+        profil.addView(avatar);
+
+        LinearLayout teks = new LinearLayout(this);
+        teks.setOrientation(LinearLayout.VERTICAL);
+        teks.setPadding(dp(14), 0, 0, 0);
+        teks.setLayoutParams(new LinearLayout.LayoutParams(0,
+                ViewGroup.LayoutParams.WRAP_CONTENT, 1f));
+
+        teks.addView(text(SessionStore.nama(this).isEmpty()
+                        ? "Pengurus Koperasi" : SessionStore.nama(this),
+                16, getColor(R.color.kk_text_primary), true));
+        TextView email = text(SessionStore.email(this), 12,
+                getColor(R.color.kk_text_secondary), false);
+        email.setPadding(0, dp(3), 0, 0);
+        teks.addView(email);
+        profil.addView(teks);
+
+        isi.addView(profil);
+
+        View spacer = new View(this);
+        spacer.setLayoutParams(new LinearLayout.LayoutParams(
+                ViewGroup.LayoutParams.MATCH_PARENT, dp(16)));
+        isi.addView(spacer);
+
+        MaterialButton keluar = tombol("Keluar dari Akun",
+                R.color.kk_error_bg, R.color.kk_error, () -> {
+                    SessionStore.clear(this);
+                    startActivity(new Intent(this, LoginActivity.class));
+                    finish();
+                });
+        LinearLayout.LayoutParams lpKeluar = new LinearLayout.LayoutParams(
+                ViewGroup.LayoutParams.MATCH_PARENT, dp(46));
+        lpKeluar.topMargin = dp(10);
+        keluar.setLayoutParams(lpKeluar);
+        isi.addView(keluar);
+
+        root.addView(kartu(isi));
+    }
+
+    private View baris(String judul, String sub) {
+        LinearLayout baris = new LinearLayout(this);
+        baris.setOrientation(LinearLayout.VERTICAL);
+        baris.setPadding(0, dp(6), 0, dp(6));
+        baris.addView(text(judul, 12, getColor(R.color.kk_text_primary), true));
+        baris.addView(text(sub, 11, getColor(R.color.kk_text_secondary), false));
+        return baris;
+    }
+
+    private View kartu(LinearLayout isi) {
+        MaterialCardView card = new MaterialCardView(this);
+
+        card.setCardBackgroundColor(Color.WHITE);
+        card.setRadius(dp(18));
+        card.setCardElevation(0);
+        card.setStrokeColor(BORDER);
+        card.setStrokeWidth(dp(1));
+
+        LinearLayout.LayoutParams lp = new LinearLayout.LayoutParams(
+                ViewGroup.LayoutParams.MATCH_PARENT,
+                ViewGroup.LayoutParams.WRAP_CONTENT);
+        lp.setMargins(0, dp(12), 0, 0);
+        card.setLayoutParams(lp);
+        card.addView(isi);
+        return card;
+    }
+
+    private View divider() {
+        View v = new View(this);
+        v.setBackgroundColor(DIVIDER);
+        v.setLayoutParams(new LinearLayout.LayoutParams(
+                ViewGroup.LayoutParams.MATCH_PARENT, dp(1)));
+        return v;
+    }
+
+    private View emptyState(String judul, String sub) {
+        LinearLayout wrap = new LinearLayout(this);
+        wrap.setOrientation(LinearLayout.VERTICAL);
+        wrap.setGravity(Gravity.CENTER);
+        wrap.setPadding(dp(12), dp(26), dp(12), dp(26));
+
+        TextView tv = text(judul, 13, getColor(R.color.kk_text_primary), true);
+        tv.setGravity(Gravity.CENTER);
+        wrap.addView(tv);
+
+        TextView tvSub = text(sub, 11, getColor(R.color.kk_text_secondary), false);
+        tvSub.setGravity(Gravity.CENTER);
+        tvSub.setPadding(0, dp(4), 0, 0);
+        wrap.addView(tvSub);
+        return wrap;
+    }
+
+    private TextView judulSeksi(String judul) {
+        TextView tv = text(judul, 16, getColor(R.color.kk_text_primary), true);
+        tv.setPadding(0, dp(22), 0, 0);
+        return tv;
+    }
+
+    private TextView badge(String label, String status) {
+        TextView tv = text(label, 10, getColor(R.color.kk_success), true);
+        tv.setPadding(dp(9), dp(4), dp(9), dp(4));
+
+        String s = status == null ? "" : status.toLowerCase(Locale.ROOT);
+        boolean hijau = s.contains("verified") || s.contains("approved")
+                || s.contains("disbursed") || s.contains("selesai")
+                || s.contains("completed") || s.contains("aktif")
+                || s.contains("repaid") || s.contains("lunas");
+        boolean merah = s.contains("rejected") || s.contains("ditolak")
+                || s.contains("gagal") || s.contains("dibatalkan")
+                || s.contains("diblokir");
+
+        if (hijau) {
+            tv.setBackgroundResource(R.drawable.bg_badge_green);
+            tv.setTextColor(getColor(R.color.kk_success));
+        } else if (merah) {
+            tv.setBackgroundResource(R.drawable.bg_badge_red);
+            tv.setTextColor(getColor(R.color.kk_error));
+        } else {
+            tv.setBackgroundResource(R.drawable.bg_badge_yellow);
+            tv.setTextColor(getColor(R.color.kk_pending));
+        }
+        return tv;
+    }
+
+    private MaterialButton tombol(String label, int bgRes, int textRes, Runnable aksi) {
+        MaterialButton tombol = new MaterialButton(this);
+        tombol.setText(label);
+        tombol.setTextSize(12);
+        tombol.setAllCaps(false);
+        tombol.setCornerRadius(dp(11));
+        tombol.setInsetTop(0);
+        tombol.setInsetBottom(0);
+        tombol.setMinWidth(0);
+        tombol.setMinimumWidth(0);
+        tombol.setBackgroundTintList(ColorStateList.valueOf(getColor(bgRes)));
+        tombol.setTextColor(getColor(textRes));
+        tombol.setStateListAnimator(null);
+
+        LinearLayout.LayoutParams lp = new LinearLayout.LayoutParams(
+                ViewGroup.LayoutParams.WRAP_CONTENT, dp(38));
+        lp.topMargin = dp(6);
+        tombol.setLayoutParams(lp);
+        tombol.setOnClickListener(v -> aksi.run());
+        return tombol;
+    }
+
+    private String rupiah(double angka) {
+        return String.format(Locale.US, "%,.0f", angka).replace(",", ".");
+    }
+
+    private String initial(String nama) {
+        String bersih = nama == null ? "" : nama.trim();
+        if (bersih.isEmpty()) return "K";
+        String[] bagian = bersih.split("\\s+");
+        if (bagian.length >= 2) {
+            return (bagian[0].substring(0, 1)
+                    + bagian[1].substring(0, 1)).toUpperCase(Locale.ROOT);
+        }
+        return bersih.substring(0, Math.min(2, bersih.length()))
+                .toUpperCase(Locale.ROOT);
+    }
+
+    private void verifikasiAnggota(String idEksternal, String action, String reason) {
+        try {
+            JSONObject body = new JSONObject();
+            body.put("action", action);
+            body.put("reason", reason);
+
+            api.put("/api/v2/members/" + idEksternal + "/verify", body, result -> {
+                if (!result.isSuccess()) {
+                    Toast.makeText(this, result.error(), Toast.LENGTH_LONG).show();
+                    return;
+                }
+
+                Toast.makeText(
+                        this,
+                        "approve".equals(action)
+                                ? "Anggota disetujui."
+                                : "Pendaftaran ditolak.",
+                        Toast.LENGTH_SHORT
+                ).show();
+                muatData();
+            });
+        } catch (Exception ignored) {
+        }
     }
 
     private void ubahStatus(long id, String status) {
@@ -459,102 +1099,6 @@ public class AdminActivity extends AppCompatActivity {
             });
         } catch (Exception ignored) {
         }
-    }
-
-    /* ============================ TENANT EVENT ============================ */
-
-    private void ubahTenant(long id, String action) {
-        try {
-            JSONObject body = new JSONObject();
-            body.put("action", action);
-
-            api.put("/api/v2/event-tenants/" + id + "/status", body, result -> {
-                if (!result.isSuccess()) {
-                    Toast.makeText(this, result.error(), Toast.LENGTH_LONG).show();
-                    return;
-                }
-
-                Toast.makeText(this,
-                        "approve".equals(action) ? "Tenant disetujui." : "Tenant ditolak.",
-                        Toast.LENGTH_SHORT).show();
-                muatData();
-            });
-        } catch (Exception ignored) {
-        }
-    }
-
-    /* ============================ AKUN ============================ */
-
-    private void renderAccount(LinearLayout root) {
-        judul(root, "AKUN", "Pengaturan Akun",
-                "Informasi pengurus yang sedang masuk.");
-
-        LinearLayout isi = new LinearLayout(this);
-        isi.setOrientation(LinearLayout.VERTICAL);
-        isi.setPadding(dp(16), dp(14), dp(16), dp(14));
-
-        isi.addView(text(
-                SessionStore.nama(this).isEmpty() ? "Pengurus Koperasi" : SessionStore.nama(this),
-                16, getColor(R.color.kk_text_primary), true));
-        isi.addView(text(SessionStore.email(this), 12,
-                getColor(R.color.kk_text_secondary), false));
-
-        com.google.android.material.button.MaterialButton muatUlang =
-                new com.google.android.material.button.MaterialButton(this);
-        muatUlang.setText("Muat Ulang Data");
-        muatUlang.setTextSize(12);
-        muatUlang.setAllCaps(false);
-        muatUlang.setTextColor(getColor(R.color.kk_teal_dark));
-        muatUlang.setBackgroundTintList(getColorStateList(R.color.kk_mint_light));
-
-        LinearLayout.LayoutParams lpMuat = new LinearLayout.LayoutParams(
-                ViewGroup.LayoutParams.MATCH_PARENT, dp(48));
-        lpMuat.topMargin = dp(14);
-        muatUlang.setLayoutParams(lpMuat);
-        muatUlang.setOnClickListener(v -> muatData());
-        isi.addView(muatUlang);
-
-        com.google.android.material.button.MaterialButton panelWeb =
-                new com.google.android.material.button.MaterialButton(this);
-        panelWeb.setText("Buka Panel Admin Web (lengkap)");
-        panelWeb.setTextSize(12);
-        panelWeb.setAllCaps(false);
-        panelWeb.setTextColor(getColor(R.color.kk_teal_dark));
-        panelWeb.setBackgroundTintList(getColorStateList(R.color.kk_mint_light));
-
-        LinearLayout.LayoutParams lpWeb = new LinearLayout.LayoutParams(
-                ViewGroup.LayoutParams.MATCH_PARENT, dp(48));
-        lpWeb.topMargin = dp(10);
-        panelWeb.setLayoutParams(lpWeb);
-        panelWeb.setOnClickListener(v -> {
-            String base = ApiClient.BASE_URL == null
-                    ? "https://koperasikita.rxac.my.id"
-                    : ApiClient.BASE_URL.replaceAll("/+$", "");
-            Intent browser = new Intent(Intent.ACTION_VIEW, Uri.parse(base + "/admin"));
-            startActivity(browser);
-        });
-        isi.addView(panelWeb);
-
-        com.google.android.material.button.MaterialButton keluar =
-                new com.google.android.material.button.MaterialButton(this);
-        keluar.setText("Keluar dari akun");
-        keluar.setTextSize(12);
-        keluar.setAllCaps(false);
-        keluar.setTextColor(getColor(R.color.kk_white));
-        keluar.setBackgroundTintList(getColorStateList(R.color.kk_error));
-
-        LinearLayout.LayoutParams lp = new LinearLayout.LayoutParams(
-                ViewGroup.LayoutParams.MATCH_PARENT, dp(48));
-        lp.topMargin = dp(10);
-        keluar.setLayoutParams(lp);
-        keluar.setOnClickListener(v -> {
-            SessionStore.clear(this);
-            startActivity(new Intent(this, LoginActivity.class));
-            finish();
-        });
-        isi.addView(keluar);
-
-        root.addView(kartu(isi));
     }
 
     /* ============================ LAPORAN KEUANGAN ============================ */
@@ -601,10 +1145,6 @@ public class AdminActivity extends AppCompatActivity {
             opsi.add(new String[]{kode, BULAN_SINGKAT[bulan] + " " + tahun});
         }
         return opsi;
-    }
-
-    private String rupiah(double nilai) {
-        return KoperasiDemoRepository.formatRupiah(nilai);
     }
 
     private String angkaBulat(long nilai) {
@@ -771,7 +1311,7 @@ public class AdminActivity extends AppCompatActivity {
                     12, getColor(R.color.kk_error), false);
             galat.setPadding(0, dp(16), 0, dp(4));
             root.addView(galat);
-            root.addView(tombol("Coba Lagi", this::muatUlangLaporan));
+            root.addView(tombol("Coba Lagi", R.color.kk_teal, R.color.kk_white, this::muatUlangLaporan));
             return;
         }
 
@@ -842,79 +1382,8 @@ public class AdminActivity extends AppCompatActivity {
         diperbarui.setPadding(0, dp(2), 0, 0);
         root.addView(diperbarui);
 
-        root.addView(tombol("Muat Ulang", this::muatUlangLaporan));
+        root.addView(tombol("Muat Ulang", R.color.kk_teal, R.color.kk_white, this::muatUlangLaporan));
     }
 
-    /* ============================ KOMPONEN UI ============================ */
 
-    private View baris(String judul, String sub) {
-        LinearLayout baris = new LinearLayout(this);
-        baris.setOrientation(LinearLayout.VERTICAL);
-        baris.setPadding(0, dp(6), 0, dp(6));
-        baris.addView(text(judul, 12, getColor(R.color.kk_text_primary), true));
-        baris.addView(text(sub, 11, getColor(R.color.kk_text_secondary), false));
-        return baris;
-    }
-
-    private View kartu(LinearLayout isi) {
-        com.google.android.material.card.MaterialCardView card =
-                new com.google.android.material.card.MaterialCardView(this);
-
-        card.setCardBackgroundColor(Color.WHITE);
-        card.setRadius(dp(18));
-        card.setCardElevation(0);
-        card.setStrokeColor(getColor(R.color.kk_border));
-        card.setStrokeWidth(dp(1));
-
-        LinearLayout.LayoutParams lp = new LinearLayout.LayoutParams(
-                ViewGroup.LayoutParams.MATCH_PARENT,
-                ViewGroup.LayoutParams.WRAP_CONTENT);
-        lp.setMargins(0, dp(10), 0, 0);
-        card.setLayoutParams(lp);
-        card.addView(isi);
-        return card;
-    }
-
-    private void tambahStat(LinearLayout parent, String label, int angka) {
-        LinearLayout kotak = new LinearLayout(this);
-        kotak.setOrientation(LinearLayout.VERTICAL);
-        kotak.setGravity(Gravity.CENTER);
-        kotak.setPadding(dp(6), dp(12), dp(6), dp(12));
-
-        LinearLayout.LayoutParams lp = new LinearLayout.LayoutParams(
-                0, ViewGroup.LayoutParams.WRAP_CONTENT, 1f);
-        lp.setMargins(dp(3), 0, dp(3), 0);
-        kotak.setLayoutParams(lp);
-        kotak.setBackgroundColor(getColor(R.color.kk_mint_light));
-
-        kotak.addView(text(String.valueOf(angka), 20,
-                getColor(R.color.kk_teal_dark), true));
-        kotak.addView(text(label, 9, getColor(R.color.kk_text_secondary), false));
-
-        parent.addView(kotak);
-    }
-
-    private TextView judulSeksi(String judul) {
-        TextView tv = text(judul, 16, getColor(R.color.kk_text_primary), true);
-        tv.setPadding(0, dp(22), 0, 0);
-        return tv;
-    }
-
-    private View tombol(String label, Runnable aksi) {
-        com.google.android.material.button.MaterialButton tombol =
-                new com.google.android.material.button.MaterialButton(this);
-        tombol.setText(label);
-        tombol.setTextSize(11);
-        tombol.setAllCaps(false);
-        tombol.setBackgroundTintList(getColorStateList(R.color.kk_teal));
-        tombol.setTextColor(Color.WHITE);
-
-        LinearLayout.LayoutParams lp = new LinearLayout.LayoutParams(
-                ViewGroup.LayoutParams.WRAP_CONTENT, dp(38));
-        lp.topMargin = dp(6);
-        lp.rightMargin = dp(8);
-        tombol.setLayoutParams(lp);
-        tombol.setOnClickListener(v -> aksi.run());
-        return tombol;
-    }
 }

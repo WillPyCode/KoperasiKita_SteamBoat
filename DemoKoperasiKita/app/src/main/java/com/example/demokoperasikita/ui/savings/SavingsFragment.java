@@ -396,7 +396,7 @@ public class SavingsFragment extends Fragment {
 
             applyMonthlyStatus(
 
-                    "Menunggu Aktivasi KYC",
+                    "Menunggu Verifikasi Anggota",
 
                     R.drawable.bg_badge_yellow,
 

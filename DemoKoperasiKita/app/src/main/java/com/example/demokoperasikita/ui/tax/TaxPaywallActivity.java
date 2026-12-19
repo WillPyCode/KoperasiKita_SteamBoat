@@ -113,7 +113,7 @@ public class TaxPaywallActivity extends AppCompatActivity {
     private void muatQris() {
         progress.setVisibility(View.VISIBLE);
         ivQris.setVisibility(View.INVISIBLE);
-        tvStatus.setText("Menyiapkan QRIS iuran...");
+        tvStatus.setText("Menyiapkan QRIS Biaya Paket Aplikasi...");
 
         repository.fetchPajakQris(tagihanId, (data, error) -> {
             if (isFinishing()) return;
@@ -161,7 +161,7 @@ public class TaxPaywallActivity extends AppCompatActivity {
             }
 
             tvStatus.setText(
-                    "Pindai QRIS lewat aplikasi KoperasiPay, atau tekan tombol di bawah untuk bayar dari saldo.");
+                    "Pindai QRIS Biaya Paket Aplikasi lewat aplikasi KoperasiPay, atau tekan tombol di bawah untuk bayar dari saldo.");
 
             mulaiPolling();
         });
@@ -170,7 +170,7 @@ public class TaxPaywallActivity extends AppCompatActivity {
     private void konfirmasiBayarSaldo() {
         com.example.demokoperasikita.utils.Konfirmasi.tampilkan(
                 this,
-                "Bayar Iuran Bulanan",
+                "Bayar Biaya Paket Aplikasi",
                 "Potong saldo KoperasiPay sebesar "
                         + tvNominal.getText()
                         + " untuk membuka seluruh menu portal?",
@@ -196,7 +196,7 @@ public class TaxPaywallActivity extends AppCompatActivity {
 
             selesai = true;
             stopPolling();
-            Toast.makeText(this, "Iuran bulanan dibayar.", Toast.LENGTH_SHORT).show();
+            Toast.makeText(this, "Biaya Paket Aplikasi dibayar.", Toast.LENGTH_SHORT).show();
             bukaPortal();
         });
     }
@@ -235,7 +235,7 @@ public class TaxPaywallActivity extends AppCompatActivity {
             if ("paid".equalsIgnoreCase(data.optString("status", ""))) {
                 selesai = true;
                 stopPolling();
-                Toast.makeText(this, "Pembayaran iuran diterima.", Toast.LENGTH_SHORT).show();
+                Toast.makeText(this, "Pembayaran Biaya Paket Aplikasi diterima.", Toast.LENGTH_SHORT).show();
                 bukaPortal();
             }
         });

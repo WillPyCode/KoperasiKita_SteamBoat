@@ -342,7 +342,7 @@
                             android:layout_width="0dp"
                             android:layout_height="wrap_content"
                             android:layout_weight="1"
-                            android:text="Biaya Admin"
+                            android:text="Iuran perbulan"
                             android:textColor="@color/kk_text_primary"
                             android:textSize="16sp"
                             android:textStyle="bold" />
@@ -363,7 +363,7 @@
                         android:layout_width="match_parent"
                         android:layout_height="wrap_content"
                         android:layout_marginTop="8dp"
-                        android:text="0% (tanpa potongan)"
+                        android:text="1,5% dari pokok pinjaman"
                         android:textColor="@color/kk_teal"
                         android:textSize="15sp"
                         android:textStyle="bold" />
@@ -372,7 +372,7 @@
                         android:layout_width="match_parent"
                         android:layout_height="wrap_content"
                         android:layout_marginTop="5dp"
-                        android:text="Tanpa potongan di muka; dana dicairkan penuh."
+                        android:text="Dibayar setiap bulan; dana dicairkan penuh."
                         android:textColor="@color/kk_text_secondary"
                         android:textSize="12sp"
                         android:lineSpacingExtra="3dp" />

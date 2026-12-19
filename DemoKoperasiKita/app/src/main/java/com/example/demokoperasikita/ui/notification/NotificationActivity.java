@@ -256,7 +256,7 @@ public class NotificationActivity extends AppCompatActivity {
                     String status =
                             user.getStatusVerifikasi();
 
-                    // NOTIFIKASI STATUS KYC
+                    // NOTIFIKASI STATUS AKUN
 
                     if ("TERVERIFIKASI".equals(status)) {
 
@@ -319,7 +319,7 @@ public class NotificationActivity extends AppCompatActivity {
 
                                 "Lengkapi Verifikasi Akun",
 
-                                "Lakukan verifikasi KYC untuk "
+                                "Tunggu verifikasi pengurus untuk "
                                         + "mengaktifkan layanan koperasi.",
 
                                 "Status akun demo",

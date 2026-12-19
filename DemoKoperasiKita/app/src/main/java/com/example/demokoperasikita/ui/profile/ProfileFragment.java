@@ -35,7 +35,6 @@ public class ProfileFragment extends Fragment {
     private TextView tvProfileCategory;
     private TextView tvProfileBadge;
 
-    private TextView tvProfileNik;
     private TextView tvProfileNim;
     private TextView tvProfileProdi;
     private TextView tvProfileAge;
@@ -131,11 +130,6 @@ public class ProfileFragment extends Fragment {
                 R.id.tvProfileBadge
         );
 
-        tvProfileNik = view.findViewById(
-                R.id.tvProfileNik
-        );
-
-        tvProfileNik.setVisibility(View.GONE);
 
         tvProfileNim = view.findViewById(
                 R.id.tvProfileNim
@@ -165,11 +159,9 @@ public class ProfileFragment extends Fragment {
     private void setupNavigation(View view) {
 
         // Fitur yang belum tersedia sebagai endpoint anggota disembunyikan.
-        View btnKyc = view.findViewById(R.id.btnProfileKyc);
         View btnAudit = view.findViewById(R.id.btnProfileAuditLog);
         View btnDemo = view.findViewById(R.id.btnProfileAdminDemo);
 
-        if (btnKyc != null) btnKyc.setVisibility(View.GONE);
         if (btnAudit != null) btnAudit.setVisibility(View.GONE);
         if (btnDemo != null) btnDemo.setVisibility(View.GONE);
 
@@ -238,13 +230,6 @@ public class ProfileFragment extends Fragment {
                             )
                     );
 
-                    // NIK DISAMARKAN
-
-                    tvProfileNik.setText(
-                            maskNik(
-                                    user.getNik()
-                            )
-                    );
 
                     // NIM
 
@@ -468,9 +453,6 @@ public class ProfileFragment extends Fragment {
 
                 "PERLINDUNGAN IDENTITAS"
 
-                        + "\n\nNIK disamarkan pada halaman profil "
-                        + "untuk mengurangi paparan data identitas."
-
                         + "\n\nPENGGUNAAN DATA"
 
                         + "\n\nKoperasiKita saat ini berjalan "
@@ -518,7 +500,6 @@ public class ProfileFragment extends Fragment {
 
                         + "\n• Transaksi Berbasis Escrow"
 
-                        + "\n• Verifikasi Keanggotaan KYC"
 
                         + "\n\nSTATUS APLIKASI"
 
@@ -809,43 +790,6 @@ public class ProfileFragment extends Fragment {
     }
 
     // =========================================
-    // HELPER NIK
-    // =========================================
-
-    private String maskNik(String nik) {
-
-        if (nik == null
-                || nik.trim().isEmpty()) {
-
-            return "Belum diisi";
-        }
-
-        nik = nik.trim();
-
-        if (nik.length() <= 4) {
-
-            return "••••";
-        }
-
-        StringBuilder masked =
-                new StringBuilder();
-
-        for (int i = 0; i < nik.length() - 4; i++) {
-
-            masked.append("•");
-        }
-
-        masked.append(
-
-                nik.substring(
-                        nik.length() - 4
-                )
-        );
-
-        return masked.toString();
-    }
-
-    // =========================================
     // HELPER KATEGORI
     // =========================================
 
@@ -905,8 +849,6 @@ public class ProfileFragment extends Fragment {
         tvProfileEmail.setText("-");
 
         tvProfileCategory.setText("-");
-
-        tvProfileNik.setText("-");
 
         tvProfileNim.setText("-");
 

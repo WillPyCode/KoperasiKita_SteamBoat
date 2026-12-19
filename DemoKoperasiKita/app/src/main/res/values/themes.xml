@@ -40,4 +40,30 @@
 
     </style>
 
+    <!-- GAYA TOOLBAR & BOTTOM NAV -->
+
+    <style name="KkToolbarTitle" parent="TextAppearance.Material3.TitleMedium">
+        <item name="android:textSize">17sp</item>
+        <item name="android:textStyle">bold</item>
+        <item name="android:letterSpacing">0.01</item>
+        <item name="android:fontFamily">sans-serif-medium</item>
+    </style>
+
+    <style name="KkToolbarSubtitle" parent="TextAppearance.Material3.BodySmall">
+        <item name="android:textSize">10sp</item>
+        <item name="android:letterSpacing">0.08</item>
+        <item name="android:textColor">@color/kk_mint</item>
+    </style>
+
+    <style name="KkBottomNavText" parent="TextAppearance.Material3.LabelMedium">
+        <item name="android:textSize">11sp</item>
+        <item name="android:letterSpacing">0.01</item>
+    </style>
+
+    <style name="ThemeOverlay.KoperasiKita.Toolbar" parent="ThemeOverlay.Material3.Light">
+        <item name="colorControlNormal">@color/kk_text_primary</item>
+        <item name="android:textColorPrimary">@color/kk_text_primary</item>
+        <item name="actionMenuTextColor">@color/kk_text_primary</item>
+    </style>
+
 </resources>

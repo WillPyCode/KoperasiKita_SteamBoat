@@ -25,11 +25,11 @@ public class HomeFragment extends Fragment {
 
     private KoperasiDemoRepository repository;
 
+    private TextView tvGreeting;
     private TextView tvUserName;
     private TextView tvStatusBadge;
     private TextView tvUserCategory;
 
-    private MaterialCardView cardKycBanner;
     private MaterialCardView cardArrearsBanner;
 
     private TextView tvArrearsText;
@@ -86,6 +86,9 @@ public class HomeFragment extends Fragment {
 
     private void initializeViews(View view) {
 
+        tvGreeting =
+                view.findViewById(R.id.tvGreeting);
+
         tvUserName =
                 view.findViewById(R.id.tvUserName);
 
@@ -95,8 +98,6 @@ public class HomeFragment extends Fragment {
         tvUserCategory =
                 view.findViewById(R.id.tvUserCategory);
 
-        cardKycBanner =
-                view.findViewById(R.id.cardKycBanner);
 
         cardArrearsBanner =
                 view.findViewById(R.id.cardArrearsBanner);
@@ -132,17 +133,6 @@ public class HomeFragment extends Fragment {
 
     private void setupNavigation(View view) {
 
-        // VERIFIKASI KYC
-
-        view.findViewById(R.id.btnGoToKyc)
-                .setOnClickListener(v ->
-
-                        Navigation.findNavController(view)
-                                .navigate(
-                                        R.id.kycVerificationFragment
-                                )
-                );
-
         // TOP UP
 
         view.findViewById(R.id.btnNavTopUp)
@@ -171,18 +161,6 @@ public class HomeFragment extends Fragment {
                                 .navigate(
                                         R.id.navigation_wallet
                                 )
-                );
-
-        // NOTIFIKASI (fitur mobile)
-
-        view.findViewById(R.id.btnNavSavings)
-                .setOnClickListener(v ->
-                        startActivity(
-                                new android.content.Intent(
-                                        requireContext(),
-                                        com.example.demokoperasikita.ui.notification.NotificationActivity.class
-                                )
-                        )
                 );
 
         // PINJAMAN
@@ -261,13 +239,13 @@ public class HomeFragment extends Fragment {
 
                     if (user == null) {
 
+                        tvGreeting.setText("Selamat datang");
+
                         tvUserName.setText("Anggota");
 
                         tvUserCategory.setText("");
 
                         tvStatusBadge.setVisibility(View.GONE);
-
-                        cardKycBanner.setVisibility(View.GONE);
 
                         cardArrearsBanner.setVisibility(View.GONE);
 
@@ -285,6 +263,13 @@ public class HomeFragment extends Fragment {
                     // NAMA PENGGUNA
 
                     tvUserName.setText(user.getNama());
+
+                    String namaLengkap = user.getNama() == null ? "" : user.getNama().trim();
+                    String namaDepan = namaLengkap.isEmpty()
+                            ? "Anggota"
+                            : namaLengkap.split("\\s+")[0];
+
+                    tvGreeting.setText("Selamat datang, " + namaDepan);
 
                     // KATEGORI ANGGOTA
 
@@ -481,12 +466,18 @@ public class HomeFragment extends Fragment {
                             KoperasiDemoRepository.formatRupiah(
                                     pool.getTotalPinjamanAktif()
                             );
-String poolText =
 
+                    String batasPinjaman =
+                            KoperasiDemoRepository.formatRupiah(
+                                    pool.getPoolLimit75()
+                            );
+
+                    String poolText =
                             "Total Kas: " + totalKas
-
-                                    + "\n\nPinjaman Aktif: "
-                                    + pinjamanAktif;
+                                    + "\nPinjaman Aktif: "
+                                    + pinjamanAktif
+                                    + "\nBatas Maksimal 75%: "
+                                    + batasPinjaman;
 
                     tvKasPoolDetail.setText(poolText);
                 }
@@ -515,8 +506,6 @@ String poolText =
                     )
             );
 
-            cardKycBanner.setVisibility(View.GONE);
-
         } else if ("MENUNGGU_VERIFIKASI".equals(status)) {
 
             tvStatusBadge.setText("MENUNGGU VERIFIKASI");
@@ -533,8 +522,6 @@ String poolText =
                     )
             );
 
-            cardKycBanner.setVisibility(View.GONE);
-
         } else if ("MENUNGGU_UPGRADE".equals(status)) {
 
             tvStatusBadge.setText("MENUNGGU UPGRADE");
@@ -550,8 +537,6 @@ String poolText =
                             R.color.kk_pending
                     )
             );
-
-            cardKycBanner.setVisibility(View.GONE);
 
         } else {
 
@@ -575,8 +560,6 @@ String poolText =
                             R.color.kk_error
                     )
             );
-
-            cardKycBanner.setVisibility(View.GONE);
         }
     }
 }

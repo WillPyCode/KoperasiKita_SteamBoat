@@ -153,7 +153,7 @@
                 <TextView
                     android:layout_width="match_parent"
                     android:layout_height="wrap_content"
-                    android:text="Kode verifikasi dikirim ke WhatsApp/email terdaftar"
+                    android:text="Kode verifikasi OTP 6 digit diperlukan untuk menyelesaikan top up."
                     android:textColor="@color/kk_text_secondary"
                     android:textSize="12sp" />
 
@@ -161,16 +161,16 @@
                     android:layout_width="match_parent"
                     android:layout_height="wrap_content"
                     android:layout_marginTop="6dp"
-                    android:text="Kode verifikasi 6 digit"
+                    android:text="Minimal Rp10.000 · Maksimal Rp2.000.000"
                     android:textColor="@color/kk_teal"
-                    android:textSize="16sp"
+                    android:textSize="13sp"
                     android:textStyle="bold" />
 
                 <TextView
                     android:layout_width="match_parent"
                     android:layout_height="wrap_content"
                     android:layout_marginTop="6dp"
-                    android:text="Berlaku 10 menit"
+                    android:text="Berlaku 10 menit."
                     android:textColor="@color/kk_text_primary"
                     android:textSize="12sp" />
 
@@ -438,7 +438,7 @@
             android:layout_marginTop="14dp"
             android:background="@drawable/bg_kk_info"
             android:padding="14dp"
-            android:text="Mode pengembangan. Kode OTP ditampilkan di aplikasi bila kanal pengiriman belum dikonfigurasi."
+            android:text="Kode OTP ditampilkan di aplikasi untuk mode pengembangan."
             android:textColor="@color/kk_teal"
             android:textSize="12sp"
             android:lineSpacingExtra="3dp" />
@@ -454,7 +454,7 @@
             android:minHeight="56dp"
             android:layout_marginTop="20dp"
             android:backgroundTint="@color/kk_purple"
-            android:text="Ajukan Top Up"
+            android:text="Top Up Sekarang"
             android:textAllCaps="false"
             android:textColor="@color/kk_white"
             android:textSize="15sp"

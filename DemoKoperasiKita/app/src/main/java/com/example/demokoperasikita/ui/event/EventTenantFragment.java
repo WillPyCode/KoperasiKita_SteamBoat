@@ -4,7 +4,7 @@ import android.os.Bundle;
 import android.view.LayoutInflater;
 import android.view.View;
 import android.view.ViewGroup;
-import android.widget.EditText;
+import android.widget.ArrayAdapter;
 import android.widget.LinearLayout;
 import android.widget.Toast;
 
@@ -20,6 +20,7 @@ import com.example.demokoperasikita.adapter.EventAdapter;
 import com.example.demokoperasikita.adapter.TenantAdapter;
 import com.example.demokoperasikita.model.EventItem;
 import com.example.demokoperasikita.repository.KoperasiDemoRepository;
+import com.google.android.material.textfield.MaterialAutoCompleteTextView;
 import com.google.android.material.textfield.TextInputEditText;
 
 public class EventTenantFragment extends Fragment {
@@ -94,12 +95,28 @@ public class EventTenantFragment extends Fragment {
         View view = LayoutInflater.from(requireContext())
                 .inflate(R.layout.dialog_tenant_form, null);
 
+        final String[] KATEGORI = {
+                "Makanan", "Minuman", "Jasa", "Fashion",
+                "Elektronik", "Alat Tulis", "Lainnya"
+        };
+
         TextInputEditText etBooth = view.findViewById(R.id.etTenantBooth);
-        TextInputEditText etCategory = view.findViewById(R.id.etTenantCategory);
+        MaterialAutoCompleteTextView etCategory =
+                view.findViewById(R.id.etTenantCategory);
         TextInputEditText etSummary = view.findViewById(R.id.etTenantSummary);
         TextInputEditText etNotes = view.findViewById(R.id.etTenantNotes);
 
-        etCategory.setText("Makanan");
+        ArrayAdapter<String> kategoriAdapter = new ArrayAdapter<>(
+                requireContext(),
+                android.R.layout.simple_list_item_1,
+                KATEGORI
+        );
+        etCategory.setAdapter(kategoriAdapter);
+        etCategory.setText("Makanan", false);
+        etCategory.setOnItemClickListener(
+                (parent, v, position, id) ->
+                        etCategory.setText(KATEGORI[position], false)
+        );
 
         AlertDialog dialog = new AlertDialog.Builder(requireContext())
                 .setTitle("Daftar Tenant · " + event.getTitle())
@@ -110,7 +127,7 @@ public class EventTenantFragment extends Fragment {
 
         dialog.setOnShowListener(d -> dialog.getButton(AlertDialog.BUTTON_POSITIVE)
                 .setOnClickListener(v -> {
-                    String booth = etBooth.getText() == null
+                    String namaStan = etBooth.getText() == null
                             ? "" : etBooth.getText().toString().trim();
                     String kategori = etCategory.getText() == null
                             ? "" : etCategory.getText().toString().trim();
@@ -119,10 +136,15 @@ public class EventTenantFragment extends Fragment {
                     String catatan = etNotes.getText() == null
                             ? "" : etNotes.getText().toString().trim();
 
-                    if (booth.isEmpty()) {
+                    if (namaStan.isEmpty()) {
                         etBooth.setError("Nama stan wajib diisi");
                         return;
                     }
+
+                    String booth = namaStan.toLowerCase(java.util.Locale.ROOT)
+                            .startsWith("stan ")
+                            ? namaStan
+                            : "Stan " + namaStan;
 
                     busy = true;
                     v.setEnabled(false);

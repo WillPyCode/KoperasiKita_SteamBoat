@@ -335,7 +335,7 @@
                     android:layout_width="0dp"
                     android:layout_height="wrap_content"
                     android:layout_weight="1"
-                    android:text="Biaya Admin"
+                    android:text="Persentase Iuran"
                     android:textColor="@color/kk_text_secondary"
                     android:textSize="13sp" />
 
@@ -362,7 +362,7 @@
                     android:layout_width="0dp"
                     android:layout_height="wrap_content"
                     android:layout_weight="1"
-                    android:text="Total Biaya Admin"
+                    android:text="Iuran perbulan"
                     android:textColor="@color/kk_text_secondary"
                     android:textSize="13sp" />
 
@@ -464,7 +464,7 @@
             android:layout_marginTop="18dp"
             android:background="@drawable/bg_kk_info"
             android:padding="14dp"
-            android:text="Tanpa biaya admin. Dana dicairkan penuh dan pengembalian sebesar pokok pinjaman."
+            android:text="Iuran perbulan 1,5% dari pokok pinjaman. Dana dicairkan penuh dan pengembalian sebesar pokok pinjaman."
             android:textColor="@color/kk_teal"
             android:textSize="12sp"
             android:lineSpacingExtra="4dp" />
@@ -477,7 +477,7 @@
             android:layout_height="wrap_content"
             android:layout_marginTop="16dp"
             android:buttonTint="@color/kk_teal"
-            android:text="Saya telah membaca rincian pinjaman dan biaya admin."
+            android:text="Saya telah membaca rincian pinjaman dan iuran perbulan."
             android:textColor="@color/kk_text_primary"
             android:textSize="12sp" />
 

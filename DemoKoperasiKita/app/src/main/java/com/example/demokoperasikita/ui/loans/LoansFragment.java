@@ -4,6 +4,7 @@ import android.os.Bundle;
 import android.view.LayoutInflater;
 import android.view.View;
 import android.view.ViewGroup;
+import android.widget.EditText;
 import android.widget.LinearLayout;
 import android.widget.TextView;
 import android.widget.Toast;
@@ -227,10 +228,7 @@ public class LoansFragment extends Fragment {
             }
 
             if (!user.isVerified()) {
-
-                Navigation.findNavController(view)
-                        .navigate(R.id.kycVerificationFragment);
-
+                showMessage("Akun belum terverifikasi oleh pengurus.");
                 return;
             }
 
@@ -248,11 +246,7 @@ public class LoansFragment extends Fragment {
                     .navigate(R.id.loanApplyFragment);
         });
 
-        btnLockedLoanKyc.setOnClickListener(v ->
-
-                Navigation.findNavController(view)
-                        .navigate(R.id.kycVerificationFragment)
-        );
+        btnLockedLoanKyc.setVisibility(View.GONE);
     }
 
     // ==============================
@@ -390,6 +384,9 @@ public class LoansFragment extends Fragment {
 
                                     + "\nPinjaman aktif: "
                                     + rupiah(pool.getTotalPinjamanAktif())
+
+                                    + "\nBatas maksimal 75%: "
+                                    + rupiah(pool.getPoolLimit75())
                     );
                 }
         );
@@ -413,9 +410,7 @@ public class LoansFragment extends Fragment {
 
         tvLoansLockedDescription.setText(message);
 
-        btnLockedLoanKyc.setVisibility(
-                showKyc ? View.VISIBLE : View.GONE
-        );
+        btnLockedLoanKyc.setVisibility(View.GONE);
     }
 
     // ==============================
@@ -448,7 +443,7 @@ public class LoansFragment extends Fragment {
         tvTierQualification.setText(
                 verified
                         ? "Anggota terverifikasi"
-                        : "Menunggu aktivasi KYC"
+                        : "Menunggu verifikasi anggota"
         );
 
         setTierStatus(
@@ -470,7 +465,7 @@ public class LoansFragment extends Fragment {
         );
 
         tvTier2Progress.setText(
-                "Tanpa biaya admin."
+                "Iuran perbulan 1,5% dari pokok pinjaman."
         );
 
         tvTier3Progress.setText(
@@ -511,7 +506,7 @@ public class LoansFragment extends Fragment {
         if (!user.isVerified()) {
 
             tvLoanEligibility.setText(
-                    "Lengkapi verifikasi KYC terlebih dahulu."
+                    "Akun belum terverifikasi oleh pengurus."
             );
 
             tvLoanEligibility.setBackgroundResource(
@@ -526,7 +521,7 @@ public class LoansFragment extends Fragment {
             );
 
             btnApplyLoan.setText(
-                    "Lengkapi Verifikasi KYC"
+                    "Verifikasi Anggota"
             );
 
         } else if (user.getTunggakanIuran() > 0) {
@@ -554,7 +549,7 @@ public class LoansFragment extends Fragment {
         } else {
 
             tvLoanEligibility.setText(
-                    "KYC terverifikasi dan tanpa tunggakan. "
+                    "Akun terverifikasi dan tanpa tunggakan. "
                             + "Kelayakan akhir diperiksa oleh sistem."
             );
 
@@ -700,6 +695,7 @@ public class LoansFragment extends Fragment {
     }
 
     private void repayLoan(Loan loan, double nominal) {
+
         if (paying || !isOwnedActiveLoan(loan)) return;
 
         paying = true;
@@ -714,10 +710,11 @@ public class LoansFragment extends Fragment {
                 return;
             }
 
-            showMessage(info != null ? info : "Pembayaran pinjaman berhasil.");
+            showMessage(info != null && !info.trim().isEmpty()
+                    ? info
+                    : "Pembayaran pinjaman berhasil.");
         });
     }
-
 
     // ==============================
     // SIMULASI KETERLAMBATAN

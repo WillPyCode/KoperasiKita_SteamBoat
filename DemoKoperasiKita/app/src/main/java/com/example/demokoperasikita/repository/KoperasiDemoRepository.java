@@ -92,11 +92,17 @@ public class KoperasiDemoRepository {
         public final String code;
         public final String devOtp;
         public final String message;
+        public final boolean butuhOtp;
 
         TopUpChallenge(String code, String devOtp, String message) {
+            this(code, devOtp, message, true);
+        }
+
+        TopUpChallenge(String code, String devOtp, String message, boolean butuhOtp) {
             this.code = code;
             this.devOtp = devOtp;
             this.message = message;
+            this.butuhOtp = butuhOtp;
         }
     }
 
@@ -202,6 +208,25 @@ public class KoperasiDemoRepository {
         });
     }
 
+    public void lookupStudent(String nim, String email, JsonCallback callback) {
+        try {
+            String path = "/api/v2/public/student-lookup?nim="
+                    + android.net.Uri.encode(nim == null ? "" : nim.trim())
+                    + "&campus_email="
+                    + android.net.Uri.encode(email == null ? "" : email.trim().toLowerCase(Locale.ROOT));
+
+            api.get(path, result -> {
+                if (!result.isSuccess()) {
+                    callback.onResult(null, result.error());
+                    return;
+                }
+                callback.onResult(result.body, null);
+            });
+        } catch (Exception error) {
+            callback.onResult(null, "Gagal memeriksa data mahasiswa.");
+        }
+    }
+
     public void registerStudent(
             String nama,
             String nim,
@@ -214,11 +239,11 @@ public class KoperasiDemoRepository {
         JSONObject body = new JSONObject();
 
         try {
-            body.put("nama_lengkap", nama);
+            body.put("nama_lengkap", nama == null ? "" : nama.trim());
             body.put("nim", nim);
             body.put("campus_email", email);
             body.put("telepon", telepon);
-            body.put("program_studi", programStudi == null ? "" : programStudi);
+            body.put("program_studi", programStudi == null ? "" : programStudi.trim());
             body.put("password", password);
         } catch (Exception ignored) {
         }
@@ -539,10 +564,11 @@ public class KoperasiDemoRepository {
                 );
 
                 loan.setTotalRepayment(row.optDouble("repayment", loan.getTotalRepayment()));
-            loan.setRemainingAmount(row.optDouble("remaining", row.optDouble("repayment", loan.getRemainingAmount())));
-            loan.setPaidAmount(row.optDouble("paid", 0));
-            loan.setInterestAmount(row.optDouble("adminFee", 0));
-            loan.setAccumulatedFine(row.optDouble("dendaOutstanding", row.optDouble("denda", 0)));
+                loan.setRemainingAmount(row.optDouble("remaining",
+                        row.optDouble("repayment", loan.getRemainingAmount())));
+                loan.setPaidAmount(row.optDouble("paid", 0));
+                loan.setInterestAmount(row.optDouble("adminFee", 0));
+                loan.setAccumulatedFine(row.optDouble("dendaOutstanding", row.optDouble("denda", 0)));
                 loan.setDueDate(parseIsoTime(row.optString("dueDate", "")));
 
                 loanList.add(loan);
@@ -1484,6 +1510,7 @@ public class KoperasiDemoRepository {
 
         try {
             body.put("nominal", Math.round(amount));
+            body.put("withOtp", true);
         } catch (Exception ignored) {
         }
 
@@ -1493,14 +1520,55 @@ public class KoperasiDemoRepository {
                 return;
             }
 
-            loadDashboard((loadError, loadInfo) -> callback.onReady(
-                new TopUpChallenge(
-                            result.body.optString("code", ""),
-                            result.body.optString("devOtp", ""),
-                            result.body.optString("message", "")
-                    ),
-                null
-        ));
+            String kode = result.body.optString("kode",
+                    result.body.optString("code", ""));
+            String devOtp = result.body.optString("devOtp", "");
+            String pesan = result.body.optString("message", "");
+            boolean butuhOtp = result.body.optBoolean(
+                    "butuhOtp",
+                    !devOtp.isEmpty() || "pending".equals(result.body.optString("status", ""))
+            );
+
+            if (!butuhOtp) {
+                if (pesan.isEmpty()) {
+                    pesan = "Top up berhasil. Saldo KoperasiPay bertambah.";
+                }
+                TopUpChallenge selesai = new TopUpChallenge(kode, "", pesan, false);
+                loadDashboard((dashboardError, info) ->
+                        callback.onReady(selesai, null));
+                return;
+            }
+
+            if (pesan.isEmpty()) {
+                pesan = "Masukkan kode OTP 6 digit untuk menyelesaikan top up.";
+            }
+
+            callback.onReady(
+                    new TopUpChallenge(kode, devOtp, pesan, true),
+                    null
+            );
+        });
+    }
+
+    public void confirmTopUp(String code, String otp, ResultCallback callback) {
+        JSONObject body = new JSONObject();
+
+        try {
+            body.put("code", code);
+            body.put("otp", otp);
+        } catch (Exception ignored) {
+        }
+
+        api.post("/api/v2/student/wallet/topup/confirm", body, result -> {
+            if (!result.isSuccess()) {
+                callback.onDone(result.error(), null);
+                return;
+            }
+
+            String pesan = result.body.optString("message",
+                    "Top up berhasil. Saldo KoperasiPay bertambah.");
+            loadDashboard((error, info) ->
+                    callback.onDone(error, pesan));
         });
     }
 
@@ -1550,8 +1618,7 @@ public class KoperasiDemoRepository {
             if (nominal > 0) {
                 body.put("nominal", Math.round(nominal));
             }
-            body.put("requestId", "and-" + System.currentTimeMillis() + "-"
-                    + Math.round(Math.random() * 100000));
+            body.put("requestId", java.util.UUID.randomUUID().toString());
         } catch (Exception ignored) {
         }
 
@@ -1642,6 +1709,29 @@ public class KoperasiDemoRepository {
             String message = result.body.optString("message", "Kode verifikasi dikirim.");
 
             callback.onDone(null, info.isEmpty() ? message : message + "\nKode uji: " + info);
+        });
+    }
+
+    public void directPasswordReset(String email, String nim, String newPassword, ResultCallback callback) {
+        JSONObject body = new JSONObject();
+
+        try {
+            body.put("email", email == null ? "" : email.trim().toLowerCase(Locale.ROOT));
+            body.put("nim", nim == null ? "" : nim.trim());
+            body.put("newPassword", newPassword == null ? "" : newPassword);
+        } catch (Exception ignored) {
+        }
+
+        api.post("/api/v2/public/password-reset/direct", body, result -> {
+            if (!result.isSuccess()) {
+                callback.onDone(result.error(), null);
+                return;
+            }
+
+            callback.onDone(null, result.body.optString(
+                    "message",
+                    "Kata sandi berhasil direset. Silakan masuk."
+            ));
         });
     }
 

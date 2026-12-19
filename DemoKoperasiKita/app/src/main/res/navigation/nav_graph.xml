@@ -69,14 +69,6 @@
         android:label="Profil Saya"
         tools:layout="@layout/fragment_profile" />
 
-    <!-- VERIFIKASI KYC -->
-
-    <fragment
-        android:id="@+id/kycVerificationFragment"
-        android:name="com.example.demokoperasikita.ui.kyc.KycVerificationFragment"
-        android:label="Aktivasi &amp; Verifikasi KYC"
-        tools:layout="@layout/fragment_kyc_verification" />
-
     <!-- BUKA LAPAK -->
 
     <fragment

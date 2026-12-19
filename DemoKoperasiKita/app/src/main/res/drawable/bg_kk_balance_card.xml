@@ -4,10 +4,11 @@
     android:shape="rectangle">
 
     <gradient
-        android:startColor="@color/kk_purple"
-        android:endColor="@color/kk_purple_secondary"
-        android:angle="0" />
+        android:startColor="#0F766E"
+        android:centerColor="#0D625B"
+        android:endColor="#0A4F4A"
+        android:angle="315" />
 
-    <corners android:radius="18dp" />
+    <corners android:radius="22dp" />
 
 </shape>

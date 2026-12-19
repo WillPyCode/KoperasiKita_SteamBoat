@@ -456,37 +456,9 @@ public class WalletFragment extends Fragment {
     private void showKycRequiredDialog() {
 
         new AlertDialog.Builder(requireContext())
-
-                .setTitle("Aktivasi KYC Diperlukan")
-
-                .setMessage(
-
-                        "Fitur Top Up, Tarik Saldo, dan Resign "
-                                + "hanya dapat digunakan oleh akun "
-                                + "yang telah terverifikasi.\n\n"
-                                + "Silakan lengkapi verifikasi "
-                                + "identitas terlebih dahulu."
-                )
-
-                .setPositiveButton(
-
-                        "Lengkapi KYC",
-
-                        (dialog, which) -> {
-
-                            Navigation.findNavController(
-                                    requireView()
-                            ).navigate(
-                                    R.id.kycVerificationFragment
-                            );
-                        }
-                )
-
-                .setNegativeButton(
-                        "Nanti",
-                        null
-                )
-
+                .setTitle("Akun Belum Terverifikasi")
+                .setMessage("Fitur ini hanya dapat digunakan oleh anggota yang sudah diverifikasi pengurus koperasi.")
+                .setPositiveButton("Mengerti", null)
                 .show();
     }
 }

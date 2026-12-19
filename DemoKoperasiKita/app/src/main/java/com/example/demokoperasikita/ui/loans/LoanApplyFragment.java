@@ -185,7 +185,7 @@ public class LoanApplyFragment extends Fragment {
         setText(
                 R.id.tvApplyLoanEligibility,
                 error == null
-                        ? "KYC terverifikasi dan tanpa tunggakan."
+                        ? "Akun terverifikasi dan tanpa tunggakan."
                         : error
         );
 
@@ -236,15 +236,15 @@ public class LoanApplyFragment extends Fragment {
 
         double amount = getAmount();
 
-        // Backend: tanpa biaya admin, dana dicairkan penuh.
-        double adminFee = 0;
+        // Iuran bulanan 1,5% dari pokok pinjaman, dana dicairkan penuh.
+        double iuranBulanan = Math.round(amount * 0.015);
         double disbursed = amount;
 
-        if (Double.isInfinite(adminFee)
-                || Double.isNaN(adminFee)) {
+        if (Double.isInfinite(iuranBulanan)
+                || Double.isNaN(iuranBulanan)) {
 
             amount = 0;
-            adminFee = 0;
+            iuranBulanan = 0;
             disbursed = 0;
         }
 
@@ -260,12 +260,12 @@ public class LoanApplyFragment extends Fragment {
 
         setText(
                 R.id.tvApplyInterestRate,
-                "0%"
+                "1,5%"
         );
 
         setText(
                 R.id.tvApplyTotalInterest,
-                rupiah(adminFee)
+                rupiah(iuranBulanan)
         );
 
         setText(
@@ -279,7 +279,8 @@ public class LoanApplyFragment extends Fragment {
         );
 
         tvLoanSimulation.setText(
-                "Tanpa biaya admin - dana dicairkan penuh"
+                "Iuran perbulan " + rupiah(iuranBulanan)
+                        + " (1,5%) • Dana dicairkan penuh"
         );
 
         if (cbLoanAgreement != null) {
@@ -304,7 +305,7 @@ public class LoanApplyFragment extends Fragment {
         }
 
         if (!user.isVerified()) {
-            return "Selesaikan verifikasi KYC.";
+            return "Akun belum terverifikasi oleh pengurus.";
         }
 
         if (user.getTunggakanIuran() > 0) {
@@ -383,15 +384,15 @@ public class LoanApplyFragment extends Fragment {
 
         double amount = getAmount();
 
-        // Backend: tanpa biaya admin, dana dicairkan penuh.
-        double adminFee = 0;
+        // Iuran bulanan 1,5% dari pokok pinjaman, dana dicairkan penuh.
+        double iuranBulanan = Math.round(amount * 0.015);
         double disbursed = amount;
 
         new AlertDialog.Builder(requireContext())
                 .setTitle("Konfirmasi Pengajuan")
                 .setMessage(
                         "Nominal pinjaman: " + rupiah(amount)
-                                + "\nBiaya admin: " + rupiah(adminFee)
+                                + "\nIuran perbulan (1,5%): " + rupiah(iuranBulanan)
                                 + "\nDana diterima: " + rupiah(disbursed)
                                 + "\nTotal pengembalian: " + rupiah(amount)
                                 + "\n\nPengajuan akan diperiksa pengurus koperasi."

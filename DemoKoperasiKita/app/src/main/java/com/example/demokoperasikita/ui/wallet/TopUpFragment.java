@@ -545,8 +545,8 @@ public class TopUpFragment extends Fragment {
                         "Nominal top up: "
                                 + formattedAmount
 
-                                + "\n\nSaldo KoperasiPay akan langsung ditambahkan "
-                    + "setelah pengajuan dikirim."
+                                + "\n\nKode verifikasi (OTP) 6 digit "
+                                + "akan dibuat untuk menyelesaikan top up."
                 )
 
                 .setNegativeButton(
@@ -556,7 +556,7 @@ public class TopUpFragment extends Fragment {
 
                 .setPositiveButton(
 
-                        "Ajukan",
+                        "Lanjutkan",
 
                         (dialog, which) ->
 
@@ -607,16 +607,103 @@ public class TopUpFragment extends Fragment {
                 return;
             }
 
-            String pesanSukses = (challenge != null && challenge.message != null && !challenge.message.isEmpty())
+            if (getView() == null) return;
+
+            if (challenge != null && !challenge.butuhOtp) {
+                Toast.makeText(
+                        requireContext(),
+                        challenge.message != null && !challenge.message.isEmpty()
                                 ? challenge.message
-                                : "Top up berhasil. Saldo KoperasiPay langsung bertambah.";
+                                : "Top up berhasil. Saldo KoperasiPay bertambah.",
+                        Toast.LENGTH_LONG
+                ).show();
 
-                        Toast.makeText(requireContext(), pesanSukses, Toast.LENGTH_LONG).show();
+                Navigation.findNavController(
+                        requireView()
+                ).navigateUp();
+                return;
+            }
 
-                        if (getView() != null) {
-                            Navigation.findNavController(requireView()).navigateUp();
-                        }
-                    });
+            showOtpDialog(challenge);
+        });
+    }
+
+    private void showOtpDialog(KoperasiDemoRepository.TopUpChallenge challenge) {
+
+        EditText inputOtp = new EditText(requireContext());
+        inputOtp.setHint("6 digit kode OTP");
+        inputOtp.setInputType(android.text.InputType.TYPE_CLASS_NUMBER);
+        inputOtp.setFilters(new android.text.InputFilter[]{
+                new android.text.InputFilter.LengthFilter(6)
+        });
+
+        StringBuilder message = new StringBuilder(
+                challenge != null && challenge.message != null
+                        ? challenge.message
+                        : "Masukkan kode OTP 6 digit."
+        );
+
+        if (challenge != null
+                && challenge.devOtp != null
+                && !challenge.devOtp.isEmpty()) {
+            inputOtp.setText(challenge.devOtp);
+            message.append("\n\nKode OTP: ").append(challenge.devOtp);
+        }
+
+        new AlertDialog.Builder(requireContext())
+                .setTitle("Verifikasi OTP Top Up")
+                .setMessage(message.toString())
+                .setView(inputOtp)
+                .setNegativeButton("Batal", null)
+                .setPositiveButton("Konfirmasi", (dialog, which) -> {
+
+                    String otp = inputOtp.getText().toString().trim();
+
+                    if (otp.length() != 6) {
+                        Toast.makeText(
+                                requireContext(),
+                                "Kode OTP harus 6 digit.",
+                                Toast.LENGTH_SHORT
+                        ).show();
+                        return;
+                    }
+
+                    submitting = true;
+                    btnSubmitTopUp.setEnabled(false);
+
+                    repository.confirmTopUp(
+                            challenge != null ? challenge.code : "",
+                            otp,
+                            (error, info) -> {
+
+                                submitting = false;
+
+                                if (getView() == null) return;
+
+                                btnSubmitTopUp.setEnabled(true);
+
+                                if (error != null) {
+                                    Toast.makeText(
+                                            requireContext(),
+                                            error,
+                                            Toast.LENGTH_LONG
+                                    ).show();
+                                    return;
+                                }
+
+                                Toast.makeText(
+                                        requireContext(),
+                                        info,
+                                        Toast.LENGTH_LONG
+                                ).show();
+
+                                Navigation.findNavController(
+                                        requireView()
+                                ).navigateUp();
+                            }
+                    );
+                })
+                .show();
     }
 
     // =========================================
@@ -626,36 +713,9 @@ public class TopUpFragment extends Fragment {
     private void showKycRequiredDialog() {
 
         new AlertDialog.Builder(requireContext())
-
-                .setTitle(
-                        "Aktivasi KYC Diperlukan"
-                )
-
-                .setMessage(
-
-                        "Lengkapi verifikasi identitas "
-                                + "sebelum menggunakan layanan Top Up."
-                )
-
-                .setNegativeButton(
-                        "Nanti",
-                        null
-                )
-
-                .setPositiveButton(
-
-                        "Lengkapi KYC",
-
-                        (dialog, which) -> {
-
-                            Navigation.findNavController(
-                                    requireView()
-                            ).navigate(
-                                    R.id.kycVerificationFragment
-                            );
-                        }
-                )
-
+                .setTitle("Akun Belum Terverifikasi")
+                .setMessage("Top Up hanya dapat digunakan oleh anggota yang sudah diverifikasi pengurus koperasi.")
+                .setPositiveButton("Mengerti", null)
                 .show();
     }
 }
