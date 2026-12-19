@@ -95,7 +95,7 @@ public class AdminWebActivity extends AppCompatActivity {
         });
 
         if (SessionStore.hasSession(this)) {
-            webView.loadUrl(baseUrl + "/dashboard");
+            webView.loadUrl(baseUrl + "/admin");
         } else {
             webView.loadUrl(baseUrl + "/mahasiswa");
         }
@@ -126,7 +126,7 @@ public class AdminWebActivity extends AppCompatActivity {
             akun = "{}";
         }
 
-        String target = JSONObject.quote(baseUrl + "/dashboard");
+        String target = JSONObject.quote(baseUrl + "/admin");
         String js = "(function(){try{"
                 + "var token=" + JSONObject.quote(token) + ";"
                 + "var akun=" + JSONObject.quote(akun) + ";"
@@ -135,7 +135,7 @@ public class AdminWebActivity extends AppCompatActivity {
                 + "sessionStorage.setItem('koperasiAdminSession',akun);"
                 + "location.replace(" + target + ");"
                 + "return;}"
-                + "if(location.pathname!=='/dashboard'){location.replace(" + target + ");}"
+                + "if(location.pathname!=='/admin'){location.replace(" + target + ");}"
                 + "}catch(e){}})();";
 
         sesiDisuntik = true;

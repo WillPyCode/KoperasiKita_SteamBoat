@@ -201,11 +201,11 @@ login ulang — serta **Muat Ulang Data** dan **Keluar dari Akun**.
 - Semua pengguna masuk lewat `/mahasiswa` dengan form login yang sama. Sistem
   mendeteksi peran akun secara otomatis: akun mahasiswa tetap di portal
   mahasiswa (`/mahasiswa`), akun pengurus diarahkan ke Dashboard admin di
-  `/dashboard`. Halaman login tidak menampilkan petunjuk apa pun tentang akun
+  `/admin`. Halaman login tidak menampilkan petunjuk apa pun tentang akun
   pengurus.
-- `/dashboard` hanya dapat dibuka dengan sesi admin aktif (tanpa sesi
-  dialihkan ke `/mahasiswa`). URL `/admin` dan `/admin/dashboard` sudah
-  dihapus dan dialihkan ke `/mahasiswa`.
+- `/admin` hanya dapat dibuka dengan sesi admin aktif (tanpa sesi dialihkan ke
+  `/mahasiswa`). Alias lama `/admin/dashboard` dan `/dashboard` dialihkan ke
+  `/admin`.
 - Hash tab (`#katalog`, `#pesanan`, dst.) hanya ditulis setelah login berhasil;
   saat masih di halaman login URL tetap `/mahasiswa`.
 
