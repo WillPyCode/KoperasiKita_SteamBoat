@@ -4,7 +4,7 @@
     <!-- TEMA UTAMA APLIKASI -->
 
     <style name="Base.Theme.DemoKoperasiKita"
-        parent="Theme.Material3.DayNight.NoActionBar">
+        parent="Theme.Material3.Light.NoActionBar">
 
         <item name="colorPrimary">@color/primary</item>
         <item name="colorPrimaryDark">@color/primary_dark</item>
@@ -15,6 +15,16 @@
 
     <style name="Theme.DemoKoperasiKita"
         parent="Base.Theme.DemoKoperasiKita" />
+
+    <!-- INDIKATOR TAB AKTIF BOTTOM NAVIGATION (SESUAI TEMA HIJAU) -->
+
+    <style
+        name="Widget.KoperasiKita.BottomNavIndicator"
+        parent="Widget.Material3.BottomNavigationView.ActiveIndicator">
+        <item name="android:color">@color/kk_mint</item>
+        <item name="android:width">64dp</item>
+        <item name="android:height">32dp</item>
+    </style>
 
     <!-- TEMA KHUSUS POPUP TOOLBAR -->
 

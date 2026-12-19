@@ -1823,6 +1823,7 @@ router.post("/public/register-student", async (req, res, next) => {
                 no_hp = ?, nik = ?, nim = ?, program_studi = ?,
                 status_verifikasi = 'MENUNGGU', alasan_penolakan = NULL,
                 tanggal_terverifikasi = NULL, dihapus_pada = NULL,
+                dibuat_pada = CURRENT_TIMESTAMP,
                 versi_sesi = versi_sesi + 1
           WHERE id = ?`,
         [

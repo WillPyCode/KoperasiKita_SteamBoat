@@ -64,6 +64,7 @@
         android:background="@color/kk_white"
         android:elevation="0dp"
         app:itemIconSize="24dp"
+        app:itemActiveIndicatorStyle="@style/Widget.KoperasiKita.BottomNavIndicator"
         app:itemIconTint="@color/kk_bottom_nav_color"
         app:itemTextColor="@color/kk_bottom_nav_color"
         app:itemHorizontalTranslationEnabled="false"

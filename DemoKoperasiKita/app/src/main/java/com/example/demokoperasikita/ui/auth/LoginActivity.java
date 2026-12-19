@@ -762,12 +762,17 @@ public class LoginActivity extends AppCompatActivity {
         etRegProdi.setAdapter(
                 new ArrayAdapter<>(
                         this,
-                        android.R.layout.simple_list_item_1,
+                        R.layout.item_prodi_dropdown,
                         getResources().getStringArray(R.array.prodi_list)
                 )
         );
 
+        etRegProdi.setThreshold(0);
+        etRegProdi.setTextColor(android.graphics.Color.parseColor("#101328"));
         etRegProdi.setOnClickListener(v -> etRegProdi.showDropDown());
+        etRegProdi.setOnFocusChangeListener((v, fokus) -> {
+            if (fokus) etRegProdi.showDropDown();
+        });
 
         CheckBox cbTerms =
                 dialogView.findViewById(R.id.cbTerms);

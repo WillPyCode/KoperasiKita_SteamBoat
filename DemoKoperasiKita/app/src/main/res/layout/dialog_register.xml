@@ -194,30 +194,25 @@
             android:textSize="13sp"
             android:textStyle="bold" />
 
-        <com.google.android.material.textfield.TextInputLayout
+        <AutoCompleteTextView
+            android:id="@+id/etRegProdi"
             android:layout_width="match_parent"
-            android:layout_height="wrap_content"
+            android:layout_height="50dp"
             android:layout_marginTop="8dp"
-            app:boxBackgroundMode="none"
-            app:hintEnabled="false"
-            app:endIconMode="dropdown_menu">
-
-            <com.google.android.material.textfield.MaterialAutoCompleteTextView
-                android:id="@+id/etRegProdi"
-                android:layout_width="match_parent"
-                android:layout_height="50dp"
-                android:background="@drawable/bg_kk_input"
-                android:backgroundTint="@null"
-                android:paddingStart="14dp"
-                android:paddingEnd="40dp"
-                android:hint="Pilih program studi"
-                android:inputType="none"
-                android:textColor="@color/kk_text_primary"
-                android:textColorHint="@color/kk_placeholder"
-                android:textSize="13sp"
-                android:singleLine="true" />
-
-        </com.google.android.material.textfield.TextInputLayout>
+            android:background="@drawable/bg_kk_input"
+            android:paddingStart="14dp"
+            android:paddingEnd="14dp"
+            android:hint="Pilih program studi"
+            android:inputType="none"
+            android:cursorVisible="false"
+            android:focusable="true"
+            android:clickable="true"
+            android:textColor="#101328"
+            android:textColorHint="@color/kk_placeholder"
+            android:textSize="13sp"
+            android:singleLine="true"
+            android:popupBackground="#FFFFFF"
+            android:dropDownVerticalOffset="4dp" />
 
         <!-- NOMOR WHATSAPP -->
 
