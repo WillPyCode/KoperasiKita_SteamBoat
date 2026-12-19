@@ -1,3 +1,17 @@
 <resources>
     <string name="app_name">KoperasiKita</string>
+    <string-array name="prodi_list">
+        <item>Manajemen</item>
+        <item>Akuntansi</item>
+        <item>Pariwisata</item>
+        <item>Sistem Informasi</item>
+        <item>Teknologi Informasi</item>
+        <item>Teknik Sipil</item>
+        <item>Arsitektur</item>
+        <item>Ilmu Hukum</item>
+        <item>Pendidikan Bahasa Inggris</item>
+        <item>Biologi</item>
+        <item>Gizi</item>
+        <item>Pendidikan Dokter</item>
+    </string-array>
 </resources>

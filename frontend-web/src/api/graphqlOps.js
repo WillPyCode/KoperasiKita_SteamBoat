@@ -380,6 +380,14 @@ export const GRAPHQL_OPS = [
     "body": false
   },
   {
+    "name": "adminDeleteOrders",
+    "kind": "mutation",
+    "method": "DELETE",
+    "path": "/v2/orders",
+    "query": [],
+    "body": true
+  },
+  {
     "name": "adminCreateEvent",
     "kind": "mutation",
     "method": "POST",
@@ -473,7 +481,7 @@ export const GRAPHQL_OPS = [
     "method": "DELETE",
     "path": "/v2/logs",
     "query": [],
-    "body": false
+    "body": true
   },
   {
     "name": "adminCreateAdmin",
@@ -520,6 +528,14 @@ export const GRAPHQL_OPS = [
     "kind": "mutation",
     "method": "PUT",
     "path": "/v2/student/password",
+    "query": [],
+    "body": true
+  },
+  {
+    "name": "studentCancelLoan",
+    "kind": "mutation",
+    "method": "PUT",
+    "path": "/v2/student/emergency-loans/:id/cancel",
     "query": [],
     "body": true
   },

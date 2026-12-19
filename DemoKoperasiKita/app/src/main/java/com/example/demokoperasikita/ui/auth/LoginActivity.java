@@ -14,6 +14,8 @@ import android.view.View;
 import android.view.ViewGroup;
 import android.view.Window;
 import android.view.WindowManager;
+import android.widget.ArrayAdapter;
+import android.widget.AutoCompleteTextView;
 import android.widget.CheckBox;
 import android.widget.EditText;
 import android.widget.LinearLayout;
@@ -754,8 +756,18 @@ public class LoginActivity extends AppCompatActivity {
         EditText etRegConfirm =
                 dialogView.findViewById(R.id.etRegConfirm);
 
-        EditText etRegProdi =
+        AutoCompleteTextView etRegProdi =
                 dialogView.findViewById(R.id.etRegProdi);
+
+        etRegProdi.setAdapter(
+                new ArrayAdapter<>(
+                        this,
+                        android.R.layout.simple_list_item_1,
+                        getResources().getStringArray(R.array.prodi_list)
+                )
+        );
+
+        etRegProdi.setOnClickListener(v -> etRegProdi.showDropDown());
 
         CheckBox cbTerms =
                 dialogView.findViewById(R.id.cbTerms);

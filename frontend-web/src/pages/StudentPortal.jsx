@@ -526,6 +526,10 @@ export default function StudentPortal() {
   const orderCreateRef = useRef(false);
   const checkoutRef = useRef(false);
   const passwordSaveRef = useRef(false);
+  const loanSubmitRef = useRef(false);
+  const loanPayRef = useRef(false);
+  const loanRequestIdRef = useRef("");
+  const loanPayRequestIdRef = useRef("");
   const warningTimerRef = useRef(null);
   const [sidebarCollapsed, setSidebarCollapsed] = useState(() => {
     try {
@@ -554,6 +558,7 @@ export default function StudentPortal() {
   }, [info]);
 
   const [tagihanPajak, setTagihanPajak] = useState(null);
+  const [kunciDenda, setKunciDenda] = useState(null);
   const [pajakQris, setPajakQris] = useState(null);
   const [pajakBusy, setPajakBusy] = useState(false);
 
@@ -709,17 +714,26 @@ export default function StudentPortal() {
   const [tenantAgree, setTenantAgree] = useState(false);
 
   /* Dana darurat */
-  const [loanForm, setLoanForm] = useState({
-    principal: 100000,
-    purpose: "",
-    account: "",
-    dueDate: ""
+  const [loanForm, setLoanForm] = useState(() => {
+    const jatuhTempo = new Date();
+    jatuhTempo.setDate(jatuhTempo.getDate() + 14);
+    return {
+      principal: 100000,
+      purpose: "",
+      account: "",
+      dueDate: jatuhTempo.toISOString().slice(0, 10)
+    };
   });
   const [loanQuote, setLoanQuote] = useState(QUOTE_PINJAMAN_AWAL);
   const [loanAgree, setLoanAgree] = useState(false);
+  const [loanSubmitting, setLoanSubmitting] = useState(false);
+  const [loanPay, setLoanPay] = useState(null);
+  const [loanPayNominal, setLoanPayNominal] = useState("");
+  const [loanPayError, setLoanPayError] = useState("");
+  const [loanPayBusy, setLoanPayBusy] = useState(false);
 
   /* Profil */
-  const [profileForm, setProfileForm] = useState({ nama: "", telepon: "" });
+  const [profileForm, setProfileForm] = useState({ nama: "", telepon: "", prodi: "" });
   const [passwordForm, setPasswordForm] = useState({
     currentPassword: "",
     newPassword: ""
@@ -760,10 +774,12 @@ export default function StudentPortal() {
     try {
       const payload = await studentRequest("/v2/student/bootstrap");
       setTagihanPajak(null);
+      setKunciDenda(payload.lockDenda || null);
       setData(payload);
       setProfileForm({
         nama: payload.profile?.nama || "",
-        telepon: payload.profile?.telepon || ""
+        telepon: payload.profile?.telepon || "",
+        prodi: payload.profile?.prodi || ""
       });
       return payload;
     } catch (err) {
@@ -809,8 +825,8 @@ export default function StudentPortal() {
     if (!tagihanPajak || pajakBusy) return;
 
     const setuju = await konfirmasi({
-      title: "Bayar Iuran Wajib Bulanan",
-      message: `Bayar iuran ${tagihanPajak.periode} sebesar ${rupiah(
+      title: "Bayar Biaya Paket Aplikasi",
+      message: `Bayar Biaya Paket Aplikasi periode ${tagihanPajak.periode} sebesar ${rupiah(
         tagihanPajak.nominal
       )} dari saldo KoperasiPay?`,
       confirmLabel: "Ya, bayar"
@@ -2151,29 +2167,99 @@ export default function StudentPortal() {
     }
   };
 
-  const kembalikanDana = async (item) => {
+  const batalkanPengajuanPinjaman = async (item) => {
+    if (!item) return;
     const setuju = await konfirmasi({
-      title: "Kembalikan Dana Darurat",
-      message: `Kembalikan ${rupiah(
-        item.repayment
-      )} dari saldo KoperasiPay untuk pinjaman ${item.code}?`,
-      confirmLabel: "Ya, kembalikan"
+      title: "Batalkan Pengajuan Pinjaman",
+      message: `Batalkan pengajuan dana darurat ${item.code} sebesar ${rupiah(
+        item.principal
+      )}?`,
+      confirmLabel: "Ya, batalkan",
+      danger: true
     });
-
     if (!setuju) return;
 
     setError("");
     try {
-      await studentRequest(`/v2/student/emergency-loans/${item.id}/bayar`, {
-        method: "POST",
+      await studentRequest(`/v2/student/emergency-loans/${item.id}/cancel`, {
+        method: "PUT",
         body: {}
       });
-      tampilkanToast("Dana dikembalikan", "Pinjaman dana darurat sudah lunas.");
+      tampilkanToast("Pengajuan Dibatalkan", "Pengajuan dana darurat telah dibatalkan.");
       await refreshAll();
     } catch (err) {
       if (!handleAuthError(err)) {
-        setError(err?.message || "Gagal mengembalikan dana darurat.");
+        setError(err?.message || "Gagal membatalkan pengajuan.");
       }
+    }
+  };
+
+  const bukaBayarPinjaman = (item) => {
+    setLoanPay(item);
+    setLoanPayNominal(formatRibuan(item.remaining ?? item.repayment ?? 0));
+    setLoanPayError("");
+    loanPayRequestIdRef.current =
+      globalThis.crypto?.randomUUID?.() ||
+      `bayar-${Date.now()}-${Math.random().toString(36).slice(2)}`;
+  };
+
+  const bayarPinjaman = async (e) => {
+    e.preventDefault();
+    if (!loanPay || loanPayBusy || loanPayRef.current) return;
+    loanPayRef.current = true;
+
+    setLoanPayError("");
+    const sisa = Number(loanPay.remaining ?? loanPay.repayment ?? 0);
+    const saldo = Number(data?.wallet?.saldo || 0);
+    const nominal = angkaDariInput(loanPayNominal);
+
+    if (!Number.isFinite(nominal) || nominal <= 0) {
+      setLoanPayError("Pembayaran gagal: nominal tidak valid.");
+      loanPayRef.current = false;
+      return;
+    }
+
+    if (nominal > saldo) {
+      setLoanPayError("Pembayaran gagal: nominal melebihi saldo KoperasiPay.");
+      loanPayRef.current = false;
+      return;
+    }
+
+    if (nominal > sisa) {
+      setLoanPayError(
+        `Pembayaran gagal: nominal melebihi sisa tagihan ${rupiah(sisa)}.`
+      );
+      loanPayRef.current = false;
+      return;
+    }
+
+    setLoanPayBusy(true);
+    try {
+      const hasil = await studentRequest(
+        `/v2/student/emergency-loans/${loanPay.id}/bayar`,
+        {
+          method: "POST",
+          body: {
+            nominal,
+            requestId: loanPayRequestIdRef.current
+          }
+        }
+      );
+      tampilkanToast(
+        hasil?.lunas ? "Pinjaman Lunas" : "Cicilan Diterima",
+        hasil?.message ||
+          `Pembayaran pinjaman ${loanPay.code} berhasil melalui KoperasiPay.`
+      );
+      setLoanPay(null);
+      loanPayRequestIdRef.current = "";
+      await refreshAll();
+    } catch (err) {
+      if (!handleAuthError(err)) {
+        setLoanPayError(err?.message || "Pembayaran gagal.");
+      }
+    } finally {
+      loanPayRef.current = false;
+      setLoanPayBusy(false);
     }
   };
 
@@ -2435,38 +2521,54 @@ export default function StudentPortal() {
 
   const submitLoan = async (e) => {
     e.preventDefault();
+    if (loanSubmitRef.current) return;
+    loanSubmitRef.current = true;
     setError("");
 
-    const nominal = Math.round(Number(loanForm.principal) || 0);
-
-    if (nominal < loanQuote.min) {
-      setError("Nominal pengajuan minimal Rp50.000.");
-      return;
-    }
-
-    if (nominal > loanQuote.max) {
-      setError("Nominal pengajuan maksimal Rp500.000.");
-      return;
-    }
-
-    if (!loanAgree) {
-      setError("Centang pernyataan pemahaman biaya sebelum mengajukan.");
-      return;
-    }
-
-    const setuju = await konfirmasi({
-      title: "Ajukan Dana Darurat",
-      message: `Ajukan pinjaman ${rupiah(nominal)}? Dana dicairkan penuh; iuran bulanan ditagih terpisah.`,
-      confirmLabel: "Ya, ajukan"
-    });
-
-    if (!setuju) return;
-
     try {
+      const nominal = Math.round(Number(loanForm.principal) || 0);
+
+      if (nominal < loanQuote.min) {
+        setError("Nominal pengajuan minimal Rp50.000.");
+        return;
+      }
+
+      if (nominal > loanQuote.max) {
+        setError("Nominal pengajuan maksimal Rp500.000.");
+        return;
+      }
+
+      if (!loanAgree) {
+        setError("Centang pernyataan pemahaman biaya sebelum mengajukan.");
+        return;
+      }
+
+      const setuju = await konfirmasi({
+        title: "Ajukan Dana Darurat",
+        message: `Ajukan pinjaman ${rupiah(nominal)}? Dana dicairkan penuh; iuran bulanan ditagih terpisah.`,
+        confirmLabel: "Ya, ajukan"
+      });
+
+      if (!setuju) return;
+
+      setLoanSubmitting(true);
+
+      if (!loanRequestIdRef.current) {
+        loanRequestIdRef.current =
+          globalThis.crypto?.randomUUID?.() ||
+          `loan-${Date.now()}-${Math.random().toString(36).slice(2)}`;
+      }
+
       await studentRequest("/v2/student/emergency-loans", {
         method: "POST",
-        body: { ...loanForm, account: "KoperasiPay" }
+        body: {
+          ...loanForm,
+          account: "KoperasiPay",
+          requestId: loanRequestIdRef.current
+        }
       });
+
+      loanRequestIdRef.current = "";
       setLoanForm((prev) => ({ ...prev, purpose: "", account: "" }));
       setLoanAgree(false);
       await refreshAll();
@@ -2474,6 +2576,9 @@ export default function StudentPortal() {
       if (!handleAuthError(err)) {
         setError(err?.message || "Gagal mengajukan dana darurat.");
       }
+    } finally {
+      loanSubmitRef.current = false;
+      setLoanSubmitting(false);
     }
   };
 
@@ -2578,6 +2683,7 @@ export default function StudentPortal() {
 
   const lapak = data?.lapak?.[0];
   const cart = data?.cart || { items: [], groups: [], total: 0, jumlah: 0 };
+  const dendaTerkunci = Boolean(kunciDenda?.locked);
 
   return (
     <div className={`student-shell ${sidebarCollapsed ? "sidebar-collapsed" : ""}${tagihanPajak ? " student-terkunci" : ""}`}>
@@ -2593,8 +2699,18 @@ export default function StudentPortal() {
               <button
                 key={item.name}
                 type="button"
-                disabled={Boolean(tagihanPajak)}
-                className={`${tab === item.name ? "active" : ""}${tagihanPajak ? " is-disabled" : ""}`}
+                disabled={
+                  Boolean(tagihanPajak) ||
+                  (dendaTerkunci &&
+                    !["Dana Darurat", "KoperasiPay"].includes(item.name))
+                }
+                className={`${tab === item.name ? "active" : ""}${
+                  tagihanPajak ||
+                  (dendaTerkunci &&
+                    !["Dana Darurat", "KoperasiPay"].includes(item.name))
+                    ? " is-disabled"
+                    : ""
+                }`}
                 onClick={() => {
                   setTab(item.name);
                   window.scrollTo(0, 0);
@@ -2638,6 +2754,39 @@ export default function StudentPortal() {
       </aside>
 
       <main className="student-main">
+        {dendaTerkunci && !tagihanPajak && (
+          <div
+            className="student-panel"
+            style={{ margin: "16px 30px 0", borderColor: "#f3c2c2" }}
+          >
+            <h2>Akun Dikunci: Denda Keterlambatan</h2>
+            <p>
+              Denda keterlambatan Rp
+              {Number(kunciDenda?.outstanding || 0).toLocaleString("id-ID")}
+              . Denda Rp500/hari dihitung mulai 2 hari setelah jatuh tempo dan
+              tetap berjalan selama akun terkunci. Denda otomatis dipotong dari
+              saldo KoperasiPay saat Anda top up. Menu{" "}
+              <strong>Dana Darurat</strong> dan{" "}
+              <strong>KoperasiPay</strong> tetap dapat dibuka.
+            </p>
+            <div className="module-actions-row" style={{ marginTop: 10 }}>
+              <button
+                type="button"
+                className="student-primary"
+                onClick={() => setTab("KoperasiPay")}
+              >
+                Buka KoperasiPay (Top Up)
+              </button>
+              <button
+                type="button"
+                className="student-secondary"
+                onClick={() => setTab("Dana Darurat")}
+              >
+                Buka Dana Darurat
+              </button>
+            </div>
+          </div>
+        )}
         {tagihanPajak && (
           <div className="student-iuran-shield">
             <div className="student-iuran-card">
@@ -2645,11 +2794,11 @@ export default function StudentPortal() {
                 <Lock size={28} />
               </div>
               <span className="student-lock-tag">Akses Terkunci</span>
-              <h2>Belum Bayar Iuran Bulanan</h2>
+              <h2>Bayar Biaya Paket Aplikasi</h2>
               <p>
-                Periode <strong>{tagihanPajak.periode}</strong> ·{" "}
+                Paket Aplikasi periode <strong>{tagihanPajak.periode}</strong> ·{" "}
                 <strong>{rupiah(tagihanPajak.nominal)}</strong>. Menu portal
-                dinonaktifkan sampai iuran dibayar.
+                dinonaktifkan sampai biaya paket aplikasi dibayar.
               </p>
 
               {pajakQris?.qrDataUrl && (
@@ -5188,7 +5337,7 @@ export default function StudentPortal() {
                   <h2>Pinjaman cepat dengan biaya transparan</h2>
                   <p>
                     Nominal Rp50.000-Rp500.000. Dana dicairkan penuh tanpa
-                    potongan di muka. Iuran wajib bulanan 5% dari pokok pinjaman aktif (minimal Rp1.000) ditagih terpisah.
+                    potongan di muka. Iuran wajib bulanan 1,5% dari pokok pinjaman aktif (minimal Rp1.000) ditagih terpisah.
                   </p>
                 </div>
                 <HandCoins size={58} strokeWidth={1.4} />
@@ -5248,7 +5397,11 @@ export default function StudentPortal() {
                       </div>
                       <div className="module-fee-row">
                         <span>Iuran bulanan (sebelum lunas)</span>
-                        <strong>Ditagih tiap bulan</strong>
+                        <strong>
+                          {loanForm.principal > 0
+                            ? `- ${rupiah(Math.max(1000, Math.round(Number(loanForm.principal) * 0.015)))} / bulan`
+                            : "- Rp0 / bulan"}
+                        </strong>
                       </div>
                       <div className="module-fee-row">
                         <span>Dana diterima</span>
@@ -5280,7 +5433,7 @@ export default function StudentPortal() {
                       setelah disetujui pengurus.
                     </p>
 
-                    <label>Jatuh Tempo (opsional)</label>
+                    <label>Jatuh Tempo</label>
                     <input
                       type="date"
                       value={loanForm.dueDate}
@@ -5290,6 +5443,7 @@ export default function StudentPortal() {
                           dueDate: e.target.value
                         }))
                       }
+                      required
                     />
 
                     <label className="student-checkbox">
@@ -5309,8 +5463,12 @@ export default function StudentPortal() {
                       </span>
                     </label>
 
-                    <button className="student-primary" type="submit">
-                      Ajukan Dana Darurat
+                    <button
+                      className="student-primary"
+                      type="submit"
+                      disabled={loanSubmitting}
+                    >
+                      {loanSubmitting ? "Mengajukan..." : "Ajukan Dana Darurat"}
                     </button>
                   </form>
                 </section>
@@ -5332,16 +5490,44 @@ export default function StudentPortal() {
                     )}
 
                     {(data?.loans || []).map((item) => (
-                      <article className="student-order-card" key={item.id}>
+                      <article
+                        className="student-order-card"
+                        key={item.id}
+                        style={{ position: "relative" }}
+                      >
                         <div className="student-order-head">
                           <div>
                             <span className="student-chip">{item.code}</span>
                             <h3>{rupiah(item.principal)}</h3>
                             <p>{item.purpose}</p>
                           </div>
-                          <span className={`module-status ${item.status}`}>
-                            {item.statusLabel}
-                          </span>
+                          <div style={{ display: "flex", alignItems: "center", gap: 8 }}>
+                            {item.status === "pending" && (
+                              <button
+                                type="button"
+                                title="Batalkan pengajuan"
+                                aria-label={`Batalkan pengajuan ${item.code}`}
+                                onClick={() => batalkanPengajuanPinjaman(item)}
+                                style={{
+                                  border: "none",
+                                  background: "#fee2e2",
+                                  color: "#b91c1c",
+                                  borderRadius: 999,
+                                  width: 30,
+                                  height: 30,
+                                  display: "inline-flex",
+                                  alignItems: "center",
+                                  justifyContent: "center",
+                                  cursor: "pointer"
+                                }}
+                              >
+                                <X size={16} />
+                              </button>
+                            )}
+                            <span className={`module-status ${item.status}`}>
+                              {item.statusLabel}
+                            </span>
+                          </div>
                         </div>
                         <div className="student-loan-detail">
                           <span>Diterima {rupiah(item.disbursed)}</span>
@@ -5352,20 +5538,76 @@ export default function StudentPortal() {
                           <p className="module-hint">Catatan admin: {item.adminNote}</p>
                         )}
 
-                        {["approved", "disbursed"].includes(item.status) && (
-                          <div className="module-actions-row" style={{ marginTop: 10 }}>
-                            <button
-                              type="button"
-                              className="module-btn primary"
-                              onClick={() => kembalikanDana(item)}
-                            >
-                              <HandCoins size={15} /> Kembalikan Dana
-                            </button>
-                          </div>
-                        )}
                       </article>
                     ))}
                   </div>
+
+                  {(data?.loans || []).some((item) =>
+                    ["approved", "disbursed"].includes(item.status)
+                  ) && (
+                    <div style={{ marginTop: 18 }}>
+                      <div className="student-section-head">
+                        <div>
+                          <h2>Tagihan Pinjaman</h2>
+                          <p>Pembayaran melalui saldo KoperasiPay.</p>
+                        </div>
+                      </div>
+                      <div className="student-order-list">
+                        {(data?.loans || [])
+                          .filter((item) =>
+                            ["approved", "disbursed"].includes(item.status)
+                          )
+                          .map((item) => (
+                            <article className="student-order-card" key={`tagihan-${item.id}`}>
+                              <div className="student-order-head">
+                                <div>
+                                  <span className="student-chip">
+                                    Tagihan · {item.code}
+                                  </span>
+                                  <h3>{rupiah(item.remaining ?? item.repayment)}</h3>
+                                  <p>
+                                    Sisa tagihan pinjaman. Bisa dicicil atau
+                                    dilunasi melalui saldo KoperasiPay.
+                                  </p>
+                                </div>
+                                <span className="module-status approved">
+                                  Belum Lunas
+                                </span>
+                              </div>
+                              <div className="student-loan-detail">
+                                <span>
+                                  Total {rupiah(item.repayment)}
+                                </span>
+                                <span>
+                                  Sudah dibayar {rupiah(item.paid || 0)}
+                                </span>
+                                <span>
+                                  Sisa {rupiah(item.remaining ?? item.repayment)}
+                                </span>
+                                <span>
+                                  Saldo KoperasiPay:{" "}
+                                  {rupiah(data?.wallet?.saldo || 0)}
+                                </span>
+                                <span>Jatuh tempo {item.dueDateLabel}</span>
+                                <span>
+                                  Denda keterlambatan:{" "}
+                                  {rupiah(item.dendaOutstanding || 0)}
+                                </span>
+                              </div>
+                              <div className="module-actions-row" style={{ marginTop: 10 }}>
+                                <button
+                                  type="button"
+                                  className="module-btn primary"
+                                  onClick={() => bukaBayarPinjaman(item)}
+                                >
+                                  <HandCoins size={15} /> Bayar
+                                </button>
+                              </div>
+                            </article>
+                          ))}
+                      </div>
+                    </div>
+                  )}
                 </section>
               </div>
             </>
@@ -5454,6 +5696,29 @@ export default function StudentPortal() {
                     }
                     autoComplete="tel"
                   />
+                  <label>Program Studi</label>
+                  <select
+                    value={profileForm.prodi}
+                    onChange={(e) =>
+                      setProfileForm((prev) => ({
+                        ...prev,
+                        prodi: e.target.value
+                      }))
+                    }
+                  >
+                    <option value="">Pilih program studi</option>
+                    {profileForm.prodi &&
+                      !UIB_PRODI_LIST.includes(profileForm.prodi) && (
+                        <option value={profileForm.prodi}>
+                          {profileForm.prodi}
+                        </option>
+                      )}
+                    {UIB_PRODI_LIST.map((prodi) => (
+                      <option key={prodi} value={prodi}>
+                        {prodi}
+                      </option>
+                    ))}
+                  </select>
                   <button className="student-primary" type="submit">
                     Simpan Profil
                   </button>
@@ -6210,6 +6475,95 @@ export default function StudentPortal() {
                 Lihat Pesanan
               </button>
             </div>
+          </section>
+        </div>
+      )}
+
+      {loanPay && (
+        <div className="anggota-modal-overlay" onClick={() => setLoanPay(null)}>
+          <section
+            className="anggota-modal student-confirm-pay"
+            onClick={(e) => e.stopPropagation()}
+            role="dialog"
+            aria-modal="true"
+          >
+            <div className="anggota-modal-header">
+              <div>
+                <span className="student-chip">Tagihan Pinjaman</span>
+                <h2>Bayar Pinjaman</h2>
+                <p>Pembayaran diproses melalui saldo KoperasiPay Anda.</p>
+              </div>
+              <button
+                type="button"
+                onClick={() => setLoanPay(null)}
+                aria-label="Tutup"
+              >
+                <X size={20} />
+              </button>
+            </div>
+
+            <form className="student-form" onSubmit={bayarPinjaman}>
+              <div className="student-lookup-box">
+                <strong>Pinjaman {loanPay.code}</strong>
+                <span>Total tagihan: {rupiah(loanPay.repayment)}</span>
+                <span>Sudah dibayar: {rupiah(loanPay.paid || 0)}</span>
+                <span>
+                  Sisa tagihan: {rupiah(loanPay.remaining ?? loanPay.repayment)}
+                </span>
+                <span>
+                  Saldo KoperasiPay: {rupiah(data?.wallet?.saldo || 0)}
+                </span>
+                <span>
+                  Denda keterlambatan:{" "}
+                  {rupiah(loanPay.dendaOutstanding || 0)}
+                </span>
+              </div>
+
+              <label>Nominal Cicilan</label>
+              <div className="student-price-field">
+                <span>Rp</span>
+                <input
+                  type="text"
+                  inputMode="numeric"
+                  value={formatRibuan(loanPayNominal)}
+                  onChange={(e) => {
+                    setLoanPayNominal(formatRibuan(e.target.value));
+                    setLoanPayError("");
+                  }}
+                  placeholder="0"
+                  required
+                />
+              </div>
+
+              <p className="module-hint">
+                Pembayaran melalui saldo KoperasiPay. Boleh dicicil: masukkan
+                nominal sebagian atau seluruh sisa tagihan. Nominal tidak boleh
+                melebihi saldo KoperasiPay maupun sisa tagihan.
+              </p>
+
+              {loanPayError && (
+                <p className="student-error" role="alert">
+                  {loanPayError}
+                </p>
+              )}
+
+              <div className="anggota-modal-footer">
+                <button
+                  type="button"
+                  className="student-secondary"
+                  onClick={() => setLoanPay(null)}
+                >
+                  Batal
+                </button>
+                <button
+                  type="submit"
+                  className="student-primary"
+                  disabled={loanPayBusy}
+                >
+                  {loanPayBusy ? "Memproses..." : "Bayar Cicilan via KoperasiPay"}
+                </button>
+              </div>
+            </form>
           </section>
         </div>
       )}

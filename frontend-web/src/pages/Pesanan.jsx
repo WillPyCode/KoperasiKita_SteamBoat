@@ -40,11 +40,14 @@ export default function Pesanan() {
     members,
     products,
     saveOrder,
-    deleteOrder
+    deleteOrder,
+    deleteOrders
   } = useKoperasi();
 
   const [filter, setFilter] = useState("all");
   const [search, setSearch] = useState("");
+  const [checkedIds, setCheckedIds] = useState([]);
+  const [deleting, setDeleting] = useState(false);
   const [selected, setSelected] = useState(null);  const [modal, setModal] = useState(false);
   const [form, setForm] = useState(emptyForm);
   const [saving, setSaving] = useState(false);
@@ -66,6 +69,59 @@ export default function Pesanan() {
       return matchStatus && matchSearch;
     });
   }, [orders, filter, search]);
+
+  const semuaTerpilih =
+    filtered.length > 0 &&
+    filtered.every((item) => checkedIds.includes(item.id));
+
+  const togglePilih = (id) => {
+    setCheckedIds((prev) =>
+      prev.includes(id)
+        ? prev.filter((item) => item !== id)
+        : [...prev, id]
+    );
+  };
+
+  const togglePilihSemua = () => {
+    const ids = filtered.map((item) => item.id);
+    if (semuaTerpilih) {
+      setCheckedIds((prev) => prev.filter((id) => !ids.includes(id)));
+    } else {
+      setCheckedIds((prev) => Array.from(new Set([...prev, ...ids])));
+    }
+  };
+
+  const hapusTerpilih = async () => {
+    const ids = checkedIds.filter((id) =>
+      orders.some((item) => item.id === id)
+    );
+
+    if (ids.length === 0) return;
+
+    const setuju = await konfirmasi({
+      title: "Hapus Pesanan Terpilih",
+      message: `Hapus ${ids.length} pesanan yang dipilih? Tindakan ini tidak dapat dibatalkan.`,
+      confirmLabel: "Ya, hapus",
+      danger: true
+    });
+
+    if (!setuju) return;
+
+    setError("");
+    setDeleting(true);
+
+    try {
+      await deleteOrders(ids);
+      setCheckedIds([]);
+      if (selected && ids.includes(selected.id)) {
+        setSelected(null);
+      }
+    } catch (err) {
+      setError(err?.message || "Gagal menghapus pesanan terpilih.");
+    } finally {
+      setDeleting(false);
+    }
+  };
 
   const removeOrder = async (item) => {
     const setuju = await konfirmasi({
@@ -181,6 +237,21 @@ export default function Pesanan() {
             </option>
           ))}
         </select>
+
+        <button
+          type="button"
+          className="anggota-primary"
+          onClick={hapusTerpilih}
+          disabled={checkedIds.length === 0 || deleting}
+          title={
+            checkedIds.length === 0
+              ? "Centang pesanan yang ingin dihapus."
+              : `Hapus ${checkedIds.length} pesanan yang dipilih`
+          }
+        >
+          <Trash2 size={16} />
+          {deleting ? "Menghapus..." : `Hapus Terpilih (${checkedIds.length})`}
+        </button>
       </div>
 
       <section className="anggota-table-card">
@@ -188,7 +259,18 @@ export default function Pesanan() {
           <table className="anggota-table">
             <thead>
               <tr>
-                <th>No</th>
+                <th>
+                  <label style={{ display: "inline-flex", alignItems: "center", gap: 8 }}>
+                    <input
+                      type="checkbox"
+                      aria-label="Pilih semua pesanan yang ditampilkan"
+                      checked={semuaTerpilih}
+                      onChange={togglePilihSemua}
+                      disabled={filtered.length === 0}
+                    />
+                    No
+                  </label>
+                </th>
                 <th>Kode</th>
                 <th>Pembeli</th>
                 <th>Produk</th>
@@ -213,7 +295,17 @@ export default function Pesanan() {
               ) : (
                 filtered.map((item, index) => (
                   <tr key={item.id}>
-                    <td>{index + 1}</td>
+                    <td>
+                      <label style={{ display: "inline-flex", alignItems: "center", gap: 8 }}>
+                        <input
+                          type="checkbox"
+                          aria-label={`Pilih pesanan ${item.kode}`}
+                          checked={checkedIds.includes(item.id)}
+                          onChange={() => togglePilih(item.id)}
+                        />
+                        {index + 1}
+                      </label>
+                    </td>
                     <td>{item.kode}</td>
                     <td>{item.pembeli}</td>
                     <td>{item.produk || "-"}</td>

@@ -12,14 +12,14 @@
  */
 const daftar = [];
 
-function op(kind, method, path, name, query = []) {
+function op(kind, method, path, name, query = [], body) {
   daftar.push({
     name,
     kind,
     method,
     path,
     query,
-    body: !["GET", "DELETE"].includes(method),
+    body: body === undefined ? !["GET", "DELETE"].includes(method) : Boolean(body),
   });
 }
 
@@ -92,6 +92,7 @@ op("mutation", "POST", "/v2/orders", "adminCreateOrder");
 op("mutation", "PUT", "/v2/orders/:id/status", "adminUpdateOrderStatus");
 op("mutation", "PUT", "/v2/orders/:id", "adminUpdateOrder");
 op("mutation", "DELETE", "/v2/orders/:id", "adminDeleteOrder");
+op("mutation", "DELETE", "/v2/orders", "adminDeleteOrders", [], true);
 
 op("mutation", "POST", "/v2/events", "adminCreateEvent");
 op("mutation", "PUT", "/v2/events/:id", "adminUpdateEvent");
@@ -107,7 +108,7 @@ op("mutation", "DELETE", "/v2/emergency-loans/:id", "adminDeleteLoan");
 
 op("mutation", "POST", "/v2/logs", "adminCreateLog");
 op("mutation", "DELETE", "/v2/logs/:id", "adminDeleteLog");
-op("mutation", "DELETE", "/v2/logs", "adminClearLogs");
+op("mutation", "DELETE", "/v2/logs", "adminClearLogs", [], true);
 
 op("mutation", "POST", "/v2/admins", "adminCreateAdmin");
 op("mutation", "PUT", "/v2/admins/:id", "adminUpdateAdmin");
@@ -118,6 +119,7 @@ op("mutation", "PUT", "/v2/wallet-topups/:id/status", "adminUpdateWalletTopup");
 /* ---------- MUTATION: MAHASISWA ---------- */
 op("mutation", "PUT", "/v2/student/profile", "studentUpdateProfile");
 op("mutation", "PUT", "/v2/student/password", "studentChangePassword");
+op("mutation", "PUT", "/v2/student/emergency-loans/:id/cancel", "studentCancelLoan");
 
 op("mutation", "POST", "/v2/student/lapak", "studentCreateLapak");
 op("mutation", "PUT", "/v2/student/lapak/:id", "studentUpdateLapak");

@@ -9,6 +9,7 @@ public class User {
     private String statusVerifikasi; // "BELUM_VERIF", "MENUNGGU_VERIFIKASI", "TERVERIFIKASI", "DITOLAK", "MENUNGGU_UPGRADE"
     private String nik;
     private String nim;
+    private String prodi;
     private String fotoKtpUri;
     private String fotoKtmUri;
     private String buktiJaminanUri;
@@ -69,6 +70,9 @@ public class User {
 
     public String getNim() { return nim; }
     public void setNim(String nim) { this.nim = nim; }
+
+    public String getProdi() { return prodi; }
+    public void setProdi(String prodi) { this.prodi = prodi; }
 
     public String getFotoKtpUri() { return fotoKtpUri; }
     public void setFotoKtpUri(String fotoKtpUri) { this.fotoKtpUri = fotoKtpUri; }

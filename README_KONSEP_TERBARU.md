@@ -260,7 +260,7 @@ disbursed   = principal  (dicairkan penuh)
 repayment   = principal
 ```
 
-Catatan implementasi: iuran wajib bulanan peminjam = 5% x total pokok pinjaman aktif (minimal Rp1.000/bulan, `pajak_bulanan`) dan dicatat sebagai `pendapatan_admin` pada `kas_koperasi`; pencairan/pengembalian pinjaman memperbarui `total_pinjaman_aktif`.
+Catatan implementasi: iuran wajib bulanan peminjam = 1,5% x total pokok pinjaman aktif (minimal Rp1.000/bulan, `pajak_bulanan`) dan dicatat sebagai `pendapatan_admin` pada `kas_koperasi`; pencairan/pengembalian pinjaman memperbarui `total_pinjaman_aktif`.
 
 ## 8. Checklist uji end-to-end
 

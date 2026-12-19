@@ -332,6 +332,7 @@ public class KoperasiDemoRepository {
 
             user.setNim(profile.optString("nim", ""));
             user.setNik(profile.optString("nik", ""));
+            user.setProdi(profile.optString("prodi", ""));
             user.setSaldoTertahan(wallet.optDouble("tertahan", 0));
             user.setTunggakanIuran(wallet.optDouble("tunggakan", 0));
             user.setTanggalRegistrasi(parseIsoTime(profile.optString("tanggalDaftar", "")));

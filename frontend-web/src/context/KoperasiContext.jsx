@@ -242,6 +242,11 @@ export function KoperasiProvider({ children }) {
     [run]
   );
 
+  const deleteOrders = useCallback(
+    (ids) => run("/v2/orders", { method: "DELETE", body: { ids } }),
+    [run]
+  );
+
   /* ---------------- EVENT & TENANT ---------------- */
 
   const saveEvent = useCallback(
@@ -459,6 +464,7 @@ export function KoperasiProvider({ children }) {
     updateOrder,
     updateOrderStatus,
     deleteOrder,
+    deleteOrders,
 
     saveEvent,
     deleteEvent,

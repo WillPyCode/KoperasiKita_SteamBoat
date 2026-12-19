@@ -37,6 +37,7 @@ public class ProfileFragment extends Fragment {
 
     private TextView tvProfileNik;
     private TextView tvProfileNim;
+    private TextView tvProfileProdi;
     private TextView tvProfileAge;
 
     private TextView tvProfileTier1;
@@ -138,6 +139,10 @@ public class ProfileFragment extends Fragment {
 
         tvProfileNim = view.findViewById(
                 R.id.tvProfileNim
+        );
+
+        tvProfileProdi = view.findViewById(
+                R.id.tvProfileProdi
         );
 
         tvProfileAge = view.findViewById(
@@ -246,6 +251,15 @@ public class ProfileFragment extends Fragment {
                     tvProfileNim.setText(
                             safeText(
                                     user.getNim(),
+                                    "-"
+                            )
+                    );
+
+                    // PROGRAM STUDI
+
+                    tvProfileProdi.setText(
+                            safeText(
+                                    user.getProdi(),
                                     "-"
                             )
                     );
@@ -895,6 +909,8 @@ public class ProfileFragment extends Fragment {
         tvProfileNik.setText("-");
 
         tvProfileNim.setText("-");
+
+        tvProfileProdi.setText("-");
 
         tvProfileAge.setText("-");
 
