@@ -25,6 +25,7 @@ import MasterMahasiswa from "./MasterMahasiswa";
 import Pesanan from "./Pesanan";
 import TopUp from "./TopUp";
 import DanaDarurat from "./DanaDarurat";
+import LaporanKeuangan from "./LaporanKeuangan";
 import Marketplace from "./Marketplace";
 import EventTenant from "./EventTenant";
 import AuditLog from "./AuditLog";
@@ -50,6 +51,7 @@ const adminPages = [
   { name: "Top Up Saldo", component: TopUp },
   { name: "Pesanan & Pembayaran", component: Pesanan },
   { name: "Dana Darurat", component: DanaDarurat },
+  { name: "Laporan Keuangan", component: LaporanKeuangan },
   { name: "Marketplace", component: Marketplace },
   { name: "Event Tenant", component: EventTenant },
   { name: "Audit Log", component: AuditLog },

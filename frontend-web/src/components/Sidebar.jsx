@@ -19,6 +19,7 @@ export default function Sidebar({ active, onMenuClick }) {
     { name: "Top Up Saldo", icon: Wallet },
     { name: "Pesanan & Pembayaran", icon: Wallet },
     { name: "Dana Darurat", icon: FileText },
+    { name: "Laporan Keuangan", icon: Wallet },
     { name: "Marketplace", icon: Store },
     { name: "Event Tenant", icon: CalendarDays },
     { name: "Audit Log", icon: ShieldCheck },

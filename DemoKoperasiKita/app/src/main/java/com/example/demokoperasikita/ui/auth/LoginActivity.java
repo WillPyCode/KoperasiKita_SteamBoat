@@ -1011,7 +1011,7 @@ public class LoginActivity extends AppCompatActivity {
                 "BR-04, BR-06, BR-07",
 
                 "\u2022 Pinjaman dana darurat dicairkan penuh tanpa biaya admin (0%)."
-                + "\n\n\u2022 Iuran wajib bulanan peminjam = 5% x total pokok pinjaman aktif "
+                + "\n\n\u2022 Iuran wajib bulanan peminjam = 1,5% x total pokok pinjaman aktif "
                 + "(minimal Rp1.000/bulan)."
 
                 + "\n\n\u2022 Pengembalian dana darurat sebesar pokok pinjaman "
@@ -1056,13 +1056,15 @@ public class LoginActivity extends AppCompatActivity {
 
                 "BR-08, BR-09, BR-10",
 
-                "• Khusus Mahasiswa Terverifikasi "
-                        + "dengan Plafon Personal maksimal 2x "
-                        + "(Jaminan + Simpanan Wajib)."
+                "\u2022 Pinjaman dana darurat Rp50.000 - Rp500.000, "
+                        + "dicairkan penuh tanpa biaya admin dan bunga (0%)."
 
-                        + "\n\n• Pengaman Kas Koperasi membatasi "
-                        + "total pinjaman aktif maksimal 75% "
-                        + "dari total Kas Koperasi."
+                        + "\n\n\u2022 Iuran wajib bulanan peminjam = 1,5% x total pokok pinjaman aktif "
+                        + "(minimal Rp1.000/bulan), dibayar terpisah dari pokok."
+
+                        + "\n\n\u2022 Pengembalian pokok dapat dilunasi penuh atau dicicil "
+                        + "dari saldo KoperasiPay. Denda keterlambatan Rp500/hari mulai H+2 "
+                        + "setelah jatuh tempo; akun terkunci bila saldo tidak cukup."
         );
 
         // TOMBOL SILANG

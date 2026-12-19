@@ -1097,7 +1097,7 @@
                     android:autoSizeMaxTextSize="12sp"
                     android:maxLines="1"
                     android:ellipsize="end"
-                                tools:text="Total Kas: Rp135.000\n\nPinjaman Aktif: Rp0\n\nBatas Maksimal 75%: Rp101.250" />
+                                tools:text="Total Kas: Rp135.000\n\nPinjaman Aktif: Rp0" />
 
                         </LinearLayout>
 

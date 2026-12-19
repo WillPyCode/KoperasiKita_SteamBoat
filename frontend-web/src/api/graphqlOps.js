@@ -35,6 +35,16 @@ export const GRAPHQL_OPS = [
     "body": false
   },
   {
+    "name": "adminFinanceReport",
+    "kind": "query",
+    "method": "GET",
+    "path": "/v2/finance/report",
+    "query": [
+      "periode"
+    ],
+    "body": false
+  },
+  {
     "name": "publicQris",
     "kind": "query",
     "method": "GET",

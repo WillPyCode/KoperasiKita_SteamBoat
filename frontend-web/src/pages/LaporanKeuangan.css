@@ -1,0 +1,244 @@
+/* =========================
+   LAPORAN KEUANGAN ADMIN
+   ========================= */
+
+.lapkeu-page {
+  display: flex;
+  flex-direction: column;
+  gap: 14px;
+  min-width: 0;
+}
+
+.lapkeu-chips {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 8px;
+}
+
+.lapkeu-chip {
+  border: 1px solid #c5c9df;
+  background: #ffffff;
+  color: #005456;
+  border-radius: 999px;
+  padding: 8px 16px;
+  font-size: 13px;
+  font-weight: 600;
+  font-family: inherit;
+  line-height: 1.2;
+  cursor: pointer;
+  transition: background 0.15s ease, color 0.15s ease, border-color 0.15s ease;
+}
+
+.lapkeu-chip:hover {
+  border-color: #006b53;
+  background: #e9f8f3;
+}
+
+.lapkeu-chip.active {
+  background: #006b53;
+  border-color: #006b53;
+  color: #ffffff;
+}
+
+.lapkeu-state {
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  gap: 10px;
+  text-align: center;
+  background: #ffffff;
+  border: 1px solid #e2e8f0;
+  border-radius: 16px;
+  padding: 28px 18px;
+  color: #475569;
+  font-size: 13.5px;
+}
+
+.lapkeu-state strong {
+  color: #101328;
+  font-size: 15px;
+}
+
+.lapkeu-state.error {
+  border-color: #fecaca;
+  background: #fef2f2;
+  color: #b91c1c;
+}
+
+.lapkeu-retry {
+  border: none;
+  border-radius: 10px;
+  padding: 9px 18px;
+  background: #006b53;
+  color: #ffffff;
+  font-weight: 600;
+  font-size: 13px;
+  font-family: inherit;
+  cursor: pointer;
+}
+
+.lapkeu-retry:hover {
+  background: #005456;
+}
+
+.lapkeu-section {
+  background: #ffffff;
+  border: 1px solid #e2e8f0;
+  border-radius: 16px;
+  padding: 16px 18px 18px;
+  box-shadow: 0 1px 2px rgba(15, 23, 42, 0.04);
+  min-width: 0;
+}
+
+.lapkeu-section-head {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  margin-bottom: 12px;
+}
+
+.lapkeu-section-icon {
+  width: 34px;
+  height: 34px;
+  border-radius: 10px;
+  background: #e9f8f3;
+  color: #006b53;
+  display: grid;
+  place-items: center;
+  flex: none;
+}
+
+.lapkeu-section-head h2 {
+  margin: 0;
+  font-size: 16px;
+  font-weight: 700;
+  letter-spacing: -0.2px;
+  color: #101328;
+}
+
+.lapkeu-grid {
+  display: grid;
+  grid-template-columns: repeat(auto-fit, minmax(165px, 1fr));
+  gap: 10px;
+}
+
+.lapkeu-cell {
+  background: #f6fbf9;
+  border: 1px solid #e3f1ec;
+  border-radius: 12px;
+  padding: 12px 14px;
+  min-width: 0;
+  display: flex;
+  flex-direction: column;
+  gap: 4px;
+}
+
+.lapkeu-cell span {
+  font-size: 11.5px;
+  line-height: 1.3;
+  color: #62697b;
+}
+
+.lapkeu-cell strong {
+  font-size: 16px;
+  font-weight: 700;
+  line-height: 1.3;
+  color: #101328;
+  overflow-wrap: anywhere;
+}
+
+.lapkeu-cell.total {
+  background: linear-gradient(135deg, #e9f8f3, #d4f0e7);
+  border-color: #b9e2d6;
+}
+
+.lapkeu-cell.total strong {
+  color: #005456;
+}
+
+.lapkeu-cell.warn strong {
+  color: #946200;
+}
+
+.lapkeu-grid .lapkeu-cell.full {
+  grid-column: 1 / -1;
+  flex-direction: row;
+  align-items: center;
+  justify-content: space-between;
+  gap: 12px;
+}
+
+.lapkeu-grid .lapkeu-cell.full strong {
+  font-size: 18px;
+  white-space: nowrap;
+}
+
+.lapkeu-foot {
+  display: flex;
+  justify-content: space-between;
+  gap: 10px;
+  flex-wrap: wrap;
+  font-size: 12px;
+  line-height: 1.5;
+  color: #64748b;
+  padding: 0 2px 4px;
+}
+
+.lapkeu-head-actions {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  flex-wrap: wrap;
+}
+
+.lapkeu-refresh {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  border: 1px solid #c5c9df;
+  background: #ffffff;
+  color: #005456;
+  border-radius: 10px;
+  padding: 7px 12px;
+  font-size: 12.5px;
+  font-weight: 600;
+  font-family: inherit;
+  cursor: pointer;
+}
+
+.lapkeu-refresh:hover {
+  background: #e9f8f3;
+  border-color: #006b53;
+}
+
+.lapkeu-refresh:disabled {
+  opacity: 0.6;
+  cursor: default;
+}
+
+@media (max-width: 560px) {
+  .lapkeu-grid {
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+  }
+
+  .lapkeu-section {
+    padding: 14px 12px 14px;
+  }
+
+  .lapkeu-cell {
+    padding: 10px 11px;
+  }
+
+  .lapkeu-cell strong {
+    font-size: 14px;
+  }
+
+  .lapkeu-grid .lapkeu-cell.full strong {
+    font-size: 15px;
+  }
+
+  .lapkeu-chip {
+    padding: 7px 12px;
+    font-size: 12px;
+  }
+}

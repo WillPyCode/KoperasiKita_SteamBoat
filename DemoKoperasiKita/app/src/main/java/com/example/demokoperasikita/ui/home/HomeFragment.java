@@ -481,21 +481,12 @@ public class HomeFragment extends Fragment {
                             KoperasiDemoRepository.formatRupiah(
                                     pool.getTotalPinjamanAktif()
                             );
-
-                    String batasPinjaman =
-                            KoperasiDemoRepository.formatRupiah(
-                                    pool.getPoolLimit75()
-                            );
-
-                    String poolText =
+String poolText =
 
                             "Total Kas: " + totalKas
 
                                     + "\n\nPinjaman Aktif: "
-                                    + pinjamanAktif
-
-                                    + "\n\nBatas Maksimal 75%: "
-                                    + batasPinjaman;
+                                    + pinjamanAktif;
 
                     tvKasPoolDetail.setText(poolText);
                 }

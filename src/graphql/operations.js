@@ -28,6 +28,7 @@ op("query", "GET", "/health", "health");
 op("query", "GET", "/v2/bootstrap", "adminBootstrap");
 op("query", "GET", "/v2/profile", "adminProfile");
 op("query", "GET", "/v2/emergency-loans/quote", "adminLoanQuote", ["principal"]);
+op("query", "GET", "/v2/finance/report", "adminFinanceReport", ["periode"]);
 
 op("query", "GET", "/v2/public/qris/:token", "publicQris");
 op("query", "GET", "/v2/public/qris-grup/:grup", "publicQrisGrup");

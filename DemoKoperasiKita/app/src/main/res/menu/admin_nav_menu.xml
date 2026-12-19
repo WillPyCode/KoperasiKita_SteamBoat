@@ -17,6 +17,10 @@
         android:icon="@drawable/ic_loan"
         android:title="Pinjaman" />
     <item
+        android:id="@+id/admin_nav_laporan"
+        android:icon="@drawable/ic_kk_report"
+        android:title="Laporan" />
+    <item
         android:id="@+id/admin_nav_account"
         android:icon="@drawable/ic_profile"
         android:title="Akun" />

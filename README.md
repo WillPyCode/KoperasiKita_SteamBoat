@@ -173,8 +173,28 @@ powershell -ExecutionPolicy Bypass -File scripts\build-apk-download.ps1
 
 Panel admin di Android memakai akun admin yang sama dengan web: tab Beranda
 (tenant event), Anggota (verifikasi), Pesanan (proses/konfirmasi/tolak),
-Pinjaman (setujui/cairkan/lunas), dan Akun (muat ulang, buka panel admin web,
-keluar).
+Pinjaman (setujui/cairkan/lunas + ringkasan dibayar/sisa/denda), **Laporan**
+(laporan keuangan dengan filter periode), dan Akun (muat ulang, buka panel
+admin web, keluar).
+
+## Laporan Keuangan Admin
+
+Web admin (menu **Laporan Keuangan**) dan Android admin (tab **Laporan**)
+memakai satu sumber data yang sama:
+
+- REST (Android): `GET /api/v2/finance/report?periode=YYYY-MM` (kosong = semua waktu)
+- GraphQL (Web): `adminFinanceReport(periode: String)`
+
+Isinya: posisi kas koperasi (snapshot `kas_koperasi`: uang jaminan, simpanan
+wajib, pinjaman aktif, pendapatan admin, total kas), arus iuran bulanan
+(diterima, lunas, tunggakan), pinjaman dana darurat (pengajuan per status,
+total dicairkan, total dilunasi, denda diterima, denda tertunggak), dan
+marketplace & escrow (dana tertahan, menunggu verifikasi, pesanan selesai).
+Endpoint hanya dapat diakses admin (401 tanpa token, 403 untuk mahasiswa).
+
+Standar operasional pinjaman dana darurat (iuran 1,5%, cicilan, denda
+Rp500/hari mulai H+2, dll.) ada di
+`docs/DRAFT_STANDAR_PINJAMAN_DANA_DARURAT.md`.
 
 ## Catatan
 

@@ -509,7 +509,70 @@ async function main() {
     cek(lunas.status === 200, "Pinjaman ditandai lunas");
   }
 
-  /* ---------- PENGATURAN & PROTEKSI AKUN ---------- */
+  /* ---------- LAPORAN KEUANGAN ADMIN ---------- */
+console.log("\n[8b] Laporan keuangan admin");
+const laporanAdmin = await panggil("/api/v2/finance/report", { token: adminToken });
+cek(laporanAdmin.status === 200, "GET laporan keuangan admin");
+cek(laporanAdmin.data?.periode?.kode === "semua", "Periode default = semua waktu");
+const posisiKas = laporanAdmin.data?.posisiKas || {};
+cek(
+  posisiKas.totalKas ===
+    (posisiKas.totalUangJaminan || 0) +
+      (posisiKas.totalSimpananWajib || 0) +
+      (posisiKas.totalPinjamanAktif || 0) +
+      (posisiKas.pendapatanAdmin || 0),
+  "Total kas = jumlah komponen posisi kas"
+);
+const poolSiswa = await panggil("/api/v2/student/pool", { token: pembeliToken });
+cek(
+  poolSiswa.status === 200 &&
+    posisiKas.totalPinjamanAktif === poolSiswa.data?.totalPinjamanAktif &&
+    posisiKas.totalUangJaminan === poolSiswa.data?.totalUangJaminan &&
+    posisiKas.totalSimpananWajib === poolSiswa.data?.totalSimpananWajib &&
+    posisiKas.pendapatanAdmin === poolSiswa.data?.pendapatanAdmin,
+  "Posisi kas laporan sama dengan ringkasan pool mahasiswa"
+);
+const bulanLaporan = new Date().toISOString().slice(0, 7);
+const laporanBulan = await panggil(`/api/v2/finance/report?periode=${bulanLaporan}`, {
+  token: adminToken,
+});
+cek(
+  laporanBulan.status === 200 &&
+    laporanBulan.data?.periode?.kode === bulanLaporan &&
+    Boolean(laporanBulan.data?.periode?.label),
+  "Filter periode laporan (YYYY-MM)"
+);
+cek(
+  laporanBulan.data?.posisiKas?.totalKas === posisiKas.totalKas,
+  "Posisi kas tidak berubah oleh filter periode"
+);
+const laporanInvalid = await panggil("/api/v2/finance/report?periode=2026-13", {
+  token: adminToken,
+});
+cek(laporanInvalid.status === 400, "Periode laporan tidak valid ditolak 400");
+const laporanSiswa = await panggil("/api/v2/finance/report", { token: pembeliToken });
+cek(laporanSiswa.status === 403, "Laporan keuangan ditolak untuk mahasiswa (403)");
+const laporanTanpaToken = await panggil("/api/v2/finance/report");
+cek(laporanTanpaToken.status === 401, "Laporan keuangan tanpa token ditolak 401");
+const laporanGraphql = await fetch(`${BASE}/api/graphql`, {
+  method: "POST",
+  headers: {
+    "Content-Type": "application/json",
+    Authorization: `Bearer ${adminToken}`,
+  },
+  body: JSON.stringify({
+    query: "query($periode: String) { adminFinanceReport(periode: $periode) }",
+    variables: { periode: "" },
+  }),
+}).then((r) => r.json());
+cek(
+  laporanGraphql?.data?.adminFinanceReport?.ok === true &&
+    laporanGraphql?.data?.adminFinanceReport?.data?.posisiKas?.totalKas ===
+      posisiKas.totalKas,
+  "Operasi GraphQL adminFinanceReport"
+);
+
+/* ---------- PENGATURAN & PROTEKSI AKUN ---------- */
   console.log("\n[9] Pengaturan & proteksi");
   const simpanSistem = await panggil("/api/v2/system", {
     method: "PUT",

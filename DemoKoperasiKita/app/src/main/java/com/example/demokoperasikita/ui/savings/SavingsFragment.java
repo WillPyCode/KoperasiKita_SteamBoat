@@ -326,7 +326,7 @@ public class SavingsFragment extends Fragment {
             );
 
             tvMonthlyAmount.setText(
-                    "5% pokok aktif"
+                    "1,5% pokok aktif"
             );
 
             layoutMonthlyBreakdown.setVisibility(
@@ -335,7 +335,7 @@ public class SavingsFragment extends Fragment {
 
             tvSavingsInfo.setText(
 
-                    "Iuran wajib bulanan peminjam = 5% x total pokok pinjaman aktif "
+                    "Iuran wajib bulanan peminjam = 1,5% x total pokok pinjaman aktif "
                 + "(minimal Rp1.000/bulan). Dibayar lewat menu KoperasiPay."
             );
 

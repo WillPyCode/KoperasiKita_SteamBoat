@@ -9,15 +9,25 @@ import android.view.Gravity;
 import android.view.View;
 import android.view.ViewGroup;
 import android.widget.FrameLayout;
+import android.widget.HorizontalScrollView;
 import android.widget.LinearLayout;
 import android.widget.ScrollView;
 import android.widget.TextView;
 import android.widget.Toast;
 
+import java.text.SimpleDateFormat;
+import java.util.ArrayList;
+import java.util.Calendar;
+import java.util.Date;
+import java.util.List;
+import java.util.Locale;
+import java.util.TimeZone;
+
 import androidx.appcompat.app.AppCompatActivity;
 
 import com.example.demokoperasikita.network.ApiClient;
 import com.example.demokoperasikita.network.SessionStore;
+import com.example.demokoperasikita.repository.KoperasiDemoRepository;
 import com.example.demokoperasikita.ui.auth.LoginActivity;
 import com.example.demokoperasikita.utils.WindowInsetsHelper;
 import com.google.android.material.bottomnavigation.BottomNavigationView;
@@ -36,6 +46,18 @@ public class AdminActivity extends AppCompatActivity {
     private ApiClient api;
     private JSONObject data;
     private int tab = R.id.admin_nav_home;
+
+    private static final String[] BULAN_SINGKAT = {
+            "Jan", "Feb", "Mar", "Apr", "Mei", "Jun",
+            "Jul", "Agu", "Sep", "Okt", "Nov", "Des"
+    };
+
+    private JSONObject laporan;
+    private String periodeLaporan = "semua";
+    private boolean laporanDimuat = false;
+    private boolean laporanMemuat = false;
+    private String laporanError = null;
+    private int laporanSeq = 0;
 
     private int dp(int value) {
         return Math.round(value * getResources().getDisplayMetrics().density);
@@ -81,6 +103,9 @@ public class AdminActivity extends AppCompatActivity {
             }
 
             data = result.body;
+            laporan = null;
+            laporanDimuat = false;
+            laporanError = null;
             render();
         });
     }
@@ -124,6 +149,8 @@ public class AdminActivity extends AppCompatActivity {
             renderOrders(root);
         } else if (tab == R.id.admin_nav_loans) {
             renderLoans(root);
+        } else if (tab == R.id.admin_nav_laporan) {
+            renderLaporan(root);
         } else if (tab == R.id.admin_nav_account) {
             renderAccount(root);
         } else {
@@ -378,6 +405,18 @@ public class AdminActivity extends AppCompatActivity {
                             + " · " + loan.optString("statusLabel", ""),
                     11, getColor(R.color.kk_text_secondary), false));
 
+            double sudahBayar = loan.optDouble("paid", 0);
+            double sisaTagihan = loan.optDouble("remaining",
+                    loan.optDouble("repayment", 0));
+            double dendaSisa = loan.optDouble("dendaOutstanding", 0);
+            String rincian = "Dibayar " + rupiah(sudahBayar)
+                    + " · Sisa " + rupiah(sisaTagihan);
+            if (dendaSisa > 0) {
+                rincian += " · Denda " + rupiah(dendaSisa);
+            }
+            baris.addView(text(rincian, 10,
+                    getColor(R.color.kk_text_secondary), false));
+
             LinearLayout aksi = new LinearLayout(this);
             aksi.setOrientation(LinearLayout.HORIZONTAL);
 
@@ -516,6 +555,293 @@ public class AdminActivity extends AppCompatActivity {
         isi.addView(keluar);
 
         root.addView(kartu(isi));
+    }
+
+    /* ============================ LAPORAN KEUANGAN ============================ */
+
+    private void muatLaporan() {
+        laporanMemuat = true;
+        laporanError = null;
+        final int seq = ++laporanSeq;
+        String query = "semua".equals(periodeLaporan)
+                ? ""
+                : "?periode=" + periodeLaporan;
+
+        api.get("/api/v2/finance/report" + query, result -> {
+            if (seq != laporanSeq) return;
+            laporanMemuat = false;
+            laporanDimuat = true;
+
+            if (!result.isSuccess()) {
+                laporanError = result.error();
+                if (tab == R.id.admin_nav_laporan) render();
+                return;
+            }
+
+            laporan = result.body;
+            if (tab == R.id.admin_nav_laporan) render();
+        });
+    }
+
+    private void muatUlangLaporan() {
+        muatLaporan();
+        if (tab == R.id.admin_nav_laporan) render();
+    }
+
+    private List<String[]> opsiPeriodeLaporan() {
+        List<String[]> opsi = new ArrayList<>();
+        opsi.add(new String[]{"semua", "Semua Waktu"});
+        Calendar sekarang = Calendar.getInstance();
+        for (int i = 0; i < 6; i++) {
+            Calendar waktu = (Calendar) sekarang.clone();
+            waktu.add(Calendar.MONTH, -i);
+            int tahun = waktu.get(Calendar.YEAR);
+            int bulan = waktu.get(Calendar.MONTH);
+            String kode = String.format(Locale.US, "%04d-%02d", tahun, bulan + 1);
+            opsi.add(new String[]{kode, BULAN_SINGKAT[bulan] + " " + tahun});
+        }
+        return opsi;
+    }
+
+    private String rupiah(double nilai) {
+        return KoperasiDemoRepository.formatRupiah(nilai);
+    }
+
+    private String angkaBulat(long nilai) {
+        return java.text.NumberFormat.getInstance(new Locale("id", "ID")).format(nilai);
+    }
+
+    private String waktuLaporan(String iso) {
+        if (iso == null || iso.trim().isEmpty()) return "-";
+        try {
+            SimpleDateFormat masuk = new SimpleDateFormat("yyyy-MM-dd'T'HH:mm:ss.SSS'Z'", Locale.US);
+            masuk.setTimeZone(TimeZone.getTimeZone("UTC"));
+            Date tanggal = masuk.parse(iso.trim());
+            if (tanggal == null) return "-";
+            SimpleDateFormat keluar = new SimpleDateFormat("dd MMM yyyy HH:mm", new Locale("id", "ID"));
+            return keluar.format(tanggal);
+        } catch (Exception error) {
+            return "-";
+        }
+    }
+
+    private View chipPeriode(String kode, String label) {
+        com.google.android.material.button.MaterialButton chip =
+                new com.google.android.material.button.MaterialButton(this);
+        chip.setText(label);
+        chip.setTextSize(11);
+        chip.setAllCaps(false);
+        chip.setMinWidth(0);
+        chip.setMinimumWidth(0);
+        chip.setPadding(dp(6), 0, dp(6), 0);
+        chip.setInsetTop(0);
+        chip.setInsetBottom(0);
+        chip.setCornerRadius(dp(18));
+
+        boolean aktif = kode.equals(periodeLaporan);
+        chip.setBackgroundTintList(android.content.res.ColorStateList.valueOf(
+                getColor(aktif ? R.color.kk_teal : R.color.kk_white)));
+        chip.setTextColor(getColor(aktif ? R.color.kk_white : R.color.kk_teal));
+        chip.setStrokeColor(android.content.res.ColorStateList.valueOf(
+                getColor(R.color.kk_border)));
+        chip.setStrokeWidth(aktif ? 0 : dp(1));
+
+        LinearLayout.LayoutParams lp = new LinearLayout.LayoutParams(
+                ViewGroup.LayoutParams.WRAP_CONTENT, dp(38));
+        lp.rightMargin = dp(8);
+        chip.setLayoutParams(lp);
+
+        chip.setOnClickListener(v -> {
+            if (kode.equals(periodeLaporan)) return;
+            periodeLaporan = kode;
+            laporan = null;
+            laporanError = null;
+            laporanDimuat = false;
+            laporanMemuat = false;
+            muatUlangLaporan();
+        });
+        return chip;
+    }
+
+    private View selLaporan(String label, String nilai) {
+        LinearLayout kotak = new LinearLayout(this);
+        kotak.setOrientation(LinearLayout.VERTICAL);
+        kotak.setPadding(dp(10), dp(10), dp(10), dp(10));
+
+        LinearLayout.LayoutParams lp = new LinearLayout.LayoutParams(
+                0, ViewGroup.LayoutParams.WRAP_CONTENT, 1f);
+        lp.setMargins(dp(4), 0, dp(4), 0);
+        kotak.setLayoutParams(lp);
+        kotak.setBackgroundColor(getColor(R.color.kk_mint_light));
+
+        TextView lbl = text(label, 10, getColor(R.color.kk_text_secondary), false);
+        lbl.setMaxLines(2);
+        kotak.addView(lbl);
+
+        TextView isi = text(nilai, 13, getColor(R.color.kk_text_primary), true);
+        isi.setPadding(0, dp(3), 0, 0);
+        kotak.addView(isi);
+        return kotak;
+    }
+
+    private View kartuSeksi(String[][] sel, String totalLabel, String totalNilai) {
+        LinearLayout isi = new LinearLayout(this);
+        isi.setOrientation(LinearLayout.VERTICAL);
+        isi.setPadding(dp(16), dp(12), dp(16), dp(14));
+
+        LinearLayout baris = null;
+        for (int i = 0; i < sel.length; i++) {
+            if (i % 2 == 0) {
+                baris = new LinearLayout(this);
+                baris.setOrientation(LinearLayout.HORIZONTAL);
+                LinearLayout.LayoutParams lp = new LinearLayout.LayoutParams(
+                        ViewGroup.LayoutParams.MATCH_PARENT,
+                        ViewGroup.LayoutParams.WRAP_CONTENT);
+                lp.topMargin = dp(7);
+                baris.setLayoutParams(lp);
+                isi.addView(baris);
+            }
+
+            baris.addView(selLaporan(sel[i][0], sel[i][1]));
+
+            if (baris.getChildCount() == 1) {
+                View pengisi = new View(this);
+                LinearLayout.LayoutParams lp = new LinearLayout.LayoutParams(0, 1, 1f);
+                lp.setMargins(dp(4), 0, dp(4), 0);
+                pengisi.setLayoutParams(lp);
+                baris.addView(pengisi);
+            }
+        }
+
+        if (totalLabel != null) {
+            LinearLayout total = new LinearLayout(this);
+            total.setOrientation(LinearLayout.HORIZONTAL);
+            total.setGravity(Gravity.CENTER_VERTICAL);
+            total.setPadding(dp(12), dp(12), dp(12), dp(12));
+            total.setBackgroundColor(getColor(R.color.kk_mint));
+
+            LinearLayout.LayoutParams lp = new LinearLayout.LayoutParams(
+                    ViewGroup.LayoutParams.MATCH_PARENT,
+                    ViewGroup.LayoutParams.WRAP_CONTENT);
+            lp.topMargin = dp(9);
+            total.setLayoutParams(lp);
+
+            TextView lbl = text(totalLabel, 12, getColor(R.color.kk_teal_dark), true);
+            lbl.setLayoutParams(new LinearLayout.LayoutParams(
+                    0, ViewGroup.LayoutParams.WRAP_CONTENT, 1f));
+            total.addView(lbl);
+            total.addView(text(totalNilai, 15, getColor(R.color.kk_teal_dark), true));
+            isi.addView(total);
+        }
+
+        return kartu(isi);
+    }
+
+    private void renderLaporan(LinearLayout root) {
+        judul(root, "LAPORAN KEUANGAN", "Laporan Keuangan",
+                "Ringkasan posisi kas dan arus keuangan koperasi.");
+
+        if (!laporanDimuat && !laporanMemuat) {
+            muatLaporan();
+        }
+
+        HorizontalScrollView gulirChip = new HorizontalScrollView(this);
+        gulirChip.setHorizontalScrollBarEnabled(false);
+        LinearLayout barisChip = new LinearLayout(this);
+        barisChip.setOrientation(LinearLayout.HORIZONTAL);
+        barisChip.setPadding(0, dp(14), 0, dp(2));
+        for (String[] opsi : opsiPeriodeLaporan()) {
+            barisChip.addView(chipPeriode(opsi[0], opsi[1]));
+        }
+        gulirChip.addView(barisChip);
+        root.addView(gulirChip);
+
+        if (laporanMemuat && laporan == null) {
+            TextView memuat = text("Memuat laporan keuangan...", 12,
+                    getColor(R.color.kk_text_secondary), false);
+            memuat.setPadding(0, dp(16), 0, 0);
+            root.addView(memuat);
+            return;
+        }
+
+        if (laporanError != null) {
+            TextView galat = text(
+                    "Gagal memuat laporan keuangan. "
+                            + (laporanError == null ? "" : laporanError),
+                    12, getColor(R.color.kk_error), false);
+            galat.setPadding(0, dp(16), 0, dp(4));
+            root.addView(galat);
+            root.addView(tombol("Coba Lagi", this::muatUlangLaporan));
+            return;
+        }
+
+        if (laporan == null) return;
+
+        JSONObject kas = laporan.optJSONObject("posisiKas");
+        JSONObject iuran = laporan.optJSONObject("iuran");
+        JSONObject pinjaman = laporan.optJSONObject("pinjaman");
+        JSONObject marketplace = laporan.optJSONObject("marketplace");
+        JSONObject periode = laporan.optJSONObject("periode");
+        if (kas == null) kas = new JSONObject();
+        if (iuran == null) iuran = new JSONObject();
+        if (pinjaman == null) pinjaman = new JSONObject();
+        if (marketplace == null) marketplace = new JSONObject();
+
+        root.addView(judulSeksi("Posisi Kas Koperasi"));
+        root.addView(kartuSeksi(new String[][]{
+                {"Uang Jaminan", rupiah(kas.optDouble("totalUangJaminan", 0))},
+                {"Simpanan Wajib", rupiah(kas.optDouble("totalSimpananWajib", 0))},
+                {"Pinjaman Aktif", rupiah(kas.optDouble("totalPinjamanAktif", 0))},
+                {"Pendapatan Admin", rupiah(kas.optDouble("pendapatanAdmin", 0))}
+        }, "Total Kas Koperasi", rupiah(kas.optDouble("totalKas", 0))));
+
+        root.addView(judulSeksi("Arus Iuran Bulanan"));
+        root.addView(kartuSeksi(new String[][]{
+                {"Iuran Diterima", rupiah(iuran.optDouble("totalDiterima", 0))},
+                {"Tagihan Lunas", angkaBulat(iuran.optLong("jumlahTagihanLunas", 0)) + " tagihan"},
+                {"Tunggakan", angkaBulat(iuran.optLong("jumlahTunggakan", 0)) + " tagihan"},
+                {"Nominal Tunggakan", rupiah(iuran.optDouble("nominalTunggakan", 0))}
+        }, null, null));
+
+        root.addView(judulSeksi("Pinjaman Dana Darurat"));
+        root.addView(kartuSeksi(new String[][]{
+                {"Pengajuan", angkaBulat(pinjaman.optLong("diajukan", 0))},
+                {"Menunggu", angkaBulat(pinjaman.optLong("menunggu", 0))},
+                {"Aktif", angkaBulat(pinjaman.optLong("aktif", 0))},
+                {"Lunas", angkaBulat(pinjaman.optLong("lunas", 0))},
+                {"Ditolak", angkaBulat(pinjaman.optLong("ditolak", 0))},
+                {"Total Dicairkan", rupiah(pinjaman.optDouble("totalDicairkan", 0))},
+                {"Total Dilunasi", rupiah(pinjaman.optDouble("totalDilunasi", 0))},
+                {"Denda Diterima", rupiah(pinjaman.optDouble("dendaDiterima", 0))},
+                {"Denda Tertunggak", rupiah(pinjaman.optDouble("dendaTertunggak", 0))}
+        }, null, null));
+
+        root.addView(judulSeksi("Marketplace & Escrow"));
+        root.addView(kartuSeksi(new String[][]{
+                {"Dana Tertahan (Escrow)", rupiah(marketplace.optDouble("escrowTertahan", 0))},
+                {"Menunggu Verifikasi", angkaBulat(marketplace.optLong("menungguVerifikasi", 0)) + " pesanan"},
+                {"Pesanan Selesai", angkaBulat(marketplace.optLong("pesananSelesai", 0)) + " pesanan"},
+                {"Nilai Pesanan Selesai", rupiah(marketplace.optDouble("nilaiPesananSelesai", 0))}
+        }, null, null));
+
+        String labelPeriode = periode != null
+                ? periode.optString("label", "Semua Waktu")
+                : "Semua Waktu";
+
+        TextView catatan = text(
+                "Posisi kas adalah kondisi terkini; angka arus mengikuti periode "
+                        + labelPeriode + ".",
+                10, getColor(R.color.kk_text_secondary), false);
+        catatan.setPadding(0, dp(14), 0, 0);
+        root.addView(catatan);
+
+        TextView diperbarui = text(
+                "Diperbarui: " + waktuLaporan(laporan.optString("diperbaruiPada", "")),
+                10, getColor(R.color.kk_text_secondary), false);
+        diperbarui.setPadding(0, dp(2), 0, 0);
+        root.addView(diperbarui);
+
+        root.addView(tombol("Muat Ulang", this::muatUlangLaporan));
     }
 
     /* ============================ KOMPONEN UI ============================ */

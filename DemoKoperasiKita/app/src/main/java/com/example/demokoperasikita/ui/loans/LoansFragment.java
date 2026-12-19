@@ -635,48 +635,76 @@ public class LoansFragment extends Fragment {
     // ==============================
 
     private void showPaymentConfirmation(Loan loan) {
-
         if (paying || !isOwnedActiveLoan(loan)) return;
 
         double total = loan.getTotalRepayment() > 0
                 ? loan.getTotalRepayment()
                 : loan.getRemainingAmount();
+        double sisa = loan.getRemainingAmount() > 0
+                ? loan.getRemainingAmount()
+                : total;
 
-        if (Double.isNaN(total)
-                || Double.isInfinite(total)
-                || total <= 0) {
-
+        if (Double.isNaN(sisa) || Double.isInfinite(sisa) || sisa <= 0) {
             showMessage("Nominal pengembalian tidak valid.");
-
             return;
         }
 
         User user = repository.getCurrentUser().getValue();
-        boolean saldoCukup = user != null && user.getSaldoAktif() >= total;
+        double saldo = user != null ? user.getSaldoAktif() : 0;
 
-        com.example.demokoperasikita.utils.Konfirmasi.tampilkan(
-                requireContext(),
-                "Kembalikan Dana Darurat",
-                "Total pengembalian: " + rupiah(total)
-                        + "\nSaldo KoperasiPay: "
-                        + rupiah(user != null ? user.getSaldoAktif() : 0)
-                        + "\n\nDana akan langsung dipotong dari saldo KoperasiPay kamu."
-                        + (saldoCukup
-                        ? ""
-                        : "\n\nSaldo belum cukup. Lakukan top-up terlebih dahulu."),
-                "Ya, kembalikan",
-                false,
-                () -> repayLoan(loan)
-        );
+        final android.widget.EditText input = new android.widget.EditText(requireContext());
+        input.setInputType(android.text.InputType.TYPE_CLASS_NUMBER);
+        input.setHint("Nominal pembayaran");
+        input.setText(String.valueOf(Math.round(sisa)));
+        input.setSelectAllOnFocus(true);
+
+        int pad = Math.round(18 * getResources().getDisplayMetrics().density);
+        android.widget.FrameLayout wadah = new android.widget.FrameLayout(requireContext());
+        wadah.setPadding(pad, pad / 2, pad, 0);
+        wadah.addView(input);
+
+        String info = "Total tagihan: " + rupiah(total)
+                + "\nSudah dibayar: " + rupiah(loan.getPaidAmount())
+                + "\nSisa tagihan: " + rupiah(sisa)
+                + "\nSaldo KoperasiPay: " + rupiah(saldo)
+                + "\n\nIsi nominal sebagian untuk cicilan, atau biarkan penuh untuk pelunasan.";
+
+        new AlertDialog.Builder(requireContext())
+                .setTitle("Bayar Pinjaman")
+                .setMessage(info)
+                .setView(wadah)
+                .setNegativeButton("Batal", null)
+                .setPositiveButton("Bayar", (dialog, which) -> {
+                    String teks = input.getText().toString().trim();
+                    double nominal;
+                    try {
+                        nominal = Double.parseDouble(teks.isEmpty() ? "0" : teks);
+                    } catch (Exception error) {
+                        nominal = 0;
+                    }
+                    if (nominal <= 0 || Double.isNaN(nominal) || Double.isInfinite(nominal)) {
+                        showMessage("Nominal pembayaran tidak valid.");
+                        return;
+                    }
+                    if (nominal > sisa) {
+                        showMessage("Pembayaran gagal: nominal melebihi sisa tagihan.");
+                        return;
+                    }
+                    if (nominal > saldo) {
+                        showMessage("Pembayaran gagal: saldo KoperasiPay tidak cukup. Lakukan top up terlebih dahulu.");
+                        return;
+                    }
+                    repayLoan(loan, Math.round(nominal));
+                })
+                .show();
     }
 
-    private void repayLoan(Loan loan) {
-
+    private void repayLoan(Loan loan, double nominal) {
         if (paying || !isOwnedActiveLoan(loan)) return;
 
         paying = true;
 
-        repository.repayLoan(loan.getId(), (error, info) -> {
+        repository.repayLoan(loan.getId(), nominal, (error, info) -> {
             paying = false;
 
             if (!isAdded()) return;
@@ -686,9 +714,10 @@ public class LoansFragment extends Fragment {
                 return;
             }
 
-            showMessage("Dana darurat berhasil dikembalikan. Terima kasih!");
+            showMessage(info != null ? info : "Pembayaran pinjaman berhasil.");
         });
     }
+
 
     // ==============================
     // SIMULASI KETERLAMBATAN

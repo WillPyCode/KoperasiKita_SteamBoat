@@ -210,8 +210,8 @@ async function catatKas(executor, kolom, delta) {
 
   await executor.query(
     `INSERT INTO kas_koperasi (id, ${kolom}) VALUES (1, GREATEST(0, ?))
-     ON DUPLICATE KEY UPDATE ${kolom} = GREATEST(0, ${kolom} + VALUES(${kolom}))`,
-    [nilai]
+     ON DUPLICATE KEY UPDATE ${kolom} = GREATEST(0, ${kolom} + ?)`,
+    [nilai, nilai]
   );
 }
 
@@ -5422,7 +5422,182 @@ router.get("/events", async (req, res) => {
   }
 });
 
+/* ================= LAPORAN KEUANGAN ADMIN ================= */
+
+const NAMA_BULAN_LAPORAN = [
+  "Januari", "Februari", "Maret", "April", "Mei", "Juni",
+  "Juli", "Agustus", "September", "Oktober", "November", "Desember",
+];
+
+function uraikanPeriodeLaporan(nilai) {
+  const kode = teks(nilai);
+  if (!kode || kode.toLowerCase() === "semua") {
+    return { kode: "semua", label: "Semua Waktu", bulan: null, mulai: null, selesai: null };
+  }
+  if (!/^\d{4}-(0[1-9]|1[0-2])$/.test(kode)) return null;
+  const tahun = Number(kode.slice(0, 4));
+  const bulan = Number(kode.slice(5, 7));
+  const tahunBerikut = bulan === 12 ? tahun + 1 : tahun;
+  const bulanBerikut = bulan === 12 ? 1 : bulan + 1;
+  return {
+    kode,
+    label: `${NAMA_BULAN_LAPORAN[bulan - 1]} ${tahun}`,
+    bulan: kode,
+    mulai: `${kode}-01 00:00:00`,
+    selesai: `${tahunBerikut}-${String(bulanBerikut).padStart(2, "0")}-01 00:00:00`,
+  };
+}
+
+/* Ringkasan posisi kas (snapshot) + arus keuangan pada periode terpilih. */
+async function getLaporanKeuangan(periode) {
+  const dalamPeriode = (kolom) =>
+    periode.mulai ? ` AND ${kolom} >= ? AND ${kolom} < ?` : "";
+  const parameterPeriode = periode.mulai ? [periode.mulai, periode.selesai] : [];
+  const parameterBulan = periode.bulan ? [periode.bulan] : [];
+
+  const [
+    [kasRows],
+    [[iuranLunas]],
+    [[iuranTunggakan]],
+    [[pinjaman]],
+    [[pencairan]],
+    [[pelunasan]],
+    [[dendaDiterima]],
+    [pinjamanAktif],
+    [[pesanan]],
+    [[penjualan]],
+  ] = await Promise.all([
+    pool.query(
+      `SELECT total_uang_jaminan, total_simpanan_wajib,
+              total_pinjaman_aktif, pendapatan_admin
+       FROM kas_koperasi WHERE id = 1 LIMIT 1`
+    ),
+    pool.query(
+      `SELECT COUNT(*) AS jumlah, COALESCE(SUM(nominal), 0) AS total
+       FROM pajak_bulanan WHERE status = 'paid'${periode.bulan ? " AND periode = ?" : ""}`,
+      parameterBulan
+    ),
+    pool.query(
+      `SELECT COUNT(*) AS jumlah, COALESCE(SUM(nominal), 0) AS total
+       FROM pajak_bulanan WHERE status = 'unpaid'${periode.bulan ? " AND periode = ?" : ""}`,
+      parameterBulan
+    ),
+    pool.query(
+      `SELECT COUNT(*) AS diajukan,
+              COALESCE(SUM(status = 'pending'), 0) AS menunggu,
+              COALESCE(SUM(status IN ('approved', 'disbursed')), 0) AS aktif,
+              COALESCE(SUM(status = 'repaid'), 0) AS lunas,
+              COALESCE(SUM(status = 'rejected'), 0) AS ditolak
+       FROM pinjaman_darurat WHERE 1 = 1${dalamPeriode("dibuat_pada")}`,
+      parameterPeriode
+    ),
+    pool.query(
+      `SELECT COALESCE(SUM(nominal), 0) AS total FROM mutasi_dompet
+       WHERE sumber_transaksi = 'CAIR_PINJAMAN' AND arah_dana = 'MASUK'${dalamPeriode("dibuat_pada")}`,
+      parameterPeriode
+    ),
+    pool.query(
+      `SELECT COALESCE(SUM(m.nominal), 0) AS total FROM mutasi_dompet m
+       JOIN pinjaman_darurat p ON p.id = m.id_referensi
+       WHERE m.arah_dana = 'KELUAR'
+         AND (m.keterangan IS NULL OR m.keterangan NOT LIKE 'Denda keterlambatan%')${dalamPeriode("m.dibuat_pada")}`,
+      parameterPeriode
+    ),
+    pool.query(
+      `SELECT COALESCE(SUM(m.nominal), 0) AS total FROM mutasi_dompet m
+       WHERE m.arah_dana = 'KELUAR'
+         AND m.keterangan LIKE 'Denda keterlambatan%'${dalamPeriode("m.dibuat_pada")}`,
+      parameterPeriode
+    ),
+    pool.query(
+      `SELECT p.id, p.status, p.tanggal_jatuh_tempo,
+              (SELECT COALESCE(SUM(m.nominal), 0) FROM mutasi_dompet m
+                WHERE m.id_referensi = p.id AND m.arah_dana = 'KELUAR'
+                  AND m.keterangan LIKE 'Denda keterlambatan%') AS denda_terbayar
+       FROM pinjaman_darurat p
+       WHERE p.status IN ('approved', 'disbursed')`
+    ),
+    pool.query(
+      `SELECT
+              COALESCE(SUM(CASE WHEN status_pesanan = 'confirmed'
+                AND dana_penjual_dikreditkan = 0 THEN total_bayar ELSE 0 END), 0) AS escrow,
+              COALESCE(SUM(status_pesanan = 'waiting_verification'), 0) AS menunggu
+       FROM pesanan_marketplace WHERE dihapus_pada IS NULL`
+    ),
+    pool.query(
+      `SELECT COUNT(DISTINCT id_referensi) AS jumlah, COALESCE(SUM(nominal), 0) AS total
+       FROM mutasi_dompet
+       WHERE sumber_transaksi = 'CAIR_JUALAN' AND arah_dana = 'MASUK'${dalamPeriode("dibuat_pada")}`,
+      parameterPeriode
+    ),
+  ]);
+
+  const kas = kasRows[0] || {};
+  const totalUangJaminan = angka(kas.total_uang_jaminan);
+  const totalSimpananWajib = angka(kas.total_simpanan_wajib);
+  const totalPinjamanAktif = angka(kas.total_pinjaman_aktif);
+  const pendapatanAdmin = angka(kas.pendapatan_admin);
+
+  let dendaTertunggak = 0;
+  for (const loan of pinjamanAktif) {
+    const denda = hitungDendaPinjaman(loan.tanggal_jatuh_tempo, loan.status);
+    dendaTertunggak += Math.max(0, denda - angka(loan.denda_terbayar));
+  }
+
+  return {
+    periode: { kode: periode.kode, label: periode.label },
+    posisiKas: {
+      totalUangJaminan,
+      totalSimpananWajib,
+      totalPinjamanAktif,
+      pendapatanAdmin,
+      totalKas:
+        totalUangJaminan + totalSimpananWajib + totalPinjamanAktif + pendapatanAdmin,
+    },
+    iuran: {
+      totalDiterima: angka(iuranLunas?.total),
+      jumlahTagihanLunas: Number(iuranLunas?.jumlah || 0),
+      jumlahTunggakan: Number(iuranTunggakan?.jumlah || 0),
+      nominalTunggakan: angka(iuranTunggakan?.total),
+    },
+    pinjaman: {
+      diajukan: Number(pinjaman?.diajukan || 0),
+      menunggu: Number(pinjaman?.menunggu || 0),
+      aktif: Number(pinjaman?.aktif || 0),
+      lunas: Number(pinjaman?.lunas || 0),
+      ditolak: Number(pinjaman?.ditolak || 0),
+      totalDicairkan: angka(pencairan?.total),
+      totalDilunasi: angka(pelunasan?.total),
+      dendaDiterima: angka(dendaDiterima?.total),
+      dendaTertunggak,
+    },
+    marketplace: {
+      escrowTertahan: angka(pesanan?.escrow),
+      menungguVerifikasi: Number(pesanan?.menunggu || 0),
+      pesananSelesai: Number(penjualan?.jumlah || 0),
+      nilaiPesananSelesai: angka(penjualan?.total),
+    },
+    diperbaruiPada: new Date().toISOString(),
+  };
+}
+
+
 router.use(requireAuth);
+
+router.get("/finance/report", async (req, res, next) => {
+  try {
+    const periode = uraikanPeriodeLaporan(req.query.periode);
+    if (!periode) {
+      return res.status(400).json({
+        error:
+          "Periode tidak valid. Gunakan format YYYY-MM atau kosongkan untuk semua waktu.",
+      });
+    }
+    return res.json(await getLaporanKeuangan(periode));
+  } catch (error) {
+    return next(error);
+  }
+});
 
 /* Unggah gambar produk / bukti transfer (multipart/form-data). */
 /* Satu penanganan unggah untuk admin dan mahasiswa. */
@@ -6833,6 +7008,26 @@ router.put("/emergency-loans/:id/status", async (req, res, next) => {
         if (tarikKembali?.ok) {
           await catatKas(pool, "total_pinjaman_aktif", -angka(terlanjur.total));
         }
+      }
+    }
+
+    if (status === "repaid") {
+      const [[loan]] = await pool.query(
+        "SELECT total_pengembalian FROM pinjaman_darurat WHERE id = ? LIMIT 1",
+        [rows[0].id]
+      );
+      const [[terbayar]] = await pool.query(
+        `SELECT COALESCE(SUM(nominal), 0) AS total FROM mutasi_dompet
+         WHERE id_referensi = ? AND arah_dana = 'KELUAR'
+           AND (keterangan IS NULL OR keterangan NOT LIKE 'Denda keterlambatan%')`,
+        [rows[0].id]
+      );
+      const sisaTagihan = Math.max(
+        0,
+        angka(loan?.total_pengembalian) - angka(terbayar?.total)
+      );
+      if (sisaTagihan > 0) {
+        await catatKas(pool, "total_pinjaman_aktif", -sisaTagihan);
       }
     }
 

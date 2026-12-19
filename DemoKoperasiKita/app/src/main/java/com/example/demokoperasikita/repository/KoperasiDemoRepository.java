@@ -539,8 +539,10 @@ public class KoperasiDemoRepository {
                 );
 
                 loan.setTotalRepayment(row.optDouble("repayment", loan.getTotalRepayment()));
-                loan.setRemainingAmount(row.optDouble("repayment", loan.getRemainingAmount()));
-                loan.setInterestAmount(row.optDouble("adminFee", 0));
+            loan.setRemainingAmount(row.optDouble("remaining", row.optDouble("repayment", loan.getRemainingAmount())));
+            loan.setPaidAmount(row.optDouble("paid", 0));
+            loan.setInterestAmount(row.optDouble("adminFee", 0));
+            loan.setAccumulatedFine(row.optDouble("dendaOutstanding", row.optDouble("denda", 0)));
                 loan.setDueDate(parseIsoTime(row.optString("dueDate", "")));
 
                 loanList.add(loan);
@@ -1534,20 +1536,38 @@ public class KoperasiDemoRepository {
 
     /* Kembalikan seluruh dana darurat dari saldo KoperasiPay. */
     public void repayLoan(String loanId, ResultCallback callback) {
+        repayLoan(loanId, 0, callback);
+    }
+
+    public void repayLoan(String loanId, double nominal, ResultCallback callback) {
         if (loanId == null || loanId.trim().isEmpty()) {
             callback.onDone("Pinjaman tidak ditemukan.", null);
             return;
         }
 
+        JSONObject body = new JSONObject();
+        try {
+            if (nominal > 0) {
+                body.put("nominal", Math.round(nominal));
+            }
+            body.put("requestId", "and-" + System.currentTimeMillis() + "-"
+                    + Math.round(Math.random() * 100000));
+        } catch (Exception ignored) {
+        }
+
         api.post("/api/v2/student/emergency-loans/" + loanId + "/bayar",
-                new JSONObject(), result -> {
+                body, result -> {
                     if (!result.isSuccess()) {
                         callback.onDone(result.error(), null);
                         return;
                     }
 
+                    String pesan = result.body.optString("message", "");
+                    String sukses = pesan.trim().isEmpty()
+                            ? "Pembayaran pinjaman berhasil."
+                            : pesan;
                     loadDashboard((error, info) ->
-                            callback.onDone(error, "Dana darurat berhasil dikembalikan."));
+                            callback.onDone(error, sukses));
                 });
     }
 
