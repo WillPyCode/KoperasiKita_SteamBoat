@@ -190,18 +190,22 @@ powershell -ExecutionPolicy Bypass -File scripts\build-apk-download.ps1
 
 Panel admin di Android memakai akun admin yang sama dengan web: tab Beranda
 (tenant event), Anggota (verifikasi), Pesanan (proses/konfirmasi/tolak),
-Pinjaman (setujui/cairkan/lunas + ringkasan dibayar/sisa/denda), **Laporan**
-(laporan keuangan dengan filter periode), dan Akun (muat ulang, buka panel
-admin web, keluar).
+Pinjaman (setujui/tolak/cairkan/tandai lunas + ringkasan dibayar/sisa/denda),
+**Laporan** (laporan keuangan dengan filter periode), dan Akun. Di tab Akun
+ada menu **Panel Admin Web** yang membuka dashboard web di dalam aplikasi
+(WebView) dengan sesi admin tersuntik otomatis — tanpa mengetik alamat atau
+login ulang — serta **Muat Ulang Data** dan **Keluar dari Akun**.
 
 ## Akses Web (Login Terpadu)
 
 - Semua pengguna masuk lewat `/mahasiswa` dengan form login yang sama. Sistem
-  mendeteksi peran akun secara otomatis: akun mahasiswa masuk ke portal
-  mahasiswa, akun pengurus masuk ke Dashboard admin pada URL yang sama.
-  Halaman login tidak menampilkan petunjuk apa pun tentang akun pengurus.
-- URL `/admin`, `/admin/dashboard`, dan `/dashboard` sudah dihapus dan
-  dialihkan ke `/mahasiswa`.
+  mendeteksi peran akun secara otomatis: akun mahasiswa tetap di portal
+  mahasiswa (`/mahasiswa`), akun pengurus diarahkan ke Dashboard admin di
+  `/dashboard`. Halaman login tidak menampilkan petunjuk apa pun tentang akun
+  pengurus.
+- `/dashboard` hanya dapat dibuka dengan sesi admin aktif (tanpa sesi
+  dialihkan ke `/mahasiswa`). URL `/admin` dan `/admin/dashboard` sudah
+  dihapus dan dialihkan ke `/mahasiswa`.
 - Hash tab (`#katalog`, `#pesanan`, dst.) hanya ditulis setelah login berhasil;
   saat masih di halaman login URL tetap `/mahasiswa`.
 

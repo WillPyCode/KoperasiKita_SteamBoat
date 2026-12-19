@@ -104,6 +104,9 @@ public class AdminActivity extends AppCompatActivity {
             }
 
             data = result.body;
+            laporan = null;
+            laporanDimuat = false;
+            laporanError = null;
             render();
         });
     }
@@ -850,23 +853,70 @@ public class AdminActivity extends AppCompatActivity {
                         loan.optString("status", "")));
                 blok.addView(atas);
 
+                double sudahBayar = loan.optDouble("paid", 0);
+                double sisaTagihan = loan.optDouble("remaining",
+                        loan.optDouble("repayment", 0));
+                double dendaSisa = loan.optDouble("dendaOutstanding", 0);
+                String rincian = "Dibayar " + rupiah(sudahBayar)
+                        + " · Sisa " + rupiah(sisaTagihan);
+                if (dendaSisa > 0) {
+                    rincian += " · Denda " + rupiah(dendaSisa);
+                }
+                TextView tvRincian = text(rincian, 11,
+                        getColor(R.color.kk_text_secondary), false);
+                tvRincian.setPadding(0, dp(6), 0, 0);
+                blok.addView(tvRincian);
+
                 String status = loan.optString("status", "");
-                LinearLayout.LayoutParams lpTombol = new LinearLayout.LayoutParams(
+                long loanId = loan.optLong("id", 0);
+
+                LinearLayout barisAksi = new LinearLayout(this);
+                barisAksi.setOrientation(LinearLayout.HORIZONTAL);
+                LinearLayout.LayoutParams lpBaris = new LinearLayout.LayoutParams(
                         ViewGroup.LayoutParams.MATCH_PARENT, dp(40));
-                lpTombol.topMargin = dp(10);
+                lpBaris.topMargin = dp(10);
+                barisAksi.setLayoutParams(lpBaris);
 
                 if ("pending".equals(status)) {
+                    MaterialButton tolak = tombol("Tolak",
+                            R.color.kk_error_bg, R.color.kk_error,
+                            () -> ubahStatus(loanId, "rejected"));
                     MaterialButton setujui = tombol("Setujui Pengajuan",
-                            R.color.kk_teal, R.color.kk_white, () ->
-                                    ubahStatus(loan.optLong("id", 0), "approved"));
-                    setujui.setLayoutParams(lpTombol);
-                    blok.addView(setujui);
+                            R.color.kk_teal, R.color.kk_white,
+                            () -> ubahStatus(loanId, "approved"));
+                    LinearLayout.LayoutParams lpKiri = new LinearLayout.LayoutParams(0, dp(40), 1f);
+                    lpKiri.rightMargin = dp(5);
+                    LinearLayout.LayoutParams lpKanan = new LinearLayout.LayoutParams(0, dp(40), 1.5f);
+                    lpKanan.leftMargin = dp(5);
+                    tolak.setLayoutParams(lpKiri);
+                    setujui.setLayoutParams(lpKanan);
+                    barisAksi.addView(tolak);
+                    barisAksi.addView(setujui);
+                    blok.addView(barisAksi);
                 } else if ("approved".equals(status)) {
+                    MaterialButton tolak = tombol("Tolak",
+                            R.color.kk_error_bg, R.color.kk_error,
+                            () -> ubahStatus(loanId, "rejected"));
                     MaterialButton cairkan = tombol("Cairkan Dana",
-                            R.color.kk_purple, R.color.kk_white, () ->
-                                    ubahStatus(loan.optLong("id", 0), "disbursed"));
-                    cairkan.setLayoutParams(lpTombol);
-                    blok.addView(cairkan);
+                            R.color.kk_purple, R.color.kk_white,
+                            () -> ubahStatus(loanId, "disbursed"));
+                    LinearLayout.LayoutParams lpKiri = new LinearLayout.LayoutParams(0, dp(40), 1f);
+                    lpKiri.rightMargin = dp(5);
+                    LinearLayout.LayoutParams lpKanan = new LinearLayout.LayoutParams(0, dp(40), 1.7f);
+                    lpKanan.leftMargin = dp(5);
+                    tolak.setLayoutParams(lpKiri);
+                    cairkan.setLayoutParams(lpKanan);
+                    barisAksi.addView(tolak);
+                    barisAksi.addView(cairkan);
+                    blok.addView(barisAksi);
+                } else if ("disbursed".equals(status)) {
+                    MaterialButton lunas = tombol("Tandai Lunas",
+                            R.color.kk_teal, R.color.kk_white,
+                            () -> ubahStatus(loanId, "repaid"));
+                    lunas.setLayoutParams(new LinearLayout.LayoutParams(
+                            ViewGroup.LayoutParams.MATCH_PARENT, dp(40)));
+                    barisAksi.addView(lunas);
+                    blok.addView(barisAksi);
                 }
 
                 list.addView(blok);
@@ -915,6 +965,15 @@ public class AdminActivity extends AppCompatActivity {
 
         isi.addView(profil);
 
+        isi.addView(divider());
+        isi.addView(menuItem(R.drawable.ic_kk_web, "Panel Admin Web",
+                "Buka dashboard web di dalam aplikasi (login otomatis, tanpa ketik alamat).",
+                () -> startActivity(new Intent(this, AdminWebActivity.class))));
+        isi.addView(divider());
+        isi.addView(menuItem(R.drawable.ic_kk_refresh, "Muat Ulang Data",
+                "Segarkan data anggota, pesanan, pinjaman, dan laporan.",
+                this::muatData));
+
         View spacer = new View(this);
         spacer.setLayoutParams(new LinearLayout.LayoutParams(
                 ViewGroup.LayoutParams.MATCH_PARENT, dp(16)));
@@ -933,6 +992,43 @@ public class AdminActivity extends AppCompatActivity {
         isi.addView(keluar);
 
         root.addView(kartu(isi));
+    }
+
+    private View menuItem(int iconRes, String judul, String sub, Runnable aksi) {
+        LinearLayout row = new LinearLayout(this);
+        row.setOrientation(LinearLayout.HORIZONTAL);
+        row.setGravity(Gravity.CENTER_VERTICAL);
+        row.setPadding(dp(4), dp(12), dp(4), dp(12));
+        row.setBackgroundResource(R.drawable.bg_kk_menu_item);
+        row.setClickable(true);
+        row.setOnClickListener(v -> aksi.run());
+
+        LinearLayout kotakIkon = new LinearLayout(this);
+        kotakIkon.setGravity(Gravity.CENTER);
+        kotakIkon.setBackgroundResource(R.drawable.bg_kk_icon_soft);
+        kotakIkon.setLayoutParams(new LinearLayout.LayoutParams(dp(40), dp(40)));
+
+        ImageView ikon = new ImageView(this);
+        ikon.setLayoutParams(new LinearLayout.LayoutParams(dp(21), dp(21)));
+        ikon.setImageResource(iconRes);
+        ikon.setContentDescription(judul);
+        kotakIkon.addView(ikon);
+        row.addView(kotakIkon);
+
+        LinearLayout teks = new LinearLayout(this);
+        teks.setOrientation(LinearLayout.VERTICAL);
+        LinearLayout.LayoutParams lpTeks = new LinearLayout.LayoutParams(0,
+                ViewGroup.LayoutParams.WRAP_CONTENT, 1f);
+        lpTeks.setMargins(dp(12), 0, dp(8), 0);
+        teks.setLayoutParams(lpTeks);
+        teks.addView(text(judul, 13, getColor(R.color.kk_text_primary), true));
+        TextView tvSub = text(sub, 11, getColor(R.color.kk_text_secondary), false);
+        tvSub.setPadding(0, dp(2), 0, 0);
+        teks.addView(tvSub);
+        row.addView(teks);
+
+        row.addView(text("›", 22, getColor(R.color.kk_text_secondary), false));
+        return row;
     }
 
     private View baris(String judul, String sub) {
@@ -1348,7 +1444,8 @@ public class AdminActivity extends AppCompatActivity {
         root.addView(kartuSeksi(new String[][]{
                 {"Pengajuan", angkaBulat(pinjaman.optLong("diajukan", 0))},
                 {"Menunggu", angkaBulat(pinjaman.optLong("menunggu", 0))},
-                {"Aktif", angkaBulat(pinjaman.optLong("aktif", 0))},
+                {"Disetujui", angkaBulat(pinjaman.optLong("disetujui", 0))},
+                {"Aktif / Dicairkan", angkaBulat(pinjaman.optLong("aktif", 0))},
                 {"Lunas", angkaBulat(pinjaman.optLong("lunas", 0))},
                 {"Ditolak", angkaBulat(pinjaman.optLong("ditolak", 0))},
                 {"Total Dicairkan", rupiah(pinjaman.optDouble("totalDicairkan", 0))},

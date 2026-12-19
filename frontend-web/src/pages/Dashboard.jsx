@@ -143,6 +143,15 @@ function DashboardTable({
 export default function Dashboard() {
   const [activeMenu, setActiveMenu] = useState("Dashboard");
 
+  /* Judul tab browser khusus panel admin. */
+  useEffect(() => {
+    const sebelumnya = document.title;
+    document.title = "KoperasiKita - Admin Panel";
+    return () => {
+      document.title = sebelumnya;
+    };
+  }, []);
+
   const {
     members,
     orders,

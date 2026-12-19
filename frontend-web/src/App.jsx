@@ -1,10 +1,9 @@
-import { useEffect, useState } from "react";
-
 import {
   BrowserRouter,
   Routes,
   Route,
-  Navigate
+  Navigate,
+  useNavigate
 } from "react-router-dom";
 
 import Dashboard from "./pages/Dashboard";
@@ -19,37 +18,34 @@ import { ConfirmHost } from "./components/Confirm";
 import { cekLogin } from "./utils/auth";
 
 /*
- * Satu pintu masuk untuk mahasiswa dan pengurus/admin di /mahasiswa:
- * - Jika sesi admin aktif, tampilkan Dashboard admin.
- * - Selain itu, tampilkan portal mahasiswa; form login yang sama otomatis
- *   mendeteksi akun admin dan mengarahkannya ke Dashboard.
+ * /mahasiswa = pintu masuk publik (form login + portal mahasiswa).
+ * Jika sesi admin aktif, pengguna langsung diarahkan ke /dashboard agar URL
+ * sesuai dengan halaman yang ditampilkan.
  */
-function PortalEntry() {
-  const [adminMode, setAdminMode] = useState(() => cekLogin());
+function StudentEntry() {
+  const navigate = useNavigate();
 
-  useEffect(() => {
-    const sinkron = () => setAdminMode(cekLogin());
-    window.addEventListener("koperasi-session-change", sinkron);
-    return () => window.removeEventListener("koperasi-session-change", sinkron);
-  }, []);
-
-  if (adminMode) {
-    return (
-      <KoperasiProvider>
-        <Dashboard />
-      </KoperasiProvider>
-    );
+  if (cekLogin()) {
+    return <Navigate to="/dashboard" replace />;
   }
 
   return (
     <StudentPortal
-      onAdminLogin={() => {
-        if (window.location.hash) {
-          window.history.replaceState(null, "", "/mahasiswa");
-        }
-        setAdminMode(true);
-      }}
+      onAdminLogin={() => navigate("/dashboard", { replace: true })}
     />
+  );
+}
+
+/* /dashboard = Dashboard admin, hanya bisa dibuka dengan sesi admin aktif. */
+function AdminDashboard() {
+  if (!cekLogin()) {
+    return <Navigate to="/mahasiswa" replace />;
+  }
+
+  return (
+    <KoperasiProvider>
+      <Dashboard />
+    </KoperasiProvider>
   );
 }
 
@@ -67,7 +63,13 @@ function App() {
 
         <Route
           path="/mahasiswa"
-          element={<PortalEntry />}
+          element={<StudentEntry />}
+        />
+
+        {/* Dashboard admin (muncul setelah login pengurus lewat /mahasiswa). */}
+        <Route
+          path="/dashboard"
+          element={<AdminDashboard />}
         />
 
         <Route
@@ -91,7 +93,7 @@ function App() {
           element={<Download />}
         />
 
-        {/* URL admin lama sudah dihapus: login admin lewat /mahasiswa. */}
+        {/* URL admin lama sudah dihapus: dialihkan ke pintu masuk publik. */}
         <Route
           path="/admin"
           element={<Navigate to="/mahasiswa" replace />}
@@ -99,11 +101,6 @@ function App() {
 
         <Route
           path="/admin/dashboard"
-          element={<Navigate to="/mahasiswa" replace />}
-        />
-
-        <Route
-          path="/dashboard"
           element={<Navigate to="/mahasiswa" replace />}
         />
 
