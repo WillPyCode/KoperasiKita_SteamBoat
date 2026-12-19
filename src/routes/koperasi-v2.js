@@ -5493,12 +5493,18 @@ function uraikanPeriodeLaporan(nilai) {
   const bulan = Number(kode.slice(5, 7));
   const tahunBerikut = bulan === 12 ? tahun + 1 : tahun;
   const bulanBerikut = bulan === 12 ? 1 : bulan + 1;
+  /* Batas bulan mengikuti WIB, lalu dikirim dalam UTC (sesi MySQL = UTC). */
+  const keUtc = (tanggal) => tanggal.toISOString().slice(0, 19).replace("T", " ");
   return {
     kode,
     label: `${NAMA_BULAN_LAPORAN[bulan - 1]} ${tahun}`,
     bulan: kode,
-    mulai: `${kode}-01 00:00:00`,
-    selesai: `${tahunBerikut}-${String(bulanBerikut).padStart(2, "0")}-01 00:00:00`,
+    mulai: keUtc(new Date(`${kode}-01T00:00:00+07:00`)),
+    selesai: keUtc(
+      new Date(
+        `${tahunBerikut}-${String(bulanBerikut).padStart(2, "0")}-01T00:00:00+07:00`
+      )
+    ),
   };
 }
 
