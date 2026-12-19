@@ -15,4 +15,9 @@ const pool = mysql.createPool({
   timezone: process.env.DB_TIMEZONE || "+07:00",
 });
 
+/* Samakan zona sesi MySQL ke UTC agar format tanggal konsisten. */
+pool.on("connection", (connection) => {
+  connection.query("SET time_zone = '+00:00'");
+});
+
 module.exports = pool;

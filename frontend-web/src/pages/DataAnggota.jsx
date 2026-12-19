@@ -34,15 +34,25 @@ export default function DataAnggota() {
   const [resetBusy, setResetBusy] = useState(false);
   const [resetMessage, setResetMessage] = useState("");
 
-  const pending = useMemo(
-    () => members.filter((item) => item.status === "pending"),
+  const sortedMembers = useMemo(
+    () =>
+      [...members].sort((a, b) => {
+        const waktuA = Date.parse(a.tanggalIso || "") || 0;
+        const waktuB = Date.parse(b.tanggalIso || "") || 0;
+        return waktuB - waktuA || Number(b.userId || 0) - Number(a.userId || 0);
+      }),
     [members]
+  );
+
+  const pending = useMemo(
+    () => sortedMembers.filter((item) => item.status === "pending"),
+    [sortedMembers]
   );
 
   const filtered = useMemo(() => {
     const keyword = search.toLowerCase().trim();
 
-    return members.filter((item) => {
+    return sortedMembers.filter((item) => {
       const matchesSearch =
         !keyword ||
         item.nama.toLowerCase().includes(keyword) ||
@@ -54,7 +64,7 @@ export default function DataAnggota() {
 
       return matchesSearch && matchesStatus;
     });
-  }, [members, search, filter]);
+  }, [sortedMembers, search, filter]);
 
   const approve = async (item) => {
     const setuju = await konfirmasi({

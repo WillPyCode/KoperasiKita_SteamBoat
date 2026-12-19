@@ -1006,7 +1006,7 @@ async function getMembers() {
        FROM pengguna p
        LEFT JOIN mahasiswa_induk ms ON ms.id = p.id_mahasiswa_induk
       WHERE p.peran = 'anggota' AND p.dihapus_pada IS NULL
-      ORDER BY p.id DESC`
+      ORDER BY p.dibuat_pada DESC, p.id DESC`
   );
 
   return rows.map((row) => {
@@ -1025,6 +1025,7 @@ async function getMembers() {
       statusLabel: status.label,
       reason: row.alasan,
       tanggal: formatTanggalIndo(row.dibuat_pada),
+      tanggalIso: toIso(row.dibuat_pada),
       verifiedAt: row.tanggal_terverifikasi ? formatTanggalIndo(row.tanggal_terverifikasi) : "",
     };
   });

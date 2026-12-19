@@ -5,16 +5,46 @@ const BULAN = [
   "Jul", "Agu", "Sep", "Okt", "Nov", "Des",
 ];
 
+const WIB_OFFSET_MS = 7 * 60 * 60 * 1000;
+const POLA_TANGGAL_SAJA = /^\d{4}-\d{2}-\d{2}$/;
+const POLA_DATETIME_DB = /^\d{4}-\d{2}-\d{2}[ T]\d{2}:\d{2}(:\d{2})?$/;
+
+/* Waktu dari database (UTC) ditampilkan dalam WIB. */
+function keWaktuWib(value) {
+  if (!value) return null;
+
+  if (value instanceof Date) {
+    return Number.isNaN(value.getTime())
+      ? null
+      : new Date(value.getTime() + WIB_OFFSET_MS);
+  }
+
+  const text = String(value).trim();
+
+  if (POLA_TANGGAL_SAJA.test(text)) {
+    const [tahun, bulan, hari] = text.split("-").map(Number);
+    return new Date(Date.UTC(tahun, bulan - 1, hari) + WIB_OFFSET_MS);
+  }
+
+  if (POLA_DATETIME_DB.test(text)) {
+    const ms = Date.parse(text.replace(" ", "T") + "Z");
+    return Number.isNaN(ms) ? null : new Date(ms + WIB_OFFSET_MS);
+  }
+
+  const ms = Date.parse(text);
+  return Number.isNaN(ms) ? null : new Date(ms + WIB_OFFSET_MS);
+}
+
 /* FORMAT TANGGAL INDONESIA: 2 Des 2026 */
 
 function formatTanggalIndo(value) {
   if (!value) return "";
 
-  const date = value instanceof Date ? value : new Date(value);
+  const date = keWaktuWib(value);
 
-  if (Number.isNaN(date.getTime())) return String(value);
+  if (!date) return String(value);
 
-  return `${date.getDate()} ${BULAN[date.getMonth()]} ${date.getFullYear()}`;
+  return `${date.getUTCDate()} ${BULAN[date.getUTCMonth()]} ${date.getUTCFullYear()}`;
 }
 
 /* FORMAT TANGGAL + WAKTU INDONESIA */
@@ -22,11 +52,11 @@ function formatTanggalIndo(value) {
 function formatWaktuIndo(value) {
   if (!value) return "";
 
-  const date = value instanceof Date ? value : new Date(value);
+  const date = keWaktuWib(value);
 
-  if (Number.isNaN(date.getTime())) return String(value);
+  if (!date) return String(value);
 
-  return `${formatTanggalIndo(date)} ${String(date.getHours()).padStart(2, "0")}:${String(date.getMinutes()).padStart(2, "0")}`;
+  return `${formatTanggalIndo(date)} ${String(date.getUTCHours()).padStart(2, "0")}:${String(date.getUTCMinutes()).padStart(2, "0")}`;
 }
 
 /* KONVERSI TIMESTAMP MYSQL KE ISO */
@@ -36,11 +66,17 @@ function toIso(value) {
 
   if (value instanceof Date) return value.toISOString();
 
-  const text = String(value);
+  const text = String(value).trim();
 
-  if (text.includes("T")) return new Date(text).toISOString();
+  if (POLA_TANGGAL_SAJA.test(text)) {
+    return new Date(text + "T00:00:00+07:00").toISOString();
+  }
 
-  return new Date(text.replace(" ", "T") + "+07:00").toISOString();
+  if (POLA_DATETIME_DB.test(text)) {
+    return new Date(text.replace(" ", "T") + "Z").toISOString();
+  }
+
+  return new Date(text).toISOString();
 }
 
 /* STATUS ANGGOTA */

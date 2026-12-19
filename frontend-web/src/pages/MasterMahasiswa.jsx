@@ -15,7 +15,13 @@ export default function MasterMahasiswa() {
   const filtered = useMemo(() => {
     const keyword = search.toLowerCase().trim();
 
-    return members.filter((item) => {
+    return [...members]
+      .sort((a, b) => {
+        const waktuA = Date.parse(a.tanggalIso || "") || 0;
+        const waktuB = Date.parse(b.tanggalIso || "") || 0;
+        return waktuB - waktuA || Number(b.userId || 0) - Number(a.userId || 0);
+      })
+      .filter((item) => {
       const cocokStatus = filter === "Semua" || item.status === filter;
       const cocokCari =
         !keyword ||
@@ -25,7 +31,7 @@ export default function MasterMahasiswa() {
         String(item.prodi || "").toLowerCase().includes(keyword);
 
       return cocokStatus && cocokCari;
-    });
+      });
   }, [members, search, filter]);
 
   return (
