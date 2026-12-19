@@ -4821,6 +4821,58 @@ router.put("/student/emergency-loans/:id/cancel", requireStudent, async (req, re
   }
 });
 
+router.delete("/student/emergency-loans/:id", requireStudent, async (req, res, next) => {
+  try {
+    const [rows] = await pool.query(
+      `SELECT id, kode, status FROM pinjaman_darurat
+        WHERE id = ? AND id_pengguna = ?
+        LIMIT 1`,
+      [req.params.id, req.student.id]
+    );
+
+    if (rows.length === 0) {
+      return res.status(404).json({ error: "Riwayat pengajuan dana darurat tidak ditemukan." });
+    }
+
+    if (!["disbursed", "repaid", "rejected"].includes(rows[0].status)) {
+      return res.status(400).json({
+        error: "Hanya pengajuan yang sudah dicairkan atau dibatalkan yang dapat dihapus dari riwayat.",
+      });
+    }
+
+    await pool.query(
+      "DELETE FROM pinjaman_darurat WHERE id = ? AND id_pengguna = ?",
+      [rows[0].id, req.student.id]
+    );
+
+    const [[aktif]] = await pool.query(
+      `SELECT COUNT(*) AS jumlah FROM pinjaman_darurat
+        WHERE id_pengguna = ? AND status IN ('approved', 'disbursed')`,
+      [req.student.id]
+    );
+
+    if (!Number(aktif?.jumlah)) {
+      await pool.query(
+        "DELETE FROM pajak_bulanan WHERE id_pengguna = ? AND status = 'unpaid'",
+        [req.student.id]
+      );
+    }
+
+    await tulisLog(
+      req.student.id,
+      "Mahasiswa",
+      "Hapus Riwayat Dana Darurat",
+      "pinjaman_darurat",
+      rows[0].id,
+      `Menghapus riwayat pengajuan dana darurat ${rows[0].kode}.`
+    ).catch(() => {});
+
+    return res.json({ ok: true });
+  } catch (error) {
+    return next(error);
+  }
+});
+
 router.post("/student/emergency-loans/:id/bayar", requireStudent, async (req, res, next) => {
   const connection = await pool.getConnection();
 

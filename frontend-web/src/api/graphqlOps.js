@@ -550,6 +550,14 @@ export const GRAPHQL_OPS = [
     "body": true
   },
   {
+    "name": "studentDeleteLoan",
+    "kind": "mutation",
+    "method": "DELETE",
+    "path": "/v2/student/emergency-loans/:id",
+    "query": [],
+    "body": false
+  },
+  {
     "name": "studentCreateLapak",
     "kind": "mutation",
     "method": "POST",

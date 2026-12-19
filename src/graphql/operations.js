@@ -121,6 +121,7 @@ op("mutation", "PUT", "/v2/wallet-topups/:id/status", "adminUpdateWalletTopup");
 op("mutation", "PUT", "/v2/student/profile", "studentUpdateProfile");
 op("mutation", "PUT", "/v2/student/password", "studentChangePassword");
 op("mutation", "PUT", "/v2/student/emergency-loans/:id/cancel", "studentCancelLoan");
+op("mutation", "DELETE", "/v2/student/emergency-loans/:id", "studentDeleteLoan");
 
 op("mutation", "POST", "/v2/student/lapak", "studentCreateLapak");
 op("mutation", "PUT", "/v2/student/lapak/:id", "studentUpdateLapak");

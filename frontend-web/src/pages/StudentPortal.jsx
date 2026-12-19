@@ -2194,6 +2194,32 @@ export default function StudentPortal() {
     }
   };
 
+  const hapusRiwayatPinjaman = async (item) => {
+    if (!item) return;
+    const setuju = await konfirmasi({
+      title: "Hapus Riwayat Pengajuan",
+      message: `Hapus riwayat pengajuan dana darurat ${item.code} sebesar ${rupiah(
+        item.principal
+      )}? Tindakan ini tidak dapat dibatalkan.`,
+      confirmLabel: "Ya, hapus",
+      danger: true
+    });
+    if (!setuju) return;
+
+    setError("");
+    try {
+      await studentRequest(`/v2/student/emergency-loans/${item.id}`, {
+        method: "DELETE"
+      });
+      tampilkanToast("Riwayat Dihapus", "Riwayat pengajuan dana darurat telah dihapus.");
+      await refreshAll();
+    } catch (err) {
+      if (!handleAuthError(err)) {
+        setError(err?.message || "Gagal menghapus riwayat pengajuan.");
+      }
+    }
+  };
+
   const bukaBayarPinjaman = (item) => {
     setLoanPay(item);
     setLoanPayNominal(formatRibuan(item.remaining ?? item.repayment ?? 0));
@@ -5522,6 +5548,28 @@ export default function StudentPortal() {
                                 }}
                               >
                                 <X size={16} />
+                              </button>
+                            )}
+                            {["disbursed", "repaid", "rejected"].includes(item.status) && (
+                              <button
+                                type="button"
+                                title="Hapus riwayat pengajuan"
+                                aria-label={`Hapus riwayat pengajuan ${item.code}`}
+                                onClick={() => hapusRiwayatPinjaman(item)}
+                                style={{
+                                  border: "none",
+                                  background: "#fee2e2",
+                                  color: "#b91c1c",
+                                  borderRadius: 999,
+                                  width: 30,
+                                  height: 30,
+                                  display: "inline-flex",
+                                  alignItems: "center",
+                                  justifyContent: "center",
+                                  cursor: "pointer"
+                                }}
+                              >
+                                <Trash2 size={15} />
                               </button>
                             )}
                             <span className={`module-status ${item.status}`}>
