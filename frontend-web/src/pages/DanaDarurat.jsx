@@ -33,7 +33,7 @@ const emptyForm = {
   userId: "",
   principal: "200000",
   purpose: "",
-  account: "",
+  account: "KoperasiPay",
   dueDate: todayPlus(14)
 };
 
@@ -563,7 +563,7 @@ export default function DanaDarurat() {
                 name="account"
                 value={form.account}
                 onChange={change}
-                placeholder="BCA 1234567890 a.n. Nama Mahasiswa"
+                placeholder="KoperasiPay"
                 required
               />
 
