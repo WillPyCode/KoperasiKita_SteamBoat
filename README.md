@@ -180,9 +180,9 @@ admin web, keluar).
 ## Akses Web (Login Terpadu)
 
 - Semua pengguna masuk lewat `/mahasiswa` dengan form login yang sama. Sistem
-  mendeteksi otomatis akun pengurus/admin: jika kredensial cocok dengan akun
-  admin, sesi admin aktif dan Dashboard admin langsung ditampilkan pada URL
-  yang sama; akun mahasiswa diarahkan ke portal mahasiswa seperti biasa.
+  mendeteksi peran akun secara otomatis: akun mahasiswa masuk ke portal
+  mahasiswa, akun pengurus masuk ke Dashboard admin pada URL yang sama.
+  Halaman login tidak menampilkan petunjuk apa pun tentang akun pengurus.
 - URL `/admin`, `/admin/dashboard`, dan `/dashboard` sudah dihapus dan
   dialihkan ke `/mahasiswa`.
 - Hash tab (`#katalog`, `#pesanan`, dst.) hanya ditulis setelah login berhasil;

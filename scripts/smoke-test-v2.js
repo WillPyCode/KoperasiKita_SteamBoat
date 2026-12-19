@@ -494,12 +494,39 @@ async function main() {
     });
     cek(setuju.status === 200, "Admin menyetujui pinjaman");
 
+    const statsAwal = bootstrapPinjaman.data?.stats || {};
+    const bootstrapSetelahSetuju = await panggil("/api/v2/bootstrap", { token: adminToken });
+    const statsSetelahSetuju = bootstrapSetelahSetuju.data?.stats || {};
+    cek(
+      statsSetelahSetuju.modalKoperasi === statsAwal.modalKoperasi &&
+        statsSetelahSetuju.piutangPinjaman === (statsAwal.piutangPinjaman || 0),
+      "Persetujuan belum memotong modal (dana cair saat disbursed)"
+    );
+
+    const bayarSebelumCair = await panggil(
+      `/api/v2/student/emergency-loans/${pinjamanBaru.id}/bayar`,
+      { method: "POST", token: pembeliToken, body: {} }
+    );
+    cek(bayarSebelumCair.status === 400, "Pembayaran ditolak sebelum pinjaman dicairkan");
+
+    const hapusRiwayatAktif = await panggil(
+      `/api/v2/student/emergency-loans/${pinjamanBaru.id}`,
+      { method: "DELETE", token: pembeliToken }
+    );
+    cek(hapusRiwayatAktif.status === 400, "Riwayat pinjaman aktif tidak dapat dihapus mahasiswa");
+
     const cair = await panggil(`/api/v2/emergency-loans/${pinjamanBaru.id}/status`, {
       method: "PUT",
       token: adminToken,
       body: { status: "disbursed" },
     });
     cek(cair.status === 200, "Admin mencairkan pinjaman");
+
+    const hapusAktifAdmin = await panggil(`/api/v2/emergency-loans/${pinjamanBaru.id}`, {
+      method: "DELETE",
+      token: adminToken,
+    });
+    cek(hapusAktifAdmin.status === 400, "Admin tidak dapat menghapus pinjaman aktif");
 
     const statsSebelumCair = bootstrapPinjaman.data?.stats || {};
     const bootstrapSetelahCair = await panggil("/api/v2/bootstrap", { token: adminToken });

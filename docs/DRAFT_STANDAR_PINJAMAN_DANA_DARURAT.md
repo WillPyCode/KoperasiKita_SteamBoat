@@ -47,8 +47,8 @@
 | Dana dicairkan | 100% pokok ke saldo KoperasiPay |
 | Total pengembalian pokok | Sebesar pokok pinjaman |
 | Iuran wajib bulanan | 1,5% x total pokok pinjaman aktif, minimal Rp1.000/bulan (dapat dikonfigurasi lewat env `PAJAK_BULANAN_PERSEN`) |
-| Jatuh tempo | Default 14 hari sejak pengajuan (dapat diisi saat pengajuan lewat API); tanggal jatuh tempo tercatat |
-| Batas pinjaman aktif | 1 (satu) pinjaman aktif per anggota (status `pending`, `approved`, atau `disbursed` dihitung aktif) |
+| Jatuh tempo | Minimal 14 hari sejak dana dicairkan (`disbursed`, dihitung dengan WIB); pengurus dapat menetapkan tanggal lebih panjang saat membuat pengajuan (tidak boleh sebelum hari ini) |
+| Batas pinjaman aktif | 1 (satu) pinjaman aktif per anggota (status `pending`, `approved`, atau `disbursed` dihitung aktif; berlaku juga untuk pengajuan yang dibuat pengurus) |
 | Cara bayar | Saldo KoperasiPay (penuh atau dicicil) melalui web maupun aplikasi Android |
 | Minimal cicilan (usulan) | Rp10.000 atau seluruh sisa tagihan bila kurang dari Rp10.000 (saat ini nominal > 0 diterima) |
 | Pelunasan lebih awal | Diperbolehkan kapan saja tanpa penalti |
@@ -77,31 +77,35 @@
 3. Sistem menampilkan simulasi: pokok, dana diterima (penuh), total pengembalian, dan informasi iuran bulanan 1,5%.
 4. Anggota menekan **Ajukan Dana Darurat** → status pengajuan **Menunggu (`pending`)**.
 5. Pengurus memeriksa pengajuan di panel admin **Dana Darurat** (web/Android):
-   - **Setujui** → status `approved`.
+   - **Setujui** → status `approved` (baru persetujuan; dana **belum** keluar).
    - **Tolak** → status `rejected` + catatan admin.
-   - **Cairkan** → status `disbursed`.
+   - **Cairkan** → status `disbursed` (dana benar-benar dicairkan).
    - **Tandai Lunas** → status `repaid` (lihat Bagian 7 untuk dampak kas).
-6. Saat status menjadi `approved` (atau langsung `disbursed`):
+6. Saat status menjadi `disbursed` (pencairan):
    - Saldo KoperasiPay anggota bertambah sebesar pokok (mutasi `CAIR_PINJAMAN`, hanya sekali/idempoten).
-   - Kas koperasi `total_pinjaman_aktif` bertambah sebesar pokok (hanya sekali).
-7. Saat status menjadi `disbursed`:
+   - Kas koperasi `total_pinjaman_aktif` (piutang) bertambah sebesar pokok dan **kas tersedia/modal koperasi berkurang** sebesar pokok.
+   - Tanggal jatuh tempo disesuaikan minimal 14 hari sejak tanggal pencairan (WIB); tanggal yang lebih panjang dari pengajuan tetap dipakai.
    - Tagihan iuran wajib bulanan berjalan dibuat otomatis (dan dipastikan ulang saat anggota login/membuka aplikasi).
-   - Bila pengajuan dibatalkan/ditolak setelah dana sempat cair, saldo ditarik kembali dan `total_pinjaman_aktif` dikurangi.
-8. Status alur: `pending → approved → disbursed → repaid` (atau `rejected` dari `pending`/`approved`).
-9. **Kecukupan modal (aktif):** sebelum menyetujui/mencairkan pinjaman baru, backend memeriksa modal koperasi:
+7. Bila pengajuan ditolak (`rejected`) setelah dana sempat cair (mis. dari data lama yang dikreditkan saat `approved`), saldo anggota ditarik kembali dan `total_pinjaman_aktif` dikurangi; jika saldo anggota tidak mencukupi, penolakan ditolak (HTTP 400) agar kas tidak timpang.
+8. Status alur: `pending → approved → disbursed → repaid` (atau `rejected` dari `pending`/`approved`). Pembayaran cicilan/pelunasan hanya berlaku setelah status `disbursed`.
+9. **Kecukupan modal (aktif):** sebelum mencairkan pinjaman (`disbursed`), backend memeriksa modal koperasi:
    - `Modal koperasi (kas tersedia) = modal awal + pendapatan admin (iuran) - piutang pinjaman`.
    - Modal awal default **Rp1.000.000** dan dapat diatur lewat env `MODAL_AWAL_KOPERASI`.
    - Jika pokok pinjaman melebihi kas tersedia, persetujuan/pencairan ditolak (HTTP 400) dengan pesan *“Modal koperasi tidak mencukupi untuk mencairkan pinjaman ini. Kas tersedia Rp…”*.
    - Saat pinjaman disetujui/dicairkan, kas tersedia berkurang sebesar pokok dan piutang pinjaman bertambah. Saat cicilan/pelunasan atau penolakan, kas tersedia bertambah kembali. Iuran yang dibayar menambah `pendapatan_admin` sehingga menambah kas tersedia.
    - Ringkasan modal, piutang, dan kas tersedia tampil di Dashboard admin (kartu **Modal Koperasi** & **Piutang Pinjaman**), menu **Dana Darurat** (kartu **Piutang Pinjaman**), serta **Laporan Keuangan** (web & Android).
+10. **Aturan tambahan:**
+   - Pengajuan oleh mahasiswa selalu memakai jatuh tempo default sistem (14 hari); tanggal yang dikirim klien diabaikan.
+   - Pengajuan yang dibuat pengurus hanya untuk anggota berstatus `TERVERIFIKASI` yang tidak punya pengajuan/pinjaman aktif lain, dan tanggal jatuh tempo tidak boleh sebelum hari ini.
+   - Riwayat pinjaman hanya dapat dihapus: oleh mahasiswa bila status `repaid`/`rejected`; oleh admin bila status `pending`/`repaid`/`rejected`. Pinjaman aktif (`approved`/`disbursed`) tidak dapat dihapus.
 
 ---
 
 ## 6. Iuran Wajib Bulanan (1,5%)
 
-1. Besaran: **1,5% x total pokok pinjaman aktif**, minimal **Rp1.000/bulan**.
-2. Contoh: pokok Rp500.000 → iuran Rp7.500/bulan; pokok Rp200.000 → Rp3.000/bulan.
-3. Tagihan dibuat otomatis untuk periode `YYYY-MM` selama masih ada pinjaman berstatus `approved` atau `disbursed` (dipastikan saat pencairan, login, dan pembukaan aplikasi; nominal diperbarui bila pokok aktif berubah).
+1. Besaran: **1,5% x sisa pokok pinjaman berjalan (outstanding)** dari pinjaman berstatus `disbursed`, minimal **Rp1.000/bulan**.
+2. Contoh: pokok Rp500.000 (sisa Rp500.000) → iuran Rp7.500/bulan; pokok Rp200.000 → Rp3.000/bulan; bila setelah cicilan sisa pokok Rp400.000 → iuran bulan berikutnya Rp6.000.
+3. Tagihan dibuat otomatis untuk periode `YYYY-MM` (WIB) selama masih ada pinjaman berstatus `disbursed` (dipastikan saat pencairan, login, dan pembukaan aplikasi). Nominal tagihan bulan berjalan diperbarui bila sisa pokok berubah **hanya selama tagihan belum dibayar**; tagihan yang sudah `paid` tidak diubah.
 4. Jatuh tempo tagihan bulanan: **7 hari** sejak tagihan dibuat.
 5. Pembayaran iuran melalui saldo KoperasiPay atau QRIS pada halaman/layar paywall iuran.
 6. Selama iuran bulan berjalan belum dibayar, akses fitur aplikasi (belanja, top up, pinjaman, dll.) dibatasi sampai iuran dilunasi (HTTP 402).
@@ -161,7 +165,7 @@
 
 ## 9. Denda Keterlambatan (Aktif)
 
-1. Denda mulai dikenakan pada **H+2 setelah tanggal jatuh tempo** (H+2 = Rp500, H+3 = Rp1.000, dst.).
+1. Denda hanya dikenakan pada pinjaman berstatus `disbursed` dan mulai dihitung pada **H+2 setelah tanggal jatuh tempo** (H+2 = Rp500, H+3 = Rp1.000, dst.; tanggal “hari ini” mengikuti WIB).
 2. Besaran denda: **Rp500 per hari** dari pinjaman aktif yang terlambat (dapat dikonfigurasi lewat env `DENDA_KETERLAMBATAN_PER_HARI`, default 500).
 3. Denda terus dihitung setiap hari selama pinjaman belum lunas, termasuk hari-hari saat akun terkunci.
 4. Denda dipotong **otomatis dari saldo KoperasiPay** (dicek setiap kali anggota mengakses API dan saat top up):
@@ -172,7 +176,7 @@
    - **Dana Darurat**
    - **KoperasiPay / top up** (dompet)
    - **Tagihan iuran** dan data ringkasan bootstrap
-7. Denda terbayar dan sisa denda tercatat di mutasi KoperasiPay (`keterangan` berawalan *Denda keterlambatan…*), terlihat di panel admin Dana Darurat (web), ringkasan Android admin, dan laporan keuangan admin.
+7. Denda terbayar dicatat di mutasi KoperasiPay (`keterangan` berawalan *Denda keterlambatan…*) dan sebagai pendapatan koperasi (menambah `pendapatan_admin` di kas/modal). Sisa denda terlihat di panel admin Dana Darurat (web), ringkasan Android admin, dan laporan keuangan admin.
 
 ---
 
@@ -227,13 +231,14 @@
 | Nominal Rp50.000–Rp500.000 | Sudah ada |
 | Pencairan penuh, biaya admin 0%, bunga 0% | Sudah ada |
 | Persetujuan & pencairan pengurus (Setujui / Tolak / Cairkan) | Sudah ada |
-| Saldo masuk otomatis saat `approved` (idempoten) | Sudah ada |
-| Iuran bulanan 1,5% (min Rp1.000), blokir fitur jika belum bayar (402) | Sudah ada |
-| Pembayaran penuh / cicilan dari KoperasiPay (validasi saldo & sisa tagihan, idempoten) — web & Android | Sudah ada |
+| `approved` hanya persetujuan; dana masuk, modal dipotong, piutang & iuran dibuat saat `disbursed` (idempoten) | Sudah ada |
+| Iuran bulanan 1,5% dari sisa pokok berjalan (min Rp1.000), blokir fitur jika belum bayar (402) | Sudah ada |
+| Pembayaran penuh / cicilan dari KoperasiPay setelah `disbursed` (validasi saldo & sisa tagihan, idempoten) | Sudah ada |
 | Sisa tagihan & status Lunas di admin | Sudah ada (web: Sudah Dibayar/Sisa Tagihan/Denda; Android: ringkasan di tab Pinjaman) |
 | Pelunasan lebih awal tanpa penalti | Sudah ada |
-| Batas 1 pinjaman aktif per anggota (pending/approved/disbursed) | Sudah ada (validasi backend, HTTP 409) |
+| Batas 1 pinjaman aktif per anggota (pending/approved/disbursed), termasuk pengajuan oleh admin | Sudah ada (validasi backend, HTTP 409) |
 | Pembatalan pengajuan `pending` oleh anggota | Sudah ada |
+| Hapus riwayat: mahasiswa hanya `repaid`/`rejected`; admin hanya `pending`/`repaid`/`rejected` (pinjaman aktif tidak bisa dihapus) | Sudah ada |
 | Minimal cicilan Rp10.000 | Usulan (saat ini nominal > 0 diterima) |
 | Denda keterlambatan Rp500/hari mulai H+2, auto-potong KoperasiPay, kunci akun (423) jika saldo kurang | Sudah ada |
 | Top up saldo instan tanpa OTP; otomatis memotong denda saat terkunci | Sudah ada |

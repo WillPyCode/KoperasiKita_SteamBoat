@@ -89,11 +89,13 @@ function jamOperasional(value) {
   return jam;
 }
 
-const tanggalPlusHari = (hari = 14) => {
-  const date = new Date();
-  date.setDate(date.getDate() + Number(hari || 0));
-  return date.toISOString().slice(0, 10);
-};
+/* Tanggal hari ini menurut WIB (UTC+7) dalam format YYYY-MM-DD. */
+function tanggalWib(offsetHari = 0) {
+  const wib = new Date(Date.now() + (7 * 60 * 60 + Number(offsetHari || 0) * 86400) * 1000);
+  return `${wib.getUTCFullYear()}-${String(wib.getUTCMonth() + 1).padStart(2, "0")}-${String(wib.getUTCDate()).padStart(2, "0")}`;
+}
+
+const tanggalPlusHari = (hari = 14) => tanggalWib(Number(hari || 0));
 
 /* Transisi status yang sah — mencegah lompatan status tidak logis. */
 const ORDER_TRANSITIONS = {
@@ -833,17 +835,13 @@ function hitungHariTerlambat(tanggalJatuhTempo) {
   const bagian = String(tanggalJatuhTempo).slice(0, 10).split("-").map(Number);
   if (bagian.length !== 3 || bagian.some((n) => !Number.isFinite(n))) return 0;
   const jatuh = Date.UTC(bagian[0], bagian[1] - 1, bagian[2]);
-  const sekarang = new Date();
-  const hariIni = Date.UTC(
-    sekarang.getUTCFullYear(),
-    sekarang.getUTCMonth(),
-    sekarang.getUTCDate()
-  );
+  const hariIniWib = tanggalWib(0).split("-").map(Number);
+  const hariIni = Date.UTC(hariIniWib[0], hariIniWib[1] - 1, hariIniWib[2]);
   return Math.max(0, Math.floor((hariIni - jatuh) / 86400000));
 }
 
 function hitungDendaPinjaman(tanggalJatuhTempo, status) {
-  if (!["approved", "disbursed"].includes(status)) return 0;
+  if (status !== "disbursed") return 0;
   const hariTerlambat = hitungHariTerlambat(tanggalJatuhTempo);
   if (hariTerlambat < HARI_MULAI_DENDA) return 0;
   const hariKenaDenda = hariTerlambat - HARI_MULAI_DENDA + 1;
@@ -874,7 +872,7 @@ async function prosesDendaKeterlambatan(idPengguna) {
                   AND m.arah_dana = 'KELUAR'
                   AND m.keterangan LIKE 'Denda keterlambatan%') AS denda_terbayar
          FROM pinjaman_darurat
-        WHERE id_pengguna = ? AND status IN ('approved', 'disbursed')`,
+        WHERE id_pengguna = ? AND status = 'disbursed'`,
       [idPengguna]
     );
 
@@ -902,6 +900,8 @@ async function prosesDendaKeterlambatan(idPengguna) {
           if (bayar.ok) {
             dibayarSekarang = potong;
             sisa -= potong;
+            /* Denda yang terbayar adalah pendapatan koperasi (menambah kas/modal). */
+            await catatKas(connection, "pendapatan_admin", potong);
           }
         }
       }
@@ -932,16 +932,21 @@ async function prosesDendaKeterlambatan(idPengguna) {
 }
 
 function periodeBulanSekarang() {
-  const sekarang = new Date();
-  return `${sekarang.getFullYear()}-${String(sekarang.getMonth() + 1).padStart(2, "0")}`;
+  return tanggalWib(0).slice(0, 7);
 }
 
 /* Pastikan peminjam aktif punya tagihan pajak bulan ini. */
 async function pastikanPajakBulanan(idPengguna) {
   const [[pinjaman]] = await pool.query(
-    `SELECT COALESCE(SUM(pokok_pinjaman), 0) AS total
-       FROM pinjaman_darurat
-      WHERE id_pengguna = ? AND status IN ('approved', 'disbursed')`,
+    `SELECT COALESCE(SUM(GREATEST(0,
+              p.total_pengembalian - COALESCE((
+                SELECT SUM(m.nominal) FROM mutasi_dompet m
+                WHERE m.id_referensi = p.id AND m.arah_dana = 'KELUAR'
+                  AND (m.keterangan IS NULL OR m.keterangan NOT LIKE 'Denda keterlambatan%')
+              ), 0)
+            )), 0) AS total
+     FROM pinjaman_darurat p
+     WHERE p.id_pengguna = ? AND p.status = 'disbursed'`,
     [idPengguna]
   );
 
@@ -957,16 +962,16 @@ async function pastikanPajakBulanan(idPengguna) {
 
   await pool.query(
     `INSERT INTO pajak_bulanan (id_pengguna, periode, nominal, status, jatuh_tempo)
-     VALUES (?, ?, ?, 'unpaid', DATE_ADD(CURDATE(), INTERVAL 7 DAY))
-     ON DUPLICATE KEY UPDATE nominal = VALUES(nominal)`,
-    [idPengguna, periode, nominal]
+     VALUES (?, ?, ?, 'unpaid', ?)
+     ON DUPLICATE KEY UPDATE nominal = IF(status = 'unpaid', VALUES(nominal), nominal)`,
+    [idPengguna, periode, nominal, tanggalPlusHari(7)]
   );
 
   const [[tagihan]] = await pool.query(
     `SELECT id, periode, nominal, status, jatuh_tempo
-       FROM pajak_bulanan
-      WHERE id_pengguna = ? AND periode = ?
-      LIMIT 1`,
+     FROM pajak_bulanan
+     WHERE id_pengguna = ? AND periode = ?
+     LIMIT 1`,
     [idPengguna, periode]
   );
 
@@ -1386,7 +1391,8 @@ async function cariPengguna(identifier) {
   if (!identifier) return null;
 
   const [rows] = await pool.query(
-    `SELECT id, id_eksternal, nama_lengkap, nim, email, no_hp, program_studi
+    `SELECT id, id_eksternal, nama_lengkap, nim, email, no_hp, program_studi,
+            status_verifikasi
        FROM pengguna
       WHERE (id_eksternal = ? OR nim = ?) AND dihapus_pada IS NULL
       LIMIT 1`,
@@ -4367,7 +4373,7 @@ router.post("/student/emergency-loans", requireStudent, async (req, res, next) =
         q.repayment,
         purpose,
         account,
-        teks(body.dueDate) || tanggalPlusHari(14),
+        tanggalPlusHari(14),
       ]
     );
 
@@ -4873,9 +4879,10 @@ router.delete("/student/emergency-loans/:id", requireStudent, async (req, res, n
       return res.status(404).json({ error: "Riwayat pengajuan dana darurat tidak ditemukan." });
     }
 
-    if (!["disbursed", "repaid", "rejected"].includes(rows[0].status)) {
+    if (!["repaid", "rejected"].includes(rows[0].status)) {
       return res.status(400).json({
-        error: "Hanya pengajuan yang sudah dicairkan atau dibatalkan yang dapat dihapus dari riwayat.",
+        error:
+          "Hanya riwayat pinjaman yang sudah lunas atau ditolak yang dapat dihapus.",
       });
     }
 
@@ -4934,7 +4941,14 @@ router.post("/student/emergency-loans/:id/bayar", requireStudent, async (req, re
 
     const pinjaman = rows[0];
 
-    if (!["approved", "disbursed"].includes(pinjaman.status)) {
+    if (pinjaman.status === "approved") {
+      await connection.rollback();
+      return res.status(400).json({
+        error: "Pinjaman belum dicairkan oleh pengurus. Pembayaran dapat dilakukan setelah dana dicairkan.",
+      });
+    }
+
+    if (pinjaman.status !== "disbursed") {
       await connection.rollback();
       return res.status(400).json({
         error: "Dana darurat ini tidak dalam masa pengembalian.",
@@ -5057,7 +5071,7 @@ router.post("/student/emergency-loans/:id/bayar", requireStudent, async (req, re
     if (lunas) {
       const [[aktif]] = await connection.query(
         `SELECT COUNT(*) AS jumlah FROM pinjaman_darurat
-          WHERE id_pengguna = ? AND status IN ('approved', 'disbursed')`,
+          WHERE id_pengguna = ? AND status = 'disbursed'`,
         [req.student.id]
       );
 
@@ -5582,7 +5596,8 @@ async function getLaporanKeuangan(periode) {
     pool.query(
       `SELECT COUNT(*) AS diajukan,
               COALESCE(SUM(status = 'pending'), 0) AS menunggu,
-              COALESCE(SUM(status IN ('approved', 'disbursed')), 0) AS aktif,
+              COALESCE(SUM(status = 'approved'), 0) AS disetujui,
+              COALESCE(SUM(status = 'disbursed'), 0) AS aktif,
               COALESCE(SUM(status = 'repaid'), 0) AS lunas,
               COALESCE(SUM(status = 'rejected'), 0) AS ditolak
        FROM pinjaman_darurat WHERE 1 = 1${dalamPeriode("dibuat_pada")}`,
@@ -5665,6 +5680,7 @@ async function getLaporanKeuangan(periode) {
     pinjaman: {
       diajukan: Number(pinjaman?.diajukan || 0),
       menunggu: Number(pinjaman?.menunggu || 0),
+      disetujui: Number(pinjaman?.disetujui || 0),
       aktif: Number(pinjaman?.aktif || 0),
       lunas: Number(pinjaman?.lunas || 0),
       ditolak: Number(pinjaman?.ditolak || 0),
@@ -7007,12 +7023,48 @@ router.post("/emergency-loans", async (req, res, next) => {
       return res.status(400).json({ error: "Alasan dan rekening pencairan wajib diisi." });
     }
 
+    if (user.status_verifikasi !== "TERVERIFIKASI") {
+      return res.status(400).json({
+        error: "Anggota belum terverifikasi sehingga belum dapat diajukan pinjaman.",
+      });
+    }
+
+    const [aktifAnggota] = await pool.query(
+      `SELECT id, kode, status FROM pinjaman_darurat
+       WHERE id_pengguna = ? AND status IN ('pending', 'approved', 'disbursed')
+       LIMIT 1`,
+      [user.id]
+    );
+
+    if (aktifAnggota.length > 0) {
+      return res.status(409).json({
+        error: "Anggota masih memiliki pengajuan atau pinjaman aktif yang belum selesai.",
+        existingKode: aktifAnggota[0].kode,
+      });
+    }
+
+    const dueDateInput = teks(body.dueDate);
+    let tanggalJatuhTempo = tanggalPlusHari(14);
+    if (dueDateInput) {
+      if (!/^\d{4}-\d{2}-\d{2}$/.test(dueDateInput)) {
+        return res.status(400).json({
+          error: "Format tanggal jatuh tempo tidak valid (YYYY-MM-DD).",
+        });
+      }
+      if (dueDateInput < tanggalPlusHari(0)) {
+        return res.status(400).json({
+          error: "Tanggal jatuh tempo tidak boleh sebelum hari ini.",
+        });
+      }
+      tanggalJatuhTempo = dueDateInput;
+    }
+
     const q = hitungBiaya(principal);
 
     const [result] = await pool.query(
       `INSERT INTO pinjaman_darurat
-        (kode, id_pengguna, pokok_pinjaman, biaya_admin, jumlah_dicairkan,
-         total_pengembalian, tujuan, rekening_pencairan, tanggal_jatuh_tempo, status)
+       (kode, id_pengguna, pokok_pinjaman, biaya_admin, jumlah_dicairkan,
+        total_pengembalian, tujuan, rekening_pencairan, tanggal_jatuh_tempo, status)
        VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, 'pending')`,
       [
         "DD-" + uuid().slice(0, 8).toUpperCase(),
@@ -7023,7 +7075,7 @@ router.post("/emergency-loans", async (req, res, next) => {
         q.repayment,
         teks(body.purpose),
         teks(body.account),
-        teks(body.dueDate) || tanggalPlusHari(14),
+        tanggalJatuhTempo,
       ]
     );
 
@@ -7035,120 +7087,131 @@ router.post("/emergency-loans", async (req, res, next) => {
 });
 
 router.put("/emergency-loans/:id/status", async (req, res, next) => {
+  const connection = await pool.getConnection();
+
   try {
     const status = teks(req.body?.status);
     const note = teks(req.body?.note);
     const allowed = ["pending", "approved", "disbursed", "repaid", "rejected"];
 
     if (!allowed.includes(status)) {
+      connection.release();
       return res.status(400).json({ error: "Status dana darurat tidak valid." });
     }
 
-    const [rows] = await pool.query(
-      "SELECT id, id_pengguna, status, pokok_pinjaman, jumlah_dicairkan FROM pinjaman_darurat WHERE id = ? LIMIT 1",
+    await connection.beginTransaction();
+
+    const [rows] = await connection.query(
+      `SELECT id, id_pengguna, status, pokok_pinjaman, jumlah_dicairkan
+       FROM pinjaman_darurat WHERE id = ? LIMIT 1 FOR UPDATE`,
       [req.params.id]
     );
 
     if (rows.length === 0) {
+      await connection.rollback();
       return res.status(404).json({ error: "Pengajuan dana darurat tidak ditemukan." });
     }
 
     const current = rows[0].status;
+    const idPengguna = rows[0].id_pengguna;
+    const jumlahCair = angka(rows[0].jumlah_dicairkan || rows[0].pokok_pinjaman);
 
     if (current === status) {
+      await connection.commit();
       return res.json({ id: req.params.id, status, message: "Status tidak berubah." });
     }
 
     if (!bisaTransisi(LOAN_TRANSITIONS, current, status)) {
+      await connection.rollback();
       return res.status(400).json({
         error: `Transisi status tidak sah: ${statusLoanLabel(current)} → ${statusLoanLabel(status)}.`,
       });
     }
 
-
-    /* Cek kecukupan modal koperasi sebelum mencairkan pinjaman baru. */
-    if (["approved", "disbursed"].includes(status)) {
-      const [[sudahCair]] = await pool.query(
-        `SELECT COUNT(*) AS jumlah FROM mutasi_dompet
-         WHERE id_referensi = ? AND sumber_transaksi = 'CAIR_PINJAMAN'`,
-        [rows[0].id]
-      );
-
-      if (!Number(sudahCair?.jumlah)) {
-        const jumlahCair = angka(
-          rows[0].jumlah_dicairkan || rows[0].pokok_pinjaman
-        );
-        const modal = await getRingkasanModalKoperasi();
-
-        if (jumlahCair > modal.kasTersedia) {
-          return res.status(400).json({
-            error: `Modal koperasi tidak mencukupi untuk mencairkan pinjaman ini. Kas tersedia Rp${Math.round(modal.kasTersedia).toLocaleString("id-ID")}.`,
-          });
-        }
-      }
-    }
-
-    await pool.query(
-      `UPDATE pinjaman_darurat SET status = ?, catatan_admin = ? WHERE id = ?`,
-      [status, note, rows[0].id]
+    /* Apakah dana pinjaman ini sudah dikreditkan? (termasuk data lama yang
+       dulu dikreditkan saat status approved). */
+    const [[pencairan]] = await connection.query(
+      `SELECT COUNT(*) AS jumlah FROM mutasi_dompet
+       WHERE id_referensi = ? AND sumber_transaksi = 'CAIR_PINJAMAN'`,
+      [rows[0].id]
     );
+    const sudahDikreditkan = Number(pencairan?.jumlah) > 0;
 
-    if (["approved", "disbursed"].includes(status)) {
-      const [[pencairan]] = await pool.query(
-        `SELECT COUNT(*) AS jumlah FROM mutasi_dompet
-          WHERE id_referensi = ? AND sumber_transaksi = 'CAIR_PINJAMAN'`,
-        [rows[0].id]
-      );
+    /* Pencairan (disbursed): cek kecukupan modal SEBELUM mengubah status. */
+    if (status === "disbursed" && !sudahDikreditkan) {
+      const modal = await getRingkasanModalKoperasi(connection);
 
-      if (!Number(pencairan?.jumlah)) {
-        await kreditDompetPinjaman(
-          pool,
-          rows[0].id_pengguna,
-          rows[0].jumlah_dicairkan || rows[0].pokok_pinjaman,
-          rows[0].id,
-          `Pencairan dana darurat ${rows[0].id} ke KoperasiPay.`
-        );
-
-        await catatKas(
-          pool,
-          "total_pinjaman_aktif",
-          rows[0].jumlah_dicairkan || rows[0].pokok_pinjaman
-        );
+      if (jumlahCair > modal.kasTersedia) {
+        await connection.rollback();
+        return res.status(400).json({
+          error: `Modal koperasi tidak mencukupi untuk mencairkan pinjaman ini. Kas tersedia Rp${Math.round(modal.kasTersedia).toLocaleString("id-ID")}.`,
+        });
       }
     }
 
     if (status === "disbursed") {
-      await pastikanPajakBulanan(rows[0].id_pengguna).catch(() => {});
+      /* Jatuh tempo minimal 14 hari sejak dana dicairkan (WIB). */
+      await connection.query(
+        `UPDATE pinjaman_darurat
+         SET status = ?, catatan_admin = ?,
+             tanggal_jatuh_tempo = GREATEST(tanggal_jatuh_tempo, ?)
+         WHERE id = ?`,
+        [status, note, tanggalPlusHari(14), rows[0].id]
+      );
+    } else {
+      await connection.query(
+        `UPDATE pinjaman_darurat SET status = ?, catatan_admin = ? WHERE id = ?`,
+        [status, note, rows[0].id]
+      );
+    }
+
+    /* Dana benar-benar dicairkan & piutang modal bertambah saat disbursed. */
+    if (status === "disbursed" && !sudahDikreditkan) {
+      await kreditDompetPinjaman(
+        connection,
+        idPengguna,
+        jumlahCair,
+        rows[0].id,
+        `Pencairan dana darurat ${rows[0].id} ke KoperasiPay.`
+      );
+
+      await catatKas(connection, "total_pinjaman_aktif", jumlahCair);
     }
 
     if (status === "rejected") {
-      const [[terlanjur]] = await pool.query(
+      const [[terlanjur]] = await connection.query(
         `SELECT COALESCE(SUM(nominal), 0) AS total FROM mutasi_dompet
-          WHERE id_referensi = ? AND sumber_transaksi = 'CAIR_PINJAMAN'`,
+         WHERE id_referensi = ? AND sumber_transaksi = 'CAIR_PINJAMAN'`,
         [rows[0].id]
       );
 
       if (angka(terlanjur?.total) > 0) {
         const tarikKembali = await debitDompet(
-          pool,
-          rows[0].id_pengguna,
+          connection,
+          idPengguna,
           angka(terlanjur.total),
           rows[0].id,
           `Penarikan pencairan dana darurat ${rows[0].id} dibatalkan.`
         );
 
-        if (tarikKembali?.ok) {
-          await catatKas(pool, "total_pinjaman_aktif", -angka(terlanjur.total));
+        if (!tarikKembali?.ok) {
+          await connection.rollback();
+          return res.status(400).json({
+            error:
+              "Dana pencairan tidak dapat ditarik kembali karena saldo KoperasiPay anggota tidak mencukupi.",
+          });
         }
+
+        await catatKas(connection, "total_pinjaman_aktif", -angka(terlanjur.total));
       }
     }
 
     if (status === "repaid") {
-      const [[loan]] = await pool.query(
+      const [[loan]] = await connection.query(
         "SELECT total_pengembalian FROM pinjaman_darurat WHERE id = ? LIMIT 1",
         [rows[0].id]
       );
-      const [[terbayar]] = await pool.query(
+      const [[terbayar]] = await connection.query(
         `SELECT COALESCE(SUM(nominal), 0) AS total FROM mutasi_dompet
          WHERE id_referensi = ? AND arah_dana = 'KELUAR'
            AND (keterangan IS NULL OR keterangan NOT LIKE 'Denda keterlambatan%')`,
@@ -7158,46 +7221,75 @@ router.put("/emergency-loans/:id/status", async (req, res, next) => {
         0,
         angka(loan?.total_pengembalian) - angka(terbayar?.total)
       );
+
       if (sisaTagihan > 0) {
-        await catatKas(pool, "total_pinjaman_aktif", -sisaTagihan);
+        await catatKas(connection, "total_pinjaman_aktif", -sisaTagihan);
       }
     }
 
     if (["repaid", "rejected"].includes(status)) {
-      const [[aktif]] = await pool.query(
+      const [[aktif]] = await connection.query(
         `SELECT COUNT(*) AS jumlah FROM pinjaman_darurat
-          WHERE id_pengguna = ? AND status IN ('approved', 'disbursed')`,
-        [rows[0].id_pengguna]
+         WHERE id_pengguna = ? AND status = 'disbursed'`,
+        [idPengguna]
       );
 
       if (!Number(aktif?.jumlah)) {
-        await pool.query(
+        await connection.query(
           "DELETE FROM pajak_bulanan WHERE id_pengguna = ? AND status = 'unpaid'",
-          [rows[0].id_pengguna]
+          [idPengguna]
         );
       }
     }
 
-    await tulisLog(req.user.id, req.user.jabatan, "Ubah Status Dana Darurat", "pinjaman_darurat", rows[0].id, `Status menjadi ${status}. ${note}`);
+    await connection.commit();
+
+    if (status === "disbursed") {
+      await pastikanPajakBulanan(idPengguna).catch(() => {});
+    }
+
+    await tulisLog(
+      req.user.id,
+      req.user.jabatan,
+      "Ubah Status Dana Darurat",
+      "pinjaman_darurat",
+      rows[0].id,
+      `Status menjadi ${status}. ${note}`
+    ).catch(() => {});
+
     return res.json({ id: req.params.id, status });
   } catch (error) {
+    await connection.rollback().catch(() => {});
     return next(error);
+  } finally {
+    connection.release();
   }
 });
 
 router.delete("/emergency-loans/:id", async (req, res, next) => {
   try {
     const [rows] = await pool.query(
-      "SELECT id_pengguna FROM pinjaman_darurat WHERE id = ? LIMIT 1",
+      "SELECT id, id_pengguna, status FROM pinjaman_darurat WHERE id = ? LIMIT 1",
       [req.params.id]
     );
+
+    if (rows.length === 0) {
+      return res.status(404).json({ error: "Pengajuan dana darurat tidak ditemukan." });
+    }
+
+    if (!["pending", "repaid", "rejected"].includes(rows[0].status)) {
+      return res.status(400).json({
+        error:
+          "Pinjaman yang sudah disetujui/dicairkan dan belum lunas tidak dapat dihapus.",
+      });
+    }
 
     await pool.query("DELETE FROM pinjaman_darurat WHERE id = ?", [req.params.id]);
 
     if (rows[0]?.id_pengguna) {
       const [[aktif]] = await pool.query(
         `SELECT COUNT(*) AS jumlah FROM pinjaman_darurat
-          WHERE id_pengguna = ? AND status IN ('approved', 'disbursed')`,
+         WHERE id_pengguna = ? AND status = 'disbursed'`,
         [rows[0].id_pengguna]
       );
 
@@ -7209,14 +7301,19 @@ router.delete("/emergency-loans/:id", async (req, res, next) => {
       }
     }
 
-    await tulisLog(req.user.id, req.user.jabatan, "Hapus Dana Darurat", "pinjaman_darurat", Number(req.params.id), `Pengajuan ${req.params.id}.`);
+    await tulisLog(
+      req.user.id,
+      req.user.jabatan,
+      "Hapus Dana Darurat",
+      "pinjaman_darurat",
+      Number(req.params.id),
+      `Pengajuan dana darurat #${req.params.id} (${rows[0].status}) dihapus.`
+    );
     return res.json({ ok: true });
   } catch (error) {
     return next(error);
   }
 });
-
-/* ================= PROFIL, SISTEM, LOG ================= */
 
 router.get("/profile", (req, res) => res.json(mapProfile(req.user)));
 

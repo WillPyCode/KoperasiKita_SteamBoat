@@ -356,9 +356,8 @@ function StudentAuth({ onAuthenticated, onAdminAuthenticated }) {
             </button>
 
             <p className="module-hint">
-              Akun mahasiswa harus sudah di-ACC Humas sebelum dapat masuk. Akun
-              pengurus/admin dapat langsung masuk lewat form ini dan akan
-              diarahkan otomatis ke panel admin.
+              Akun mahasiswa harus sudah di-ACC Humas sebelum dapat masuk. Jika baru
+              mendaftar, tunggu persetujuan tim Humas.
             </p>
           </form>
         ) : (
@@ -5384,6 +5383,12 @@ export default function StudentPortal({ onAdminLogin }) {
                           {item.statusLabel}
                         </span>
                       </div>
+                      {item.status === "approved" && (
+                        <p className="module-hint">
+                          Sudah disetujui pengurus. Dana akan masuk ke KoperasiPay
+                          setelah pengurus mencairkan pinjaman.
+                        </p>
+                      )}
                       {item.adminNote && (
                         <p className="module-hint">Catatan admin: {item.adminNote}</p>
                       )}
@@ -5592,7 +5597,7 @@ export default function StudentPortal({ onAdminLogin }) {
                             <span className={`module-status ${item.status}`}>
                               {item.statusLabel}
                             </span>
-                            {["disbursed", "repaid", "rejected"].includes(item.status) && (
+                            {["repaid", "rejected"].includes(item.status) && (
                               <button
                                 type="button"
                                 title="Hapus riwayat pengajuan"
@@ -5628,7 +5633,7 @@ export default function StudentPortal({ onAdminLogin }) {
                   </div>
 
                   {(data?.loans || []).some((item) =>
-                    ["approved", "disbursed"].includes(item.status)
+                    item.status === "disbursed"
                   ) && (
                     <div style={{ marginTop: 18 }}>
                       <div className="student-section-head">
@@ -5640,7 +5645,7 @@ export default function StudentPortal({ onAdminLogin }) {
                       <div className="student-order-list">
                         {(data?.loans || [])
                           .filter((item) =>
-                            ["approved", "disbursed"].includes(item.status)
+                            item.status === "disbursed"
                           )
                           .map((item) => (
                             <article className="student-order-card" key={`tagihan-${item.id}`}>

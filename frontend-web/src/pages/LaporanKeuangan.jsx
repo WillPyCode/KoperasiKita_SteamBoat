@@ -245,7 +245,8 @@ export default function LaporanKeuangan() {
           <Seksi judul="Pinjaman Dana Darurat" icon={FileText}>
             <Sel label="Pengajuan" nilai={angka(pinjaman.diajukan)} />
             <Sel label="Menunggu" nilai={angka(pinjaman.menunggu)} />
-            <Sel label="Aktif" nilai={angka(pinjaman.aktif)} />
+            <Sel label="Disetujui" nilai={angka(pinjaman.disetujui)} />
+            <Sel label="Aktif / Dicairkan" nilai={angka(pinjaman.aktif)} />
             <Sel label="Lunas" nilai={angka(pinjaman.lunas)} />
             <Sel label="Ditolak" nilai={angka(pinjaman.ditolak)} />
             <Sel label="Total Dicairkan" nilai={rupiah(pinjaman.totalDicairkan)} />

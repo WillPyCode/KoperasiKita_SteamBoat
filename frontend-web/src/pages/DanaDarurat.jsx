@@ -193,7 +193,7 @@ export default function DanaDarurat() {
 
   /* Piutang pinjaman = sisa pokok pinjaman yang masih aktif (belum lunas). */
   const piutangPinjaman = emergencyLoans
-    .filter((item) => ["approved", "disbursed"].includes(item.status))
+    .filter((item) => item.status === "disbursed")
     .reduce((total, item) => {
       const sisa = Number(item.remaining);
       if (Number.isFinite(sisa)) return total + Math.max(0, sisa);
@@ -229,7 +229,7 @@ export default function DanaDarurat() {
           <div>
             <p>Aktif / Dicairkan</p>
             <strong>
-              {emergencyLoans.filter((l) => ["approved", "disbursed"].includes(l.status)).length}
+              {emergencyLoans.filter((l) => l.status === "disbursed").length}
             </strong>
           </div>
         </div>
@@ -324,13 +324,15 @@ export default function DanaDarurat() {
                         >
                           <Eye size={18} />
                         </button>
-                        <button
-                          title="Hapus pengajuan"
-                          className="module-danger-icon"
-                          onClick={() => removeLoan(item)}
-                        >
-                          <Trash2 size={17} />
-                        </button>
+                        {["pending", "repaid", "rejected"].includes(item.status) && (
+                          <button
+                            title="Hapus pengajuan"
+                            className="module-danger-icon"
+                            onClick={() => removeLoan(item)}
+                          >
+                            <Trash2 size={17} />
+                          </button>
+                        )}
                       </div>
                     </td>
                   </tr>
@@ -428,6 +430,13 @@ export default function DanaDarurat() {
                 <span>{rupiah(selected.repayment)}</span>
               </div>
             </div>
+
+            {selected.status === "approved" && (
+              <p className="module-hint">
+                Dana belum dicairkan. Tekan Cairkan Dana untuk mentransfer pokok
+                ke KoperasiPay anggota (memotong modal koperasi).
+              </p>
+            )}
 
             {selected.adminNote && (
               <p className="module-hint">Catatan admin: {selected.adminNote}</p>
