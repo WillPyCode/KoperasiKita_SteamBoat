@@ -59,9 +59,11 @@ export default function Header() {
     setShowProfile(false);
     setShowNotification(false);
 
-    /* KEMBALI KE HALAMAN LOGIN */
+    /* KEMBALI KE HALAMAN LOGIN TERPADU (/mahasiswa) */
 
-    navigate("/admin", { replace: true });
+    window.dispatchEvent(new Event("koperasi-session-change"));
+
+    navigate("/mahasiswa", { replace: true });
   };
 
   /* NOTIFIKASI NYATA DARI DATA PERSETUJUAN */

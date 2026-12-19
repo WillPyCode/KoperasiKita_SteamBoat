@@ -11,7 +11,8 @@ import {
   ArrowRight,
   Inbox,
   FileText,
-  CalendarDays
+  CalendarDays,
+  HandCoins
 } from "lucide-react";
 
 import { rupiah } from "../utils/format";
@@ -307,9 +308,16 @@ export default function Dashboard() {
 
                 <SummaryCard
                   title="Modal Koperasi"
-                  value={rupiah(999000000)}
+                  value={rupiah(stats?.modalKoperasi ?? 0)}
                   icon={Wallet}
                   color="green"
+                />
+
+                <SummaryCard
+                  title="Piutang Pinjaman"
+                  value={rupiah(stats?.piutangPinjaman ?? 0)}
+                  icon={HandCoins}
+                  color="purple"
                 />
 
                 <SummaryCard

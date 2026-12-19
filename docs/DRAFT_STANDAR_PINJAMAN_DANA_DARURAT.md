@@ -29,6 +29,8 @@
 | Pelunasan | Pembayaran yang menghabiskan sisa tagihan pokok sehingga status menjadi **Lunas (repaid)**. |
 | Denda keterlambatan | Sanksi finansial atas keterlambatan pembayaran (aktif; lihat Bagian 9). |
 | Sisa tagihan | Total pengembalian dikurangi akumulasi pembayaran pokok yang berhasil. |
+| Piutang pinjaman | Sisa pokok pinjaman aktif (`approved`/`disbursed`) yang belum dibayar anggota; tercatat di `kas_koperasi.total_pinjaman_aktif`. |
+| Modal koperasi / kas tersedia | Dana modal yang belum dipinjamkan = modal awal + pendapatan admin (iuran) - piutang pinjaman. |
 | KoperasiPay | Dompet digital anggota yang digunakan untuk pencairan dan pembayaran. |
 | Pengurus | Admin yang berwenang menyetujui, menolak, mencairkan, dan menandai pinjaman lunas. |
 
@@ -86,7 +88,12 @@
    - Tagihan iuran wajib bulanan berjalan dibuat otomatis (dan dipastikan ulang saat anggota login/membuka aplikasi).
    - Bila pengajuan dibatalkan/ditolak setelah dana sempat cair, saldo ditarik kembali dan `total_pinjaman_aktif` dikurangi.
 8. Status alur: `pending → approved → disbursed → repaid` (atau `rejected` dari `pending`/`approved`).
-9. **Kecukupan kas:** saat ini backend **belum** memeriksa apakah saldo kas koperasi mencukupi sebelum pencairan. Pengurus wajib memeriksa ringkasan kas di menu **Laporan Keuangan** admin (web/Android) secara manual sebelum menyetujui/mencairkan. Validasi otomatis dicatat sebagai **Usulan**.
+9. **Kecukupan modal (aktif):** sebelum menyetujui/mencairkan pinjaman baru, backend memeriksa modal koperasi:
+   - `Modal koperasi (kas tersedia) = modal awal + pendapatan admin (iuran) - piutang pinjaman`.
+   - Modal awal default **Rp1.000.000** dan dapat diatur lewat env `MODAL_AWAL_KOPERASI`.
+   - Jika pokok pinjaman melebihi kas tersedia, persetujuan/pencairan ditolak (HTTP 400) dengan pesan *“Modal koperasi tidak mencukupi untuk mencairkan pinjaman ini. Kas tersedia Rp…”*.
+   - Saat pinjaman disetujui/dicairkan, kas tersedia berkurang sebesar pokok dan piutang pinjaman bertambah. Saat cicilan/pelunasan atau penolakan, kas tersedia bertambah kembali. Iuran yang dibayar menambah `pendapatan_admin` sehingga menambah kas tersedia.
+   - Ringkasan modal, piutang, dan kas tersedia tampil di Dashboard admin (kartu **Modal Koperasi** & **Piutang Pinjaman**), menu **Dana Darurat** (kartu **Piutang Pinjaman**), serta **Laporan Keuangan** (web & Android).
 
 ---
 
@@ -195,11 +202,11 @@
 
 1. Menyetujui atau menolak pengajuan (`pending → approved/rejected`).
 2. Mencairkan dana (`approved → disbursed`) dan memastikan pencairan masuk KoperasiPay.
-3. Memantau daftar pinjaman aktif, sudah dibayar, sisa tagihan, dan denda di menu **Dana Darurat** (web) / tab **Pinjaman** (Android).
+3. Memantau daftar pinjaman aktif, sudah dibayar, sisa tagihan, piutang, dan denda di menu **Dana Darurat** (web) / tab **Pinjaman** (Android).
 4. Menandai status `repaid` (Lunas) atau melakukan koreksi dengan catatan.
 5. Menghapus pengajuan sesuai kebijakan dan mencatat seluruh aksi dalam audit log.
 6. Menindaklanjuti tunggakan iuran dan denda keterlambatan.
-7. Memeriksa ringkasan **Laporan Keuangan** (posisi kas, arus iuran, pinjaman, denda, escrow) sebelum mencairkan pinjaman — validasi kecukupan kas otomatis belum tersedia (usulan).
+7. Memantau ringkasan **Laporan Keuangan** (posisi kas, kas tersedia/modal, piutang, arus iuran, pinjaman, denda, escrow); sistem otomatis menolak pencairan bila modal koperasi tidak mencukupi.
 
 ---
 
@@ -231,6 +238,7 @@
 | Denda keterlambatan Rp500/hari mulai H+2, auto-potong KoperasiPay, kunci akun (423) jika saldo kurang | Sudah ada |
 | Top up saldo instan tanpa OTP; otomatis memotong denda saat terkunci | Sudah ada |
 | Restrukturisasi/perpanjangan jatuh tempo oleh admin | Usulan, belum ada endpoint khusus |
-| Validasi otomatis kecukupan kas sebelum pencairan | Usulan (pengurus memeriksa manual lewat Laporan Keuangan) |
+| Validasi otomatis kecukupan modal sebelum pencairan (potong modal, tolak jika kurang) | Sudah ada |
+| Kartu Modal Koperasi, Piutang Pinjaman, & Kas Tersedia (dashboard, dana darurat, laporan keuangan) | Sudah ada |
 | Laporan keuangan admin (web + Android) dengan filter periode | Sudah ada |
 | Pencatatan kas koperasi (`kas_koperasi`) untuk iuran & pinjaman | Sudah ada |

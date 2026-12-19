@@ -177,6 +177,17 @@ Pinjaman (setujui/cairkan/lunas + ringkasan dibayar/sisa/denda), **Laporan**
 (laporan keuangan dengan filter periode), dan Akun (muat ulang, buka panel
 admin web, keluar).
 
+## Akses Web (Login Terpadu)
+
+- Semua pengguna masuk lewat `/mahasiswa` dengan form login yang sama. Sistem
+  mendeteksi otomatis akun pengurus/admin: jika kredensial cocok dengan akun
+  admin, sesi admin aktif dan Dashboard admin langsung ditampilkan pada URL
+  yang sama; akun mahasiswa diarahkan ke portal mahasiswa seperti biasa.
+- URL `/admin`, `/admin/dashboard`, dan `/dashboard` sudah dihapus dan
+  dialihkan ke `/mahasiswa`.
+- Hash tab (`#katalog`, `#pesanan`, dst.) hanya ditulis setelah login berhasil;
+  saat masih di halaman login URL tetap `/mahasiswa`.
+
 ## Laporan Keuangan Admin
 
 Web admin (menu **Laporan Keuangan**) dan Android admin (tab **Laporan**)
@@ -186,11 +197,17 @@ memakai satu sumber data yang sama:
 - GraphQL (Web): `adminFinanceReport(periode: String)`
 
 Isinya: posisi kas koperasi (snapshot `kas_koperasi`: uang jaminan, simpanan
-wajib, pinjaman aktif, pendapatan admin, total kas), arus iuran bulanan
+wajib, piutang pinjaman, pendapatan admin, kas tersedia/modal koperasi, total
+kas), arus iuran bulanan
 (diterima, lunas, tunggakan), pinjaman dana darurat (pengajuan per status,
 total dicairkan, total dilunasi, denda diterima, denda tertunggak), dan
 marketplace & escrow (dana tertahan, menunggu verifikasi, pesanan selesai).
 Endpoint hanya dapat diakses admin (401 tanpa token, 403 untuk mahasiswa).
+
+Modal koperasi dihitung dari `modal awal + pendapatan admin - piutang pinjaman`
+(modal awal default Rp1.000.000, env `MODAL_AWAL_KOPERASI`). Pencairan pinjaman
+memotong kas tersedia dan menambah piutang; cicilan/pelunasan mengembalikannya;
+persetujuan/pencairan ditolak bila kas tersedia tidak mencukupi.
 
 Standar operasional pinjaman dana darurat (iuran 1,5%, cicilan, denda
 Rp500/hari mulai H+2, dll.) ada di

@@ -501,12 +501,30 @@ async function main() {
     });
     cek(cair.status === 200, "Admin mencairkan pinjaman");
 
+    const statsSebelumCair = bootstrapPinjaman.data?.stats || {};
+    const bootstrapSetelahCair = await panggil("/api/v2/bootstrap", { token: adminToken });
+    const statsSetelahCair = bootstrapSetelahCair.data?.stats || {};
+    cek(
+      typeof statsSebelumCair.modalKoperasi === "number" &&
+        statsSetelahCair.modalKoperasi === statsSebelumCair.modalKoperasi - 75000 &&
+        statsSetelahCair.piutangPinjaman === (statsSebelumCair.piutangPinjaman || 0) + 75000,
+      "Pencairan pinjaman memotong modal koperasi & menambah piutang"
+    );
+
     const lunas = await panggil(`/api/v2/emergency-loans/${pinjamanBaru.id}/status`, {
       method: "PUT",
       token: adminToken,
       body: { status: "repaid" },
     });
     cek(lunas.status === 200, "Pinjaman ditandai lunas");
+
+    const bootstrapSetelahLunas = await panggil("/api/v2/bootstrap", { token: adminToken });
+    const statsSetelahLunas = bootstrapSetelahLunas.data?.stats || {};
+    cek(
+      statsSetelahLunas.modalKoperasi === statsSebelumCair.modalKoperasi &&
+        statsSetelahLunas.piutangPinjaman === (statsSebelumCair.piutangPinjaman || 0),
+      "Pelunasan pinjaman mengembalikan modal koperasi"
+    );
   }
 
   /* ---------- LAPORAN KEUANGAN ADMIN ---------- */

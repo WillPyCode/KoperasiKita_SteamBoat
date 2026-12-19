@@ -191,9 +191,17 @@ export default function DanaDarurat() {
     }
   };
 
-  const totalDicairkan = emergencyLoans
-    .filter((item) => ["disbursed", "repaid"].includes(item.status))
-    .reduce((total, item) => total + item.disbursed, 0);
+  /* Piutang pinjaman = sisa pokok pinjaman yang masih aktif (belum lunas). */
+  const piutangPinjaman = emergencyLoans
+    .filter((item) => ["approved", "disbursed"].includes(item.status))
+    .reduce((total, item) => {
+      const sisa = Number(item.remaining);
+      if (Number.isFinite(sisa)) return total + Math.max(0, sisa);
+      return (
+        total +
+        Math.max(0, Number(item.repayment || 0) - Number(item.paid || 0))
+      );
+    }, 0);
 
   return (
     <div className="anggota-page">
@@ -225,13 +233,16 @@ export default function DanaDarurat() {
             </strong>
           </div>
         </div>
-        <div className="kyc-card">
-          <HandCoins size={26} />
-          <div>
-            <p>Total Dana Bersih</p>
-            <strong style={{ fontSize: "1.05rem" }}>{rupiah(totalDicairkan)}</strong>
+        <div
+            className="kyc-card"
+            title="Sisa pokok pinjaman aktif yang belum dibayar anggota (piutang koperasi)."
+          >
+            <HandCoins size={26} />
+            <div>
+              <p>Piutang Pinjaman</p>
+              <strong style={{ fontSize: "1.05rem" }}>{rupiah(piutangPinjaman)}</strong>
+            </div>
           </div>
-        </div>
       </div>
 
       <div className="anggota-toolbar">

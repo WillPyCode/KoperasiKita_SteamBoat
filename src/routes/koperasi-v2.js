@@ -215,6 +215,43 @@ async function catatKas(executor, kolom, delta) {
   );
 }
 
+/* Modal awal koperasi (dapat diatur lewat env MODAL_AWAL_KOPERASI). */
+const MODAL_AWAL_KOPERASI = Math.max(
+  0,
+  Number(process.env.MODAL_AWAL_KOPERASI || 1000000)
+);
+
+/*
+ * Ringkasan modal koperasi:
+ * - piutangPinjaman = pokok pinjaman aktif yang belum dibayar (total_pinjaman_aktif)
+ * - pendapatanAdmin = akumulasi iuran/keuntungan koperasi (pendapatan_admin)
+ * - kasTersedia     = modal awal + pendapatan admin - piutang pinjaman
+ *                     (dana modal yang benar-benar tersedia untuk dicairkan)
+ */
+async function getRingkasanModalKoperasi(executor = pool) {
+  const [[kas]] = await executor.query(
+    `SELECT total_uang_jaminan, total_simpanan_wajib,
+            total_pinjaman_aktif, pendapatan_admin
+     FROM kas_koperasi WHERE id = 1 LIMIT 1`
+  );
+  const totalUangJaminan = angka(kas?.total_uang_jaminan);
+  const totalSimpananWajib = angka(kas?.total_simpanan_wajib);
+  const piutangPinjaman = angka(kas?.total_pinjaman_aktif);
+  const pendapatanAdmin = angka(kas?.pendapatan_admin);
+  const kasTersedia = Math.max(
+    0,
+    MODAL_AWAL_KOPERASI + pendapatanAdmin - piutangPinjaman
+  );
+  return {
+    modalAwal: MODAL_AWAL_KOPERASI,
+    totalUangJaminan,
+    totalSimpananWajib,
+    piutangPinjaman,
+    pendapatanAdmin,
+    kasTersedia,
+  };
+}
+
 async function ambilDompet(idPengguna) {
   await pool.query(
     "INSERT INTO dompet (id_pengguna) VALUES (?) ON DUPLICATE KEY UPDATE id_pengguna = id_pengguna",
@@ -5611,6 +5648,11 @@ async function getLaporanKeuangan(periode) {
       totalSimpananWajib,
       totalPinjamanAktif,
       pendapatanAdmin,
+      modalAwal: MODAL_AWAL_KOPERASI,
+      kasTersedia: Math.max(
+        0,
+        MODAL_AWAL_KOPERASI + pendapatanAdmin - totalPinjamanAktif
+      ),
       totalKas:
         totalUangJaminan + totalSimpananWajib + totalPinjamanAktif + pendapatanAdmin,
     },
@@ -5750,6 +5792,8 @@ router.get("/bootstrap", async (req, res, next) => {
       getTopups(),
     ]);
 
+    const modal = await getRingkasanModalKoperasi();
+
     const stats = {
       totalMembers: members.filter((m) => m.status === "verified").length,
       pendingMembers: members.filter((m) => m.status === "pending").length,
@@ -5760,6 +5804,11 @@ router.get("/bootstrap", async (req, res, next) => {
       pendingLoans: emergencyLoans.filter((l) => l.status === "pending").length,
       activeLoans: emergencyLoans.filter((l) => ["approved", "disbursed"].includes(l.status)).length,
       pendingTopups: topups.filter((t) => t.status === "pending").length,
+      modalAwal: modal.modalAwal,
+      modalKoperasi: modal.kasTersedia,
+      piutangPinjaman: modal.piutangPinjaman,
+      pendapatanAdmin: modal.pendapatanAdmin,
+      totalPinjamanAktif: modal.piutangPinjaman,
     };
 
     return res.json({
@@ -7014,6 +7063,29 @@ router.put("/emergency-loans/:id/status", async (req, res, next) => {
       return res.status(400).json({
         error: `Transisi status tidak sah: ${statusLoanLabel(current)} → ${statusLoanLabel(status)}.`,
       });
+    }
+
+
+    /* Cek kecukupan modal koperasi sebelum mencairkan pinjaman baru. */
+    if (["approved", "disbursed"].includes(status)) {
+      const [[sudahCair]] = await pool.query(
+        `SELECT COUNT(*) AS jumlah FROM mutasi_dompet
+         WHERE id_referensi = ? AND sumber_transaksi = 'CAIR_PINJAMAN'`,
+        [rows[0].id]
+      );
+
+      if (!Number(sudahCair?.jumlah)) {
+        const jumlahCair = angka(
+          rows[0].jumlah_dicairkan || rows[0].pokok_pinjaman
+        );
+        const modal = await getRingkasanModalKoperasi();
+
+        if (jumlahCair > modal.kasTersedia) {
+          return res.status(400).json({
+            error: `Modal koperasi tidak mencukupi untuk mencairkan pinjaman ini. Kas tersedia Rp${Math.round(modal.kasTersedia).toLocaleString("id-ID")}.`,
+          });
+        }
+      }
     }
 
     await pool.query(

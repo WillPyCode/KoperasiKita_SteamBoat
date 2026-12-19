@@ -210,8 +210,12 @@ export default function LaporanKeuangan() {
           <Seksi judul="Posisi Kas Koperasi" icon={Wallet}>
             <Sel label="Uang Jaminan" nilai={rupiah(kas.totalUangJaminan)} />
             <Sel label="Simpanan Wajib" nilai={rupiah(kas.totalSimpananWajib)} />
-            <Sel label="Pinjaman Aktif" nilai={rupiah(kas.totalPinjamanAktif)} />
+            <Sel label="Piutang Pinjaman" nilai={rupiah(kas.totalPinjamanAktif)} />
             <Sel label="Pendapatan Admin" nilai={rupiah(kas.pendapatanAdmin)} />
+            <Sel
+              label="Kas Tersedia (Modal Koperasi)"
+              nilai={rupiah(kas.kasTersedia)}
+            />
             <Sel
               label="Total Kas Koperasi"
               nilai={rupiah(kas.totalKas)}

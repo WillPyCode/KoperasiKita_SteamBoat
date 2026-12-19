@@ -57,6 +57,8 @@ import {
 import { daftarMahasiswa } from "../api/pendaftaran";
 import { UIB_PRODI_LIST } from "../utils/prodi";
 
+import { loginAdmin, clearAdminSession } from "../utils/auth";
+
 import { konfirmasi } from "../components/Confirm";
 import "./Dashboard.css";
 import "./DataAnggota.css";
@@ -145,7 +147,7 @@ function Logo() {
    LOGIN / DAFTAR MAHASISWA
 ========================= */
 
-function StudentAuth({ onAuthenticated }) {
+function StudentAuth({ onAuthenticated, onAdminAuthenticated }) {
   const [mode, setMode] = useState("login");
   const [form, setForm] = useState({
     nama: "",
@@ -180,12 +182,39 @@ function StudentAuth({ onAuthenticated }) {
     setBusy(true);
 
     try {
-      const data = await studentRequest("/v2/public/student-login", {
-        method: "POST",
-        auth: false,
-        body: { email: form.email, password: form.password }
-      });
+      let data;
 
+      try {
+        data = await studentRequest("/v2/public/student-login", {
+          method: "POST",
+          auth: false,
+          body: { email: form.email, password: form.password }
+        });
+      } catch (err) {
+        /* Akun mahasiswa yang belum di-ACC / diblokir: tampilkan pesannya. */
+        if (err?.status === 403) {
+          setError(err.message || "Akun belum dapat digunakan.");
+          return;
+        }
+
+        /* Bukan akun mahasiswa? Coba deteksi sebagai akun pengurus/admin. */
+        const admin = await loginAdmin(form.email.trim(), form.password);
+
+        if (admin.ok) {
+          clearStudentSession();
+          if (typeof onAdminAuthenticated === "function") {
+            onAdminAuthenticated(admin.account);
+          }
+          return;
+        }
+
+        setError(
+          err?.message || admin.message || "Email atau kata sandi salah."
+        );
+        return;
+      }
+
+      clearAdminSession();
       saveStudentSession(data.token, data.student);
       onAuthenticated(data.student);
     } catch (err) {
@@ -327,8 +356,9 @@ function StudentAuth({ onAuthenticated }) {
             </button>
 
             <p className="module-hint">
-              Akun harus sudah di-ACC Humas sebelum dapat masuk. Jika baru
-              mendaftar, tunggu persetujuan tim Humas.
+              Akun mahasiswa harus sudah di-ACC Humas sebelum dapat masuk. Akun
+              pengurus/admin dapat langsung masuk lewat form ini dan akan
+              diarahkan otomatis ke panel admin.
             </p>
           </form>
         ) : (
@@ -519,7 +549,7 @@ function StudentAuth({ onAuthenticated }) {
    PORTAL MAHASISWA
 ========================= */
 
-export default function StudentPortal() {
+export default function StudentPortal({ onAdminLogin }) {
   const [authenticated, setAuthenticated] = useState(isStudentAuthenticated());
   const lapakSaveRef = useRef(false);
   const productSaveRef = useRef(false);
@@ -573,6 +603,16 @@ export default function StudentPortal() {
 
   /* Menu aktif tetap tersimpan saat halaman di-refresh. */
   useEffect(() => {
+    const urlDasar = `${window.location.pathname}${window.location.search}`;
+
+    /* Saat masih di halaman login, URL tetap /mahasiswa tanpa #tab. */
+    if (!authenticated) {
+      if (window.location.hash) {
+        window.history.replaceState(null, "", urlDasar);
+      }
+      return;
+    }
+
     try {
       sessionStorage.setItem(TAB_STORAGE_KEY, tab);
     } catch {
@@ -584,15 +624,13 @@ export default function StudentPortal() {
 
     const hashBaru = `#${slugTab(tab)}`;
     if (window.location.hash !== hashBaru) {
-      window.history.replaceState(
-        null,
-        "",
-        `${window.location.pathname}${window.location.search}${hashBaru}`
-      );
+      window.history.replaceState(null, "", `${urlDasar}${hashBaru}`);
     }
-  }, [tab]);
+  }, [tab, authenticated]);
 
   useEffect(() => {
+    if (!authenticated) return undefined;
+
     const saatHashBerubah = () => {
       const berikutnya = tabDariSlug(
         decodeURIComponent(window.location.hash.replace(/^#/, ""))
@@ -602,7 +640,7 @@ export default function StudentPortal() {
 
     window.addEventListener("hashchange", saatHashBerubah);
     return () => window.removeEventListener("hashchange", saatHashBerubah);
-  }, []);
+  }, [authenticated]);
 
   useEffect(() => {
     try {
@@ -1333,6 +1371,7 @@ export default function StudentPortal() {
         onAuthenticated={() => {
           setAuthenticated(true);
         }}
+        onAdminAuthenticated={onAdminLogin}
       />
     );
   }

@@ -1,3 +1,5 @@
+import { useEffect, useState } from "react";
+
 import {
   BrowserRouter,
   Routes,
@@ -5,7 +7,6 @@ import {
   Navigate
 } from "react-router-dom";
 
-import Login from "./pages/Login";
 import Dashboard from "./pages/Dashboard";
 import StudentPortal from "./pages/StudentPortal";
 import PublicPayment from "./pages/PublicPayment";
@@ -13,45 +14,51 @@ import PublicGroupPayment from "./pages/PublicGroupPayment";
 import PublicTax from "./pages/PublicTax";
 import Download from "./pages/Download";
 
-import {
-  KoperasiProvider
-} from "./context/KoperasiContext";
-
+import { KoperasiProvider } from "./context/KoperasiContext";
 import { ConfirmHost } from "./components/Confirm";
-
 import { cekLogin } from "./utils/auth";
 
-/* PROTEKSI HALAMAN ADMIN */
+/*
+ * Satu pintu masuk untuk mahasiswa dan pengurus/admin di /mahasiswa:
+ * - Jika sesi admin aktif, tampilkan Dashboard admin.
+ * - Selain itu, tampilkan portal mahasiswa; form login yang sama otomatis
+ *   mendeteksi akun admin dan mengarahkannya ke Dashboard.
+ */
+function PortalEntry() {
+  const [adminMode, setAdminMode] = useState(() => cekLogin());
 
-function ProtectedRoute({ children }) {
+  useEffect(() => {
+    const sinkron = () => setAdminMode(cekLogin());
+    window.addEventListener("koperasi-session-change", sinkron);
+    return () => window.removeEventListener("koperasi-session-change", sinkron);
+  }, []);
 
-  return cekLogin()
-    ? children
-    : <Navigate to="/admin" replace />;
-
-}
-
-/* JIKA SUDAH LOGIN, /admin LANGSUNG KE DASHBOARD */
-
-function AdminEntry() {
-
-  return cekLogin()
-    ? <Navigate to="/admin/dashboard" replace />
-    : <Login />;
-
-}
-
-/* HALAMAN UTAMA */
-
-function App() {
+  if (adminMode) {
+    return (
+      <KoperasiProvider>
+        <Dashboard />
+      </KoperasiProvider>
+    );
+  }
 
   return (
-    <BrowserRouter>
+    <StudentPortal
+      onAdminLogin={() => {
+        if (window.location.hash) {
+          window.history.replaceState(null, "", "/mahasiswa");
+        }
+        setAdminMode(true);
+      }}
+    />
+  );
+}
 
+function App() {
+  return (
+    <BrowserRouter>
       <ConfirmHost />
 
       <Routes>
-
         {/* Portal mahasiswa adalah halaman utama publik. */}
         <Route
           path="/"
@@ -60,7 +67,7 @@ function App() {
 
         <Route
           path="/mahasiswa"
-          element={<StudentPortal />}
+          element={<PortalEntry />}
         />
 
         <Route
@@ -84,43 +91,29 @@ function App() {
           element={<Download />}
         />
 
-        {/* Area admin hanya lewat /admin. */}
+        {/* URL admin lama sudah dihapus: login admin lewat /mahasiswa. */}
         <Route
           path="/admin"
-          element={<AdminEntry />}
+          element={<Navigate to="/mahasiswa" replace />}
         />
 
         <Route
           path="/admin/dashboard"
-          element={
-            <ProtectedRoute>
-
-              <KoperasiProvider>
-
-                <Dashboard />
-
-              </KoperasiProvider>
-
-            </ProtectedRoute>
-          }
+          element={<Navigate to="/mahasiswa" replace />}
         />
 
-        {/* Alias lama agar tautan /dashboard tidak rusak. */}
         <Route
           path="/dashboard"
-          element={<Navigate to="/admin/dashboard" replace />}
+          element={<Navigate to="/mahasiswa" replace />}
         />
 
         <Route
           path="*"
           element={<Navigate to="/mahasiswa" replace />}
         />
-
       </Routes>
-
     </BrowserRouter>
   );
-
 }
 
 export default App;

@@ -791,8 +791,9 @@ public class AdminActivity extends AppCompatActivity {
         root.addView(kartuSeksi(new String[][]{
                 {"Uang Jaminan", rupiah(kas.optDouble("totalUangJaminan", 0))},
                 {"Simpanan Wajib", rupiah(kas.optDouble("totalSimpananWajib", 0))},
-                {"Pinjaman Aktif", rupiah(kas.optDouble("totalPinjamanAktif", 0))},
-                {"Pendapatan Admin", rupiah(kas.optDouble("pendapatanAdmin", 0))}
+                {"Piutang Pinjaman", rupiah(kas.optDouble("totalPinjamanAktif", 0))},
+                {"Pendapatan Admin", rupiah(kas.optDouble("pendapatanAdmin", 0))},
+                {"Kas Tersedia (Modal Koperasi)", rupiah(kas.optDouble("kasTersedia", 0))}
         }, "Total Kas Koperasi", rupiah(kas.optDouble("totalKas", 0))));
 
         root.addView(judulSeksi("Arus Iuran Bulanan"));
