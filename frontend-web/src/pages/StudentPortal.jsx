@@ -5550,6 +5550,9 @@ export default function StudentPortal() {
                                 <X size={16} />
                               </button>
                             )}
+                            <span className={`module-status ${item.status}`}>
+                              {item.statusLabel}
+                            </span>
                             {["disbursed", "repaid", "rejected"].includes(item.status) && (
                               <button
                                 type="button"
@@ -5558,23 +5561,18 @@ export default function StudentPortal() {
                                 onClick={() => hapusRiwayatPinjaman(item)}
                                 style={{
                                   border: "none",
-                                  background: "#fee2e2",
+                                  background: "transparent",
+                                  padding: 0,
                                   color: "#b91c1c",
-                                  borderRadius: 999,
-                                  width: 30,
-                                  height: 30,
                                   display: "inline-flex",
                                   alignItems: "center",
                                   justifyContent: "center",
                                   cursor: "pointer"
                                 }}
                               >
-                                <Trash2 size={15} />
+                                <Trash2 size={18} />
                               </button>
                             )}
-                            <span className={`module-status ${item.status}`}>
-                              {item.statusLabel}
-                            </span>
                           </div>
                         </div>
                         <div className="student-loan-detail">
