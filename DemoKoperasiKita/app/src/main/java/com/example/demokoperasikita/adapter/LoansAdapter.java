@@ -48,8 +48,6 @@ public class LoansAdapter extends
     public interface OnLoanActionListener {
 
         void onPayInstallment(Loan loan);
-
-        void onSimulateOverdue(Loan loan);
     }
 
     public LoansAdapter(
@@ -236,10 +234,6 @@ public class LoansAdapter extends
                 null
         );
 
-        holder.btnSimulateOverdue.setOnClickListener(
-                null
-        );
-
         // =================================
         // STATUS PINJAMAN
         // =================================
@@ -289,23 +283,6 @@ public class LoansAdapter extends
                                     != RecyclerView.NO_POSITION) {
 
                                 listener.onPayInstallment(
-                                        loans.get(currentPosition)
-                                );
-                            }
-                        }
-                );
-
-                holder.btnSimulateOverdue.setOnClickListener(
-                        v -> {
-
-                            int currentPosition =
-                                    holder.getBindingAdapterPosition();
-
-                            if (listener != null
-                                    && currentPosition
-                                    != RecyclerView.NO_POSITION) {
-
-                                listener.onSimulateOverdue(
                                         loans.get(currentPosition)
                                 );
                             }
@@ -494,7 +471,6 @@ public class LoansAdapter extends
         LinearLayout layoutLoanActions;
 
         MaterialButton btnPayInstallment;
-        MaterialButton btnSimulateOverdue;
 
         public LoanViewHolder(
                 @NonNull View itemView
@@ -590,11 +566,6 @@ public class LoansAdapter extends
             btnPayInstallment =
                     itemView.findViewById(
                             R.id.btnPayInstallment
-                    );
-
-            btnSimulateOverdue =
-                    itemView.findViewById(
-                            R.id.btnSimulateOverdue
                     );
         }
     }

@@ -15,6 +15,7 @@ import androidx.navigation.Navigation;
 
 import com.example.demokoperasikita.R;
 import com.example.demokoperasikita.repository.KoperasiDemoRepository;
+import com.example.demokoperasikita.utils.NavUtils;
 
 import com.google.android.material.card.MaterialCardView;
 import com.google.android.material.progressindicator.LinearProgressIndicator;
@@ -144,14 +145,6 @@ public class HomeFragment extends Fragment {
                                 )
                 );
 
-        // TARIK SALDO
-        // Belum tersedia sebagai endpoint anggota; disembunyikan.
-
-        View btnNavWithdraw = view.findViewById(R.id.btnNavWithdraw);
-        if (btnNavWithdraw != null) {
-            btnNavWithdraw.setVisibility(View.GONE);
-        }
-
         // DOMPET KOPERASIPAY
 
         view.findViewById(R.id.btnNavWallet)
@@ -177,13 +170,10 @@ public class HomeFragment extends Fragment {
         // MARKETPLACE
 
         view.findViewById(R.id.btnNavMarketplace)
-                .setOnClickListener(v ->
-
-                        Navigation.findNavController(view)
-                                .navigate(
-                                        R.id.navigation_marketplace
-                                )
-                );
+                .setOnClickListener(v -> NavUtils.navigateToTopLevel(
+                        Navigation.findNavController(view),
+                        R.id.navigation_marketplace
+                ));
 
         // BUKA LAPAK / LAPAK SAYA
 
@@ -210,21 +200,10 @@ public class HomeFragment extends Fragment {
         // EVENT TENANT
 
         view.findViewById(R.id.btnNavTenant)
-                .setOnClickListener(v ->
-
-                        Navigation.findNavController(view)
-                                .navigate(
-                                        R.id.navigation_tenant
-                                )
-                );
-
-        // CONTROL DEMO
-        // Dinonaktifkan pada mode data produksi.
-
-        View btnNavAdmin = view.findViewById(R.id.btnNavAdmin);
-        if (btnNavAdmin != null) {
-            btnNavAdmin.setVisibility(View.GONE);
-        }
+                .setOnClickListener(v -> NavUtils.navigateToTopLevel(
+                        Navigation.findNavController(view),
+                        R.id.navigation_tenant
+                ));
     }
 
     // =========================================

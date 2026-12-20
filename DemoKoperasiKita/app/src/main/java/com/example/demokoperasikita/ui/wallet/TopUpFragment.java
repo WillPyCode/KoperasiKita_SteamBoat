@@ -545,8 +545,8 @@ public class TopUpFragment extends Fragment {
                         "Nominal top up: "
                                 + formattedAmount
 
-                                + "\n\nKode verifikasi (OTP) 6 digit "
-                                + "akan dibuat untuk menyelesaikan top up."
+                                + "\n\nSaldo KoperasiPay akan langsung "
+                                + "ditambahkan setelah top up diproses."
                 )
 
                 .setNegativeButton(
@@ -588,7 +588,7 @@ public class TopUpFragment extends Fragment {
 
         btnSubmitTopUp.setEnabled(false);
 
-        repository.requestTopUp(amount, (challenge, error) -> {
+        repository.requestTopUp(amount, (error, info) -> {
 
             submitting = false;
 
@@ -598,112 +598,33 @@ public class TopUpFragment extends Fragment {
 
             if (error != null) {
 
-                Toast.makeText(
-                        requireContext(),
-                        error,
-                        Toast.LENGTH_LONG
-                ).show();
+                if (isAdded()) {
+                    Toast.makeText(
+                            requireContext(),
+                            error,
+                            Toast.LENGTH_LONG
+                    ).show();
+                }
 
                 return;
             }
 
             if (getView() == null) return;
 
-            if (challenge != null && !challenge.butuhOtp) {
-                Toast.makeText(
-                        requireContext(),
-                        challenge.message != null && !challenge.message.isEmpty()
-                                ? challenge.message
-                                : "Top up berhasil. Saldo KoperasiPay bertambah.",
-                        Toast.LENGTH_LONG
-                ).show();
+            String pesan = (info != null && !info.trim().isEmpty())
+                    ? info
+                    : "Top up berhasil. Saldo KoperasiPay langsung bertambah.";
 
-                Navigation.findNavController(
-                        requireView()
-                ).navigateUp();
-                return;
-            }
+            Toast.makeText(
+                    requireContext(),
+                    pesan,
+                    Toast.LENGTH_LONG
+            ).show();
 
-            showOtpDialog(challenge);
+            Navigation.findNavController(
+                    requireView()
+            ).navigateUp();
         });
-    }
-
-    private void showOtpDialog(KoperasiDemoRepository.TopUpChallenge challenge) {
-
-        EditText inputOtp = new EditText(requireContext());
-        inputOtp.setHint("6 digit kode OTP");
-        inputOtp.setInputType(android.text.InputType.TYPE_CLASS_NUMBER);
-        inputOtp.setFilters(new android.text.InputFilter[]{
-                new android.text.InputFilter.LengthFilter(6)
-        });
-
-        StringBuilder message = new StringBuilder(
-                challenge != null && challenge.message != null
-                        ? challenge.message
-                        : "Masukkan kode OTP 6 digit."
-        );
-
-        if (challenge != null
-                && challenge.devOtp != null
-                && !challenge.devOtp.isEmpty()) {
-            inputOtp.setText(challenge.devOtp);
-            message.append("\n\nKode OTP: ").append(challenge.devOtp);
-        }
-
-        new AlertDialog.Builder(requireContext())
-                .setTitle("Verifikasi OTP Top Up")
-                .setMessage(message.toString())
-                .setView(inputOtp)
-                .setNegativeButton("Batal", null)
-                .setPositiveButton("Konfirmasi", (dialog, which) -> {
-
-                    String otp = inputOtp.getText().toString().trim();
-
-                    if (otp.length() != 6) {
-                        Toast.makeText(
-                                requireContext(),
-                                "Kode OTP harus 6 digit.",
-                                Toast.LENGTH_SHORT
-                        ).show();
-                        return;
-                    }
-
-                    submitting = true;
-                    btnSubmitTopUp.setEnabled(false);
-
-                    repository.confirmTopUp(
-                            challenge != null ? challenge.code : "",
-                            otp,
-                            (error, info) -> {
-
-                                submitting = false;
-
-                                if (getView() == null) return;
-
-                                btnSubmitTopUp.setEnabled(true);
-
-                                if (error != null) {
-                                    Toast.makeText(
-                                            requireContext(),
-                                            error,
-                                            Toast.LENGTH_LONG
-                                    ).show();
-                                    return;
-                                }
-
-                                Toast.makeText(
-                                        requireContext(),
-                                        info,
-                                        Toast.LENGTH_LONG
-                                ).show();
-
-                                Navigation.findNavController(
-                                        requireView()
-                                ).navigateUp();
-                            }
-                    );
-                })
-                .show();
     }
 
     // =========================================

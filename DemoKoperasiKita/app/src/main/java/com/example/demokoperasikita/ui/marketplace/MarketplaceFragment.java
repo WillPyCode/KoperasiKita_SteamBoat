@@ -25,6 +25,7 @@ import com.example.demokoperasikita.adapter.MarketplaceAdapter;
 import com.example.demokoperasikita.model.MarketplaceItem;
 import com.example.demokoperasikita.model.User;
 import com.example.demokoperasikita.repository.KoperasiDemoRepository;
+import com.example.demokoperasikita.utils.NavUtils;
 import com.google.android.material.chip.ChipGroup;
 
 import java.util.ArrayList;
@@ -111,7 +112,10 @@ public class MarketplaceFragment extends Fragment {
         );
 
         view.findViewById(R.id.btnOpenCart).setOnClickListener(v ->
-                Navigation.findNavController(view).navigate(R.id.navigation_cart)
+                NavUtils.navigateToTopLevel(
+                        Navigation.findNavController(view),
+                        R.id.navigation_cart
+                )
         );
 
         repository.getCart().observe(getViewLifecycleOwner(), items -> {

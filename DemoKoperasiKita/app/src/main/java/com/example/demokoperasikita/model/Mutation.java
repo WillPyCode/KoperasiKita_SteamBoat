@@ -3,7 +3,7 @@ package com.example.demokoperasikita.model;
 public class Mutation {
     private String id;
     private String userId;
-    private String type; // "TOPUP", "WITHDRAW", "AUTO_DEBIT", "PAYMENT", "ESCROW_RELEASE", "LOAN_DISBURSE", "LOAN_PAYMENT", "RESIGN_REFUND", "PENALTY"
+    private String type; // "TOPUP", "WITHDRAW", "AUTO_DEBIT", "PAYMENT", "ESCROW_RELEASE", "LOAN_DISBURSE", "LOAN_PAYMENT", "PENALTY"
     private double amount;
     private String description;
     private long timestamp;

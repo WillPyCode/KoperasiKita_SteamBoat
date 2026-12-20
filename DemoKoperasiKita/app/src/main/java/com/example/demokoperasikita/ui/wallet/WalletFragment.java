@@ -168,13 +168,6 @@ public class WalletFragment extends Fragment {
         if (btnScan != null) {
             btnScan.setOnClickListener(v -> pilihGambarQris.launch("image/*"));
         }
-
-        // RESIGN belum tersedia sebagai endpoint anggota.
-        View btnResign = view.findViewById(R.id.btnResign);
-
-        if (btnResign != null) {
-            btnResign.setVisibility(View.GONE);
-        }
     }
 
     private String bacaQr(Bitmap asli) {

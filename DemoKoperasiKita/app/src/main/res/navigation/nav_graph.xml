@@ -101,14 +101,6 @@
         android:label="Pengajuan Pinjaman Darurat"
         tools:layout="@layout/fragment_loan_apply" />
 
-    <!-- SIMPANAN ANGGOTA - STEP 10 -->
-
-    <fragment
-        android:id="@+id/savingsFragment"
-        android:name="com.example.demokoperasikita.ui.savings.SavingsFragment"
-        android:label="Simpanan Anggota"
-        tools:layout="@layout/fragment_savings" />
-
     <fragment
         android:id="@+id/transactionHistoryFragment"
         android:name="com.example.demokoperasikita.ui.history.TransactionHistoryFragment"

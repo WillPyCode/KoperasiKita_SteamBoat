@@ -22,6 +22,7 @@ import com.example.demokoperasikita.model.Order;
 import com.example.demokoperasikita.model.User;
 import com.example.demokoperasikita.repository.KoperasiDemoRepository;
 import com.example.demokoperasikita.utils.Konfirmasi;
+import com.example.demokoperasikita.utils.NavUtils;
 
 import com.google.android.material.chip.ChipGroup;
 
@@ -254,23 +255,11 @@ public class OrdersFragment extends Fragment {
 
     private void setupNavigation(View view) {
 
-        btnBackMarketplace.setOnClickListener(v -> {
-
-            boolean popped =
-                    Navigation.findNavController(view)
-                            .popBackStack(
-                                    R.id.navigation_marketplace,
-                                    false
-                            );
-
-            if (!popped) {
-
-                Navigation.findNavController(view)
-                        .navigate(
-                                R.id.navigation_marketplace
-                        );
-            }
-        });
+        btnBackMarketplace.setOnClickListener(v ->
+                NavUtils.navigateToTopLevel(
+                        Navigation.findNavController(view),
+                        R.id.navigation_marketplace
+                ));
     }
 
     // OBSERVE DATA

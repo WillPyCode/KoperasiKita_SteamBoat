@@ -22,6 +22,7 @@ import com.example.demokoperasikita.adapter.CartAdapter;
 import com.example.demokoperasikita.model.CartItem;
 import com.example.demokoperasikita.repository.KoperasiDemoRepository;
 import com.example.demokoperasikita.utils.Konfirmasi;
+import com.example.demokoperasikita.utils.NavUtils;
 import com.example.demokoperasikita.utils.PilihPembayaran;
 
 import java.util.List;
@@ -106,7 +107,10 @@ public class CartFragment extends Fragment {
         rvCart.setAdapter(adapter);
 
         view.findViewById(R.id.btnCartBelanja).setOnClickListener(v ->
-                Navigation.findNavController(v).navigate(R.id.navigation_marketplace));
+                NavUtils.navigateToTopLevel(
+                        Navigation.findNavController(v),
+                        R.id.navigation_marketplace
+                ));
 
         view.findViewById(R.id.btnCheckoutCart).setOnClickListener(v -> pilihPembayaran());
 

@@ -83,29 +83,6 @@ public class KoperasiDemoRepository {
         void onDone(String error, String info);
     }
 
-    public interface TopUpCallback {
-        void onReady(TopUpChallenge challenge, String error);
-    }
-
-    public static final class TopUpChallenge {
-
-        public final String code;
-        public final String devOtp;
-        public final String message;
-        public final boolean butuhOtp;
-
-        TopUpChallenge(String code, String devOtp, String message) {
-            this(code, devOtp, message, true);
-        }
-
-        TopUpChallenge(String code, String devOtp, String message, boolean butuhOtp) {
-            this.code = code;
-            this.devOtp = devOtp;
-            this.message = message;
-            this.butuhOtp = butuhOtp;
-        }
-    }
-
     public static synchronized KoperasiDemoRepository getInstance() {
         if (instance == null) {
             instance = new KoperasiDemoRepository();
@@ -1505,70 +1482,28 @@ public class KoperasiDemoRepository {
     // DOMPET
     // ==========================================
 
-    public void requestTopUp(double amount, TopUpCallback callback) {
+    public void requestTopUp(double amount, ResultCallback callback) {
         JSONObject body = new JSONObject();
 
         try {
             body.put("nominal", Math.round(amount));
-            body.put("withOtp", true);
         } catch (Exception ignored) {
         }
 
         api.post("/api/v2/student/wallet/topup/request", body, result -> {
             if (!result.isSuccess()) {
-                callback.onReady(null, result.error());
-                return;
-            }
-
-            String kode = result.body.optString("kode",
-                    result.body.optString("code", ""));
-            String devOtp = result.body.optString("devOtp", "");
-            String pesan = result.body.optString("message", "");
-            boolean butuhOtp = result.body.optBoolean(
-                    "butuhOtp",
-                    !devOtp.isEmpty() || "pending".equals(result.body.optString("status", ""))
-            );
-
-            if (!butuhOtp) {
-                if (pesan.isEmpty()) {
-                    pesan = "Top up berhasil. Saldo KoperasiPay bertambah.";
-                }
-                TopUpChallenge selesai = new TopUpChallenge(kode, "", pesan, false);
-                loadDashboard((dashboardError, info) ->
-                        callback.onReady(selesai, null));
-                return;
-            }
-
-            if (pesan.isEmpty()) {
-                pesan = "Masukkan kode OTP 6 digit untuk menyelesaikan top up.";
-            }
-
-            callback.onReady(
-                    new TopUpChallenge(kode, devOtp, pesan, true),
-                    null
-            );
-        });
-    }
-
-    public void confirmTopUp(String code, String otp, ResultCallback callback) {
-        JSONObject body = new JSONObject();
-
-        try {
-            body.put("code", code);
-            body.put("otp", otp);
-        } catch (Exception ignored) {
-        }
-
-        api.post("/api/v2/student/wallet/topup/confirm", body, result -> {
-            if (!result.isSuccess()) {
                 callback.onDone(result.error(), null);
                 return;
             }
 
-            String pesan = result.body.optString("message",
-                    "Top up berhasil. Saldo KoperasiPay bertambah.");
-            loadDashboard((error, info) ->
-                    callback.onDone(error, pesan));
+            String pesan = result.body.optString("message", "").trim();
+            if (pesan.isEmpty()) {
+                pesan = "Top up berhasil. Saldo KoperasiPay langsung bertambah.";
+            }
+
+            final String pesanSukses = pesan;
+            loadDashboard((dashboardError, info) ->
+                    callback.onDone(null, pesanSukses));
         });
     }
 
@@ -1690,28 +1625,6 @@ public class KoperasiDemoRepository {
         });
     }
 
-    public void requestPasswordReset(String identity, ResultCallback callback) {
-        JSONObject body = new JSONObject();
-        String key = identity != null && identity.contains("@") ? "email" : "telepon";
-
-        try {
-            body.put(key, identity);
-        } catch (Exception ignored) {
-        }
-
-        api.post("/api/v2/public/password-reset/request", body, result -> {
-            if (!result.isSuccess()) {
-                callback.onDone(result.error(), null);
-                return;
-            }
-
-            String info = result.body.optString("devOtp", "");
-            String message = result.body.optString("message", "Kode verifikasi dikirim.");
-
-            callback.onDone(null, info.isEmpty() ? message : message + "\nKode uji: " + info);
-        });
-    }
-
     public void directPasswordReset(String email, String nim, String newPassword, ResultCallback callback) {
         JSONObject body = new JSONObject();
 
@@ -1732,32 +1645,6 @@ public class KoperasiDemoRepository {
                     "message",
                     "Kata sandi berhasil direset. Silakan masuk."
             ));
-        });
-    }
-
-    public void confirmPasswordReset(
-            String identity,
-            String otp,
-            String newPassword,
-            ResultCallback callback
-    ) {
-        JSONObject body = new JSONObject();
-        String key = identity != null && identity.contains("@") ? "email" : "telepon";
-
-        try {
-            body.put(key, identity);
-            body.put("otp", otp);
-            body.put("password", newPassword);
-        } catch (Exception ignored) {
-        }
-
-        api.post("/api/v2/public/password-reset/confirm", body, result -> {
-            if (!result.isSuccess()) {
-                callback.onDone(result.error(), null);
-                return;
-            }
-
-            callback.onDone(null, "Kata sandi berhasil diubah. Silakan masuk.");
         });
     }
 

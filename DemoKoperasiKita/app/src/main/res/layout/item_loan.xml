@@ -474,20 +474,6 @@
                 app:iconGravity="textStart"
                 app:cornerRadius="12dp" />
 
-            <com.google.android.material.button.MaterialButton
-                android:id="@+id/btnSimulateOverdue"
-                style="@style/Widget.Material3.Button.OutlinedButton"
-                android:layout_width="match_parent"
-                android:layout_height="wrap_content"
-                android:minHeight="48dp"
-                android:layout_marginTop="6dp"
-                android:text="Informasi Keterlambatan"
-                android:textAllCaps="false"
-                android:textColor="@color/kk_error"
-                android:textSize="11sp"
-                app:cornerRadius="12dp"
-                app:strokeColor="@color/kk_border" />
-
             <TextView
                 android:layout_width="match_parent"
                 android:layout_height="wrap_content"

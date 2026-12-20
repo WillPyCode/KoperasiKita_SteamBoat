@@ -158,13 +158,6 @@ public class ProfileFragment extends Fragment {
 
     private void setupNavigation(View view) {
 
-        // Fitur yang belum tersedia sebagai endpoint anggota disembunyikan.
-        View btnAudit = view.findViewById(R.id.btnProfileAuditLog);
-        View btnDemo = view.findViewById(R.id.btnProfileAdminDemo);
-
-        if (btnAudit != null) btnAudit.setVisibility(View.GONE);
-        if (btnDemo != null) btnDemo.setVisibility(View.GONE);
-
         // RIWAYAT TRANSAKSI
 
         view.findViewById(R.id.btnProfileHistory)

@@ -345,9 +345,7 @@ public class TransactionHistoryFragment extends Fragment {
 
                 || "ESCROW_RELEASE".equals(type)
 
-                || "LOAN_DISBURSE".equals(type)
-
-                || "RESIGN_REFUND".equals(type);
+                || "LOAN_DISBURSE".equals(type);
     }
 
     // =====================================

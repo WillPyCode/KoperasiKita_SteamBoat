@@ -64,7 +64,6 @@ public class LoansFragment extends Fragment {
     private LinearProgressIndicator progressLoanPool;
 
     private MaterialButton btnApplyLoan;
-    private MaterialButton btnLockedLoanKyc;
 
     private RecyclerView rvLoans;
 
@@ -167,9 +166,6 @@ public class LoansFragment extends Fragment {
         btnApplyLoan =
                 view.findViewById(R.id.btnApplyLoan);
 
-        btnLockedLoanKyc =
-                view.findViewById(R.id.btnLockedLoanKyc);
-
         rvLoans =
                 view.findViewById(R.id.rvLoans);
     }
@@ -192,11 +188,6 @@ public class LoansFragment extends Fragment {
                     @Override
                     public void onPayInstallment(Loan loan) {
                         showPaymentConfirmation(loan);
-                    }
-
-                    @Override
-                    public void onSimulateOverdue(Loan loan) {
-                        simulateOverdue(loan);
                     }
                 }
         );
@@ -245,8 +236,6 @@ public class LoansFragment extends Fragment {
             Navigation.findNavController(view)
                     .navigate(R.id.loanApplyFragment);
         });
-
-        btnLockedLoanKyc.setVisibility(View.GONE);
     }
 
     // ==============================
@@ -409,8 +398,6 @@ public class LoansFragment extends Fragment {
         tvLoansLockedTitle.setText(title);
 
         tvLoansLockedDescription.setText(message);
-
-        btnLockedLoanKyc.setVisibility(View.GONE);
     }
 
     // ==============================
@@ -714,17 +701,6 @@ public class LoansFragment extends Fragment {
                     ? info
                     : "Pembayaran pinjaman berhasil.");
         });
-    }
-
-    // ==============================
-    // SIMULASI KETERLAMBATAN
-    // ==============================
-
-    private void simulateOverdue(Loan loan) {
-
-        if (!isOwnedActiveLoan(loan)) return;
-
-        showMessage("Simulasi keterlambatan tidak tersedia pada data produksi.");
     }
 
     // ==============================

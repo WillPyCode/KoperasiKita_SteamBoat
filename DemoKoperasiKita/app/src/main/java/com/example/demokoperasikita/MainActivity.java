@@ -2,6 +2,7 @@ package com.example.demokoperasikita;
 
 import android.content.Intent;
 import android.os.Bundle;
+import android.util.Log;
 import android.view.Menu;
 import android.view.MenuItem;
 
@@ -10,12 +11,14 @@ import androidx.appcompat.app.AppCompatActivity;
 import androidx.core.content.ContextCompat;
 
 import androidx.navigation.NavController;
+import androidx.navigation.NavDestination;
 import androidx.navigation.fragment.NavHostFragment;
 import androidx.navigation.ui.AppBarConfiguration;
 import androidx.navigation.ui.NavigationUI;
 
 import com.example.demokoperasikita.ui.auth.LoginActivity;
 import com.example.demokoperasikita.ui.notification.NotificationActivity;
+import com.example.demokoperasikita.utils.NavUtils;
 import com.example.demokoperasikita.utils.WindowInsetsHelper;
 
 import com.google.android.material.appbar.MaterialToolbar;
@@ -119,31 +122,12 @@ public class MainActivity extends AppCompatActivity {
 
         bottomNavigationView.setOnItemSelectedListener(item -> {
 
-            if (navController.getCurrentDestination() != null
-                    && navController.getCurrentDestination().getId()
-                    == item.getItemId()) {
-                return true;
-            }
-
-            return NavigationUI.onNavDestinationSelected(
-                    item,
-                    navController
-            );
-        });
-
-        bottomNavigationView.setOnItemReselectedListener(item -> {
-
-            if (navController.getCurrentDestination() == null) return;
-
-            if (navController.getCurrentDestination().getId()
-                    == item.getItemId()) {
-                return;
-            }
-
-            NavigationUI.onNavDestinationSelected(
-                    item,
-                    navController
-            );
+            Log.d("KK_NAV", "selectedListener item=" + item.getItemId()
+                    + " title=" + item.getTitle()
+                    + " current=" + (navController.getCurrentDestination() == null ? "null"
+                    : navController.getCurrentDestination().getId()));
+            navigateToTab(item.getItemId());
+            return true;
         });
 
         NavigationUI.setupActionBarWithNavController(
@@ -153,37 +137,11 @@ public class MainActivity extends AppCompatActivity {
         );
 
         navController.addOnDestinationChangedListener(
-                (controller, destination, arguments) -> {
-
-                    int id = destination.getId();
-                    Menu menu = bottomNavigationView.getMenu();
-                    boolean adaDiMenu = false;
-
-                    for (int i = 0; i < menu.size(); i++) {
-                        if (menu.getItem(i).getItemId() == id) {
-                            adaDiMenu = true;
-                            break;
-                        }
-                    }
-
-                    if (adaDiMenu) {
-                        MenuItem item = menu.findItem(id);
-                        if (item != null) {
-                            item.setChecked(true);
-                        }
-                        bottomNavigationView.setSelectedItemId(id);
-                        return;
-                    }
-
-                    menu.setGroupCheckable(0, true, false);
-
-                    for (int i = 0; i < menu.size(); i++) {
-                        menu.getItem(i).setChecked(false);
-                    }
-
-                    menu.setGroupCheckable(0, true, true);
-                }
+                (controller, destination, arguments) ->
+                        syncBottomNavigation(destination)
         );
+
+        syncBottomNavigation(navController.getCurrentDestination());
 
         // =====================================
         // WARNA INDIKATOR MENU AKTIF
@@ -224,6 +182,41 @@ public class MainActivity extends AppCompatActivity {
                             ContextCompat.getColor(this, R.color.kk_error)
                     );
                 });
+    }
+
+    // =========================================
+    // NAVIGASI TAB BAWAH
+    // =========================================
+
+    private void navigateToTab(int destinationId) {
+        Log.d("KK_NAV", "navigateToTab -> " + destinationId);
+        NavUtils.navigateToTopLevel(navController, destinationId);
+    }
+
+    private void syncBottomNavigation(NavDestination destination) {
+
+        if (bottomNavigationView == null || destination == null) {
+            return;
+        }
+
+        Log.d("KK_NAV", "syncBottomNavigation destination=" + destination.getId()
+                + " selectedItemId=" + bottomNavigationView.getSelectedItemId());
+
+        Menu menu = bottomNavigationView.getMenu();
+        MenuItem item = menu.findItem(destination.getId());
+
+        if (item != null) {
+            item.setChecked(true);
+            return;
+        }
+
+        menu.setGroupCheckable(0, true, false);
+
+        for (int i = 0; i < menu.size(); i++) {
+            menu.getItem(i).setChecked(false);
+        }
+
+        menu.setGroupCheckable(0, true, true);
     }
 
     // =========================================
